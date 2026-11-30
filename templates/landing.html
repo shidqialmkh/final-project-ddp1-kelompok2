@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>PINOT - Spend Smart. Stay in Control.</title>
+    <link
+      rel="stylesheet"
+      href="{{ url_for('static', filename='css/style.css') }}"
+    />
+  </head>
+
+  <body>
+    <nav class="navbar">
+      <div class="logo">
+        <span class="logo-icon">P</span>
+        <span>PINOT</span>
+      </div>
+
+      <a href="{{ url_for('login') }}" class="nav-login">Sign In</a>
+    </nav>
+
+    <main class="hero">
+      <div class="hero-content">
+        <div class="eyebrow">SMART PERSONAL EXPENSE TRACKER</div>
+
+        <h1>
+          Spend Smart.<br />
+          <span>Stay in Control.</span>
+        </h1>
+
+        <p>
+          Import your QRIS payment receipts in one tap. PINOT tracks your
+          expenses automatically, helping you manage your money effortlessly.
+        </p>
+
+        <div class="hero-buttons">
+          <a href="{{ url_for('signup') }}" class="btn-primary">
+            Get Started →
+          </a>
+
+          <a href="{{ url_for('login') }}" class="btn-secondary"> Sign In </a>
+        </div>
+
+        <div class="hero-note">
+          Simple expense tracking. Smarter financial habits.
+        </div>
+      </div>
+
+      <div class="hero-visual">
+        <div class="receipt-card">
+          <div class="receipt-header">
+            <div class="receipt-icon">P</div>
+            <div>
+              <strong>PINOT Scan</strong>
+              <small>Receipt detected</small>
+            </div>
+            <span class="status">Success</span>
+          </div>
+
+          <div class="receipt-divider"></div>
+
+          <div class="receipt-merchant">
+            <span>Merchant</span>
+            <strong>Kopi Kenangan</strong>
+          </div>
+
+          <div class="receipt-amount">
+            <span>Total Payment</span>
+            <h2>Rp 38.000</h2>
+          </div>
+
+          <div class="receipt-divider"></div>
+
+          <div class="receipt-footer">
+            <span>Category</span>
+            <strong>Food & Drinks</strong>
+          </div>
+
+          <div class="success-message">
+            ✓ Successfully added to transactions
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <footer>© 2026 PINOT. Spend Smart. Stay in Control.</footer>
+  </body>
+</html>

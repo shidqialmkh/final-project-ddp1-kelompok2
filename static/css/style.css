@@ -1,0 +1,328 @@
+/* =================================
+   PINOT - LANDING PAGE
+================================= */
+
+/* 1. GENERAL SETTINGS */
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+body {
+  font-family: "Inter", "Segoe UI", sans-serif;
+  background-color: #f8fafc;
+  color: #0f172a;
+  min-height: 100vh;
+}
+
+/* 2. NAVIGATION BAR */
+.navbar {
+  width: 100%;
+  height: 80px;
+  padding: 0 8%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background-color: #ffffff;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.logo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 22px;
+  font-weight: 800;
+  color: #0f172a;
+  letter-spacing: -0.5px;
+}
+
+.logo-icon {
+  width: 34px;
+  height: 34px;
+  background-color: #2563eb;
+  color: white;
+  border-radius: 9px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 20px;
+  font-weight: 800;
+}
+
+.nav-login {
+  text-decoration: none;
+  color: #2563eb;
+  font-weight: 600;
+  padding: 10px 22px;
+  border: 1px solid #2563eb;
+  border-radius: 10px;
+  transition: 0.3s;
+}
+
+.nav-login:hover {
+  background-color: #2563eb;
+  color: white;
+}
+
+/* 3. HERO SECTION */
+.hero {
+  min-height: calc(100vh - 130px);
+  padding: 80px 10%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 60px;
+}
+
+.hero-content {
+  flex: 1;
+  max-width: 560px;
+}
+
+.eyebrow {
+  display: inline-block;
+  color: #2563eb;
+  background-color: #dbeafe;
+  padding: 9px 15px;
+  border-radius: 30px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  margin-bottom: 25px;
+}
+
+.hero h1 {
+  font-size: clamp(42px, 5vw, 64px);
+  line-height: 1.12;
+  letter-spacing: -2px;
+  font-weight: 800;
+  margin-bottom: 25px;
+}
+
+.hero h1 span {
+  color: #2563eb;
+}
+
+.hero-content p {
+  font-size: 16px;
+  line-height: 1.8;
+  color: #64748b;
+  max-width: 480px;
+  margin-bottom: 32px;
+}
+
+/* 4. BUTTONS */
+.hero-buttons {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+}
+
+.btn-primary,
+.btn-secondary {
+  text-decoration: none;
+  padding: 15px 27px;
+  border-radius: 10px;
+  font-weight: 700;
+  font-size: 14px;
+  transition: 0.3s;
+}
+
+.btn-primary {
+  background-color: #2563eb;
+  color: white;
+  box-shadow: 0 5px 15px rgba(37, 99, 235, 0.2);
+}
+
+.btn-primary:hover {
+  background-color: #1d4ed8;
+  transform: translateY(-2px);
+}
+
+.btn-secondary {
+  color: #2563eb;
+  background-color: white;
+  border: 1px solid #cbd5e1;
+}
+
+.btn-secondary:hover {
+  background-color: #eff6ff;
+}
+
+.hero-note {
+  margin-top: 25px;
+  font-size: 12px;
+  color: #94a3b8;
+}
+
+/* 5. RECEIPT CARD */
+.hero-visual {
+  flex: 1;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.receipt-card {
+  width: 100%;
+  max-width: 390px;
+  background-color: white;
+  padding: 28px;
+  border-radius: 20px;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.08);
+  transition: 0.3s;
+}
+
+.receipt-card:hover {
+  transform: translateY(-5px);
+}
+
+.receipt-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.receipt-icon {
+  width: 42px;
+  height: 42px;
+  background-color: #2563eb;
+  color: white;
+  border-radius: 10px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  font-weight: 800;
+  font-size: 20px;
+}
+
+.receipt-header strong {
+  display: block;
+  font-size: 14px;
+}
+
+.receipt-header small {
+  display: block;
+  color: #94a3b8;
+  margin-top: 4px;
+}
+
+.status {
+  margin-left: auto;
+  background-color: #dcfce7;
+  color: #15803d;
+  padding: 6px 10px;
+  border-radius: 20px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.receipt-divider {
+  border-top: 1px dashed #cbd5e1;
+  margin: 22px 0;
+}
+
+.receipt-merchant span,
+.receipt-amount span,
+.receipt-footer span {
+  display: block;
+  color: #94a3b8;
+  font-size: 12px;
+  margin-bottom: 8px;
+}
+
+.receipt-merchant strong,
+.receipt-footer strong {
+  font-size: 14px;
+}
+
+.receipt-amount {
+  margin-top: 25px;
+}
+
+.receipt-amount h2 {
+  color: #2563eb;
+  font-size: 30px;
+  letter-spacing: -1px;
+}
+
+.receipt-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.success-message {
+  margin-top: 25px;
+  padding: 13px;
+  background-color: #f0fdf4;
+  color: #15803d;
+  border-radius: 9px;
+  font-size: 12px;
+  font-weight: 600;
+  text-align: center;
+}
+
+/* 6. FOOTER */
+footer {
+  text-align: center;
+  padding: 25px;
+  color: #94a3b8;
+  font-size: 12px;
+  border-top: 1px solid #e2e8f0;
+}
+
+/* 7. RESPONSIVE DESIGN */
+@media (max-width: 768px) {
+  .navbar {
+    padding: 0 6%;
+    height: 70px;
+  }
+
+  .hero {
+    flex-direction: column;
+    text-align: center;
+    padding: 55px 7%;
+    gap: 50px;
+  }
+
+  .hero-content {
+    max-width: 100%;
+  }
+
+  .hero-content p {
+    margin-left: auto;
+    margin-right: auto;
+  }
+
+  .hero-buttons {
+    justify-content: center;
+    flex-wrap: wrap;
+  }
+
+  .hero-visual {
+    width: 100%;
+  }
+
+  .receipt-card {
+    max-width: 100%;
+  }
+
+  .hero h1 {
+    font-size: 43px;
+  }
+}
+
+@media (max-width: 400px) {
+  .hero h1 {
+    font-size: 36px;
+  }
+
+  .btn-primary,
+  .btn-secondary {
+    padding: 13px 18px;
+  }
+}
