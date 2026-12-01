@@ -23,6 +23,8 @@ class _LoginPageState extends State<LoginPage> {
   bool obscurePassword = true;
   late bool isLogin;
 
+  final _formKey = GlobalKey<FormState>();
+
   @override
   void initState() {
     super.initState();
@@ -32,12 +34,14 @@ class _LoginPageState extends State<LoginPage> {
   final fullNameController = TextEditingController();
   final emailController = TextEditingController();
   final passwordController = TextEditingController();
+  final confirmPasswordController = TextEditingController();
 
   @override
   void dispose() {
     fullNameController.dispose();
     emailController.dispose();
     passwordController.dispose();
+    confirmPasswordController.dispose();
     super.dispose();
   }
 
@@ -108,206 +112,252 @@ class _LoginPageState extends State<LoginPage> {
                       ),
                     ],
                   ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      // SIGN IN / REGISTER TABS
-                      Container(
-                        padding: const EdgeInsets.all(4),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFEDEFFF),
-                          borderRadius: BorderRadius.circular(12),
+                  child: Form(
+                    key: _formKey,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const SizedBox(height: 25),
+
+                        if (!isLogin) ...[
+                          _buildLabel('Full name'),
+                          _buildInput(
+                            controller: fullNameController,
+                            hint: 'e.g. Nadia Kusuma',
+                            icon: Icons.person_outline,
+                            validator: (value) {
+                              if (value == null || value.trim().isEmpty) {
+                                return 'Full name cannot be empty!';
+                              }
+
+                              return null;
+                            },
+                          ),
+                          const SizedBox(height: 17),
+                        ],
+
+                        _buildLabel('Email'),
+                        _buildInput(
+                          controller: emailController,
+                          hint: 'nadia@domain.com',
+                          icon: Icons.mail_outline,
+                          keyboardType: TextInputType.emailAddress,
+                          validator: (value) {
+                            if (value == null || value.trim().isEmpty) {
+                              return 'Email cannot be empty!';
+                            }
+
+                            if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
+                                .hasMatch(value.trim())) {
+                              return 'Please enter a valid email address';
+                            }
+
+                            return null;
+                          },
                         ),
-                        child: Row(
+
+                        const SizedBox(height: 17),
+
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            _buildTab('Sign In', true),
-                            _buildTab('Register', false),
+                            _buildLabel(
+                              isLogin ? 'Password' : 'Create password',
+                            ),
+                            if (isLogin)
+                              GestureDetector(
+                                onTap: () {
+                                  Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (context) =>
+                                          const ForgotPasswordPage(),
+                                    ),
+                                  );
+                                },
+                                child: Text(
+                                  'Forgot password?',
+                                  style: GoogleFonts.instrumentSans(
+                                    color: primary,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
                           ],
                         ),
-                      ),
 
-                      const SizedBox(height: 25),
-
-                      if (!isLogin) ...[
-                        _buildLabel('Full name'),
                         _buildInput(
-                          controller: fullNameController,
-                          hint: 'e.g. Nadia Kusuma',
-                          icon: Icons.person_outline,
+                          controller: passwordController,
+                          hint: isLogin
+                              ? 'Enter your password'
+                              : 'Minimum 8 characters',
+                          icon: Icons.lock_outline,
+                          validator: (value) {
+                            if (value == null || value.isEmpty) {
+                              return 'Password cannot be empty!';
+                            }
+
+                            if (value.length < 8) {
+                              return 'Password must be at least 8 characters';
+                            }
+
+                            return null;
+                          },
+                          obscureText: obscurePassword,
+                          suffix: IconButton(
+                            onPressed: () {
+                              setState(() {
+                                obscurePassword = !obscurePassword;
+                              });
+                            },
+                            icon: Icon(
+                              obscurePassword
+                                  ? Icons.visibility_off_outlined
+                                  : Icons.visibility_outlined,
+                              size: 19,
+                              color: const Color(0xFF6F778E),
+                            ),
+                          ),
                         ),
-                        const SizedBox(height: 17),
-                      ],
 
-                      _buildLabel('Email'),
-                      _buildInput(
-                        controller: emailController,
-                        hint: 'nadia@domain.com',
-                        icon: Icons.mail_outline,
-                        keyboardType: TextInputType.emailAddress,
-                      ),
+                        if (!isLogin) ...[
+                          const SizedBox(height: 8),
+                          Text(
+                            'Use at least 8 characters for your password.',
+                            style: GoogleFonts.instrumentSans(
+                              fontSize: 10,
+                              color: const Color(0xFF6F778E),
+                            ),
+                          ),
+                        ],
+                        if (!isLogin) ...[
+                          const SizedBox(height: 17),
 
-                      const SizedBox(height: 17),
+                          _buildLabel('Confirm password'),
+                          _buildInput(
+                            controller: confirmPasswordController,
+                            hint: 'Re-enter your password',
+                            icon: Icons.lock_outline,
+                            obscureText: obscurePassword,
+                            validator: (value) {
+                              if (value == null || value.isEmpty) {
+                                return 'Please confirm your password';
+                              }
 
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          _buildLabel(isLogin ? 'Password' : 'Create password'),
-                          if (isLogin)
-                            GestureDetector(
-                              onTap: () {
-                                Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (context) =>
-                                        const ForgotPasswordPage(),
+                              if (value != passwordController.text) {
+                                return 'Passwords do not match';
+                              }
+
+                              return null;
+                            },
+                          ),
+                        ],
+
+                        const SizedBox(height: 24),
+
+                        // MAIN BUTTON
+                        SizedBox(
+                          width: double.infinity,
+                          height: 49,
+                          child: ElevatedButton(
+                            onPressed: () {
+                              if (_formKey.currentState!.validate()) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      isLogin
+                                          ? 'Your information is valid. Authentication is not available yet.'
+                                          : 'Your information is valid. Account creation is not available yet.',
+                                    ),
                                   ),
                                 );
-                              },
+                              }
+                            },
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: primary,
+                              foregroundColor: Colors.white,
+                              elevation: 0,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(11),
+                              ),
+                            ),
+                            child: Text(
+                              isLogin ? 'Sign In' : 'Create Account',
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ),
+
+                        const SizedBox(height: 19),
+
+                        Row(
+                          children: [
+                            const Expanded(child: Divider()),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                              ),
                               child: Text(
-                                'Forgot password?',
+                                'or',
                                 style: GoogleFonts.instrumentSans(
-                                  color: primary,
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w600,
+                                  color: const Color(0xFF6F778E),
+                                  fontSize: 12,
                                 ),
                               ),
                             ),
-                        ],
-                      ),
-
-                      _buildInput(
-                        controller: passwordController,
-                        hint: isLogin
-                            ? 'Enter your password'
-                            : 'Minimum 8 characters',
-                        icon: Icons.lock_outline,
-                        obscureText: obscurePassword,
-                        suffix: IconButton(
-                          onPressed: () {
-                            setState(() {
-                              obscurePassword = !obscurePassword;
-                            });
-                          },
-                          icon: Icon(
-                            obscurePassword
-                                ? Icons.visibility_off_outlined
-                                : Icons.visibility_outlined,
-                            size: 19,
-                            color: const Color(0xFF6F778E),
-                          ),
+                            const Expanded(child: Divider()),
+                          ],
                         ),
-                      ),
 
-                      if (!isLogin) ...[
-                        const SizedBox(height: 8),
-                        Text(
-                          'Use at least 8 characters for your password.',
-                          style: GoogleFonts.instrumentSans(
-                            fontSize: 10,
-                            color: const Color(0xFF6F778E),
+                        const SizedBox(height: 17),
+
+                        // GOOGLE BUTTON
+                        SizedBox(
+                          width: double.infinity,
+                          height: 47,
+                          child: OutlinedButton(
+                            onPressed: () {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text(
+                                    'Google Sign In will be connected later.',
+                                  ),
+                                ),
+                              );
+                            },
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: darkNavy,
+                              side: const BorderSide(color: outline),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(11),
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                const Icon(
+                                  Icons.g_mobiledata,
+                                  color: Color(0xFF4285F4),
+                                  size: 27,
+                                ),
+                                const SizedBox(width: 7),
+                                Text(
+                                  'Continue with Google',
+                                  style: GoogleFonts.instrumentSans(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ],
-
-                      const SizedBox(height: 24),
-
-                      // MAIN BUTTON
-                      SizedBox(
-                        width: double.infinity,
-                        height: 49,
-                        child: ElevatedButton(
-                          onPressed: () {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(
-                                  isLogin
-                                      ? 'Login feature will be connected later.'
-                                      : 'Registration feature will be connected later.',
-                                ),
-                              ),
-                            );
-                          },
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: primary,
-                            foregroundColor: Colors.white,
-                            elevation: 0,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(11),
-                            ),
-                          ),
-                          child: Text(
-                            isLogin ? 'Sign In' : 'Create Account',
-                            style: GoogleFonts.plusJakartaSans(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                      ),
-
-                      const SizedBox(height: 19),
-
-                      Row(
-                        children: [
-                          const Expanded(child: Divider()),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 12),
-                            child: Text(
-                              'or',
-                              style: GoogleFonts.instrumentSans(
-                                color: const Color(0xFF6F778E),
-                                fontSize: 12,
-                              ),
-                            ),
-                          ),
-                          const Expanded(child: Divider()),
-                        ],
-                      ),
-
-                      const SizedBox(height: 17),
-
-                      // GOOGLE BUTTON
-                      SizedBox(
-                        width: double.infinity,
-                        height: 47,
-                        child: OutlinedButton(
-                          onPressed: () {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text(
-                                  'Google Sign In will be connected later.',
-                                ),
-                              ),
-                            );
-                          },
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: darkNavy,
-                            side: const BorderSide(color: outline),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(11),
-                            ),
-                          ),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              const Icon(
-                                Icons.g_mobiledata,
-                                color: Color(0xFF4285F4),
-                                size: 27,
-                              ),
-                              const SizedBox(width: 7),
-                              Text(
-                                'Continue with Google',
-                                style: GoogleFonts.instrumentSans(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
                 ),
 
@@ -337,6 +387,10 @@ class _LoginPageState extends State<LoginPage> {
         onTap: () {
           setState(() {
             isLogin = loginTab;
+            fullNameController.clear();
+            emailController.clear();
+            passwordController.clear();
+            confirmPasswordController.clear();
           });
         },
         child: Container(
@@ -381,36 +435,43 @@ class _LoginPageState extends State<LoginPage> {
     bool obscureText = false,
     Widget? suffix,
     TextInputType? keyboardType,
+    String? Function(String?)? validator,
   }) {
-    return SizedBox(
-      height: 47,
-      child: TextField(
-        controller: controller,
-        obscureText: obscureText,
-        keyboardType: keyboardType,
-        style: GoogleFonts.instrumentSans(fontSize: 12, color: darkNavy),
-        decoration: InputDecoration(
-          hintText: hint,
-          hintStyle: GoogleFonts.instrumentSans(
-            fontSize: 12,
-            color: const Color(0xFF9CA8BF),
-          ),
-          prefixIcon: Icon(icon, size: 18, color: const Color(0xFF6F778E)),
-          suffixIcon: suffix,
-          filled: true,
-          fillColor: Colors.white,
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: 12,
-            vertical: 12,
-          ),
-          enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(10),
-            borderSide: const BorderSide(color: outline),
-          ),
-          focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(10),
-            borderSide: const BorderSide(color: primary, width: 1.5),
-          ),
+    return TextFormField(
+      controller: controller,
+      obscureText: obscureText,
+      keyboardType: keyboardType,
+      validator: validator,
+      style: GoogleFonts.instrumentSans(fontSize: 12, color: darkNavy),
+      decoration: InputDecoration(
+        hintText: hint,
+        hintStyle: GoogleFonts.instrumentSans(
+          fontSize: 12,
+          color: const Color(0xFF9CA8BF),
+        ),
+        prefixIcon: Icon(icon, size: 18, color: const Color(0xFF6F778E)),
+        suffixIcon: suffix,
+        filled: true,
+        fillColor: Colors.white,
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 12,
+          vertical: 14,
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(10),
+          borderSide: const BorderSide(color: outline),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(10),
+          borderSide: const BorderSide(color: primary, width: 1.5),
+        ),
+        errorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(10),
+          borderSide: const BorderSide(color: Colors.red),
+        ),
+        focusedErrorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(10),
+          borderSide: const BorderSide(color: Colors.red, width: 1.5),
         ),
       ),
     );
