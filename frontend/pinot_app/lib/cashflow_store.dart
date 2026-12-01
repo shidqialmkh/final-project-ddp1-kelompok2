@@ -1,4 +1,11 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
+
+import 'sync_storage_stub.dart'
+    if (dart.library.io) 'sync_storage_io.dart'
+    if (dart.library.js_interop) 'sync_storage_web.dart';
 
 enum TransactionType { income, expense }
 
@@ -94,6 +101,36 @@ class PinotTransaction {
       isAutoScanned: isAutoScanned ?? this.isAutoScanned,
     );
   }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'id': id,
+      'title': title,
+      'amount_rp': amountRp,
+      'type': type == TransactionType.income ? 'income' : 'expense',
+      'category_id': categoryId,
+      'date': date.toIso8601String(),
+      'payment_method': paymentMethod,
+      'note': note,
+      'is_auto_scanned': isAutoScanned,
+    };
+  }
+
+  factory PinotTransaction.fromJson(Map<String, dynamic> json) {
+    return PinotTransaction(
+      id: (json['id'] ?? '').toString(),
+      title: (json['title'] ?? '').toString(),
+      amountRp: (json['amount_rp'] as num?)?.toInt() ?? 0,
+      type: json['type'] == 'income'
+          ? TransactionType.income
+          : TransactionType.expense,
+      categoryId: (json['category_id'] ?? 'dining').toString(),
+      date: DateTime.tryParse((json['date'] ?? '').toString()) ?? DateTime.now(),
+      paymentMethod: (json['payment_method'] ?? 'QRIS').toString(),
+      note: (json['note'] ?? '').toString(),
+      isAutoScanned: json['is_auto_scanned'] == true,
+    );
+  }
 }
 
 class CategorySpendingItem {
@@ -174,9 +211,12 @@ String formatCompactRupiah(int amount) {
 class CashFlowStore extends ChangeNotifier {
   CashFlowStore._internal() {
     _seedInitialData();
+    unawaited(_restoreSnapshot());
   }
 
   static final CashFlowStore instance = CashFlowStore._internal();
+
+  final PinotPersistenceAdapter _persistence = PinotPersistenceAdapter();
 
   DateTime _selectedMonth = DateTime(DateTime.now().year, DateTime.now().month);
   AnalyticsPeriod _analyticsPeriod = AnalyticsPeriod.weekly;
@@ -265,6 +305,7 @@ class CashFlowStore extends ChangeNotifier {
     final trimmed = name.trim();
     if (trimmed.isNotEmpty) {
       _userName = trimmed;
+      _saveLocalSnapshot();
       notifyListeners();
     }
   }
@@ -287,6 +328,8 @@ class CashFlowStore extends ChangeNotifier {
   void setMonthlyBudget(int newLimitRp) {
     if (newLimitRp >= 0) {
       _monthlyBudgetRp = newLimitRp;
+      _saveLocalSnapshot();
+      unawaited(_persistence.syncBudgetToPythonApi(newLimitRp));
       notifyListeners();
     }
   }
@@ -314,6 +357,8 @@ class CashFlowStore extends ChangeNotifier {
   void addTransaction(PinotTransaction tx) {
     _transactions.insert(0, tx);
     _sortTransactions();
+    _saveLocalSnapshot();
+    unawaited(_persistence.syncTransactionToPythonApi(tx.toJson()));
     notifyListeners();
   }
 
@@ -322,13 +367,60 @@ class CashFlowStore extends ChangeNotifier {
     if (index != -1) {
       _transactions[index] = updated;
       _sortTransactions();
+      _saveLocalSnapshot();
+      unawaited(
+        _persistence.syncTransactionToPythonApi(
+          updated.toJson(),
+          isUpdate: true,
+        ),
+      );
       notifyListeners();
     }
   }
 
   void deleteTransaction(String id) {
     _transactions.removeWhere((t) => t.id == id);
+    _saveLocalSnapshot();
+    unawaited(_persistence.deleteFromPythonApi(id));
     notifyListeners();
+  }
+
+  Future<void> _restoreSnapshot() async {
+    final raw = await _persistence.loadSnapshot();
+    if (raw == null || raw.isEmpty) return;
+    try {
+      final decoded = jsonDecode(raw) as Map<String, dynamic>;
+      final savedBudget = (decoded['monthly_budget_rp'] as num?)?.toInt();
+      final savedUser = decoded['user_name']?.toString();
+      final items = decoded['transactions'] as List<dynamic>?;
+
+      if (savedBudget != null && savedBudget >= 0) {
+        _monthlyBudgetRp = savedBudget;
+      }
+      if (savedUser != null && savedUser.trim().isNotEmpty) {
+        _userName = savedUser.trim();
+      }
+      if (items != null && items.isNotEmpty) {
+        _transactions
+          ..clear()
+          ..addAll(
+            items.map(
+              (e) => PinotTransaction.fromJson(Map<String, dynamic>.from(e as Map)),
+            ),
+          );
+        _sortTransactions();
+      }
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  void _saveLocalSnapshot() {
+    final payload = jsonEncode({
+      'user_name': _userName,
+      'monthly_budget_rp': _monthlyBudgetRp,
+      'transactions': _transactions.map((t) => t.toJson()).toList(),
+    });
+    unawaited(_persistence.saveSnapshot(payload));
   }
 
   void _sortTransactions() {
