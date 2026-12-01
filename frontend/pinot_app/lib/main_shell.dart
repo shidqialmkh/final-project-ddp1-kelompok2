@@ -4,6 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'cash_flow_page.dart';
 import 'cashflow_store.dart';
 import 'home_page.dart';
+import 'pinot_icons.dart';
 import 'pinot_logo.dart';
 
 class MainShell extends StatefulWidget {
@@ -65,40 +66,46 @@ class _MainShellState extends State<MainShell> {
             }),
           ),
           child: NavigationBar(
-            height: 66,
+            height: 68,
             elevation: 0,
             selectedIndex: _currentIndex,
             onDestinationSelected: (idx) => setState(() => _currentIndex = idx),
             destinations: const [
               NavigationDestination(
-                icon: Icon(
-                  Icons.home_outlined,
+                icon: PinotIcon(
+                  PinotVectorIcon.home,
+                  size: 20,
                   color: PinotColors.slateText,
                 ),
-                selectedIcon: Icon(
-                  Icons.home_rounded,
+                selectedIcon: PinotIcon(
+                  PinotVectorIcon.home,
+                  size: 20,
                   color: PinotColors.primary,
                 ),
                 label: 'Home',
               ),
               NavigationDestination(
-                icon: Icon(
-                  Icons.swap_vert_circle_outlined,
+                icon: PinotIcon(
+                  PinotVectorIcon.cashFlow,
+                  size: 20,
                   color: PinotColors.slateText,
                 ),
-                selectedIcon: Icon(
-                  Icons.swap_vert_circle_rounded,
+                selectedIcon: PinotIcon(
+                  PinotVectorIcon.cashFlow,
+                  size: 20,
                   color: PinotColors.primary,
                 ),
                 label: 'Cash Flow',
               ),
               NavigationDestination(
-                icon: Icon(
-                  Icons.settings_outlined,
+                icon: PinotIcon(
+                  PinotVectorIcon.settings,
+                  size: 20,
                   color: PinotColors.slateText,
                 ),
-                selectedIcon: Icon(
-                  Icons.settings_rounded,
+                selectedIcon: PinotIcon(
+                  PinotVectorIcon.settings,
+                  size: 20,
                   color: PinotColors.primary,
                 ),
                 label: 'Setting',
@@ -170,7 +177,8 @@ class _SettingPlaceholderView extends StatelessWidget {
                   const SizedBox(height: 18),
                   SizedBox(
                     width: double.infinity,
-                    child: OutlinedButton.icon(
+                    height: 44,
+                    child: OutlinedButton(
                       onPressed: () {
                         Navigator.of(context).popUntil((r) => r.isFirst);
                       },
@@ -181,13 +189,23 @@ class _SettingPlaceholderView extends StatelessWidget {
                           borderRadius: BorderRadius.circular(11),
                         ),
                       ),
-                      icon: const Icon(Icons.logout_rounded, size: 18),
-                      label: Text(
-                        'Back to Welcome / Sign Out',
-                        style: GoogleFonts.plusJakartaSans(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                        ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          const PinotIcon(
+                            PinotVectorIcon.logout,
+                            size: 16,
+                            color: PinotColors.expenseRed,
+                          ),
+                          const SizedBox(width: 7),
+                          Text(
+                            'Back to Welcome / Sign Out',
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ),

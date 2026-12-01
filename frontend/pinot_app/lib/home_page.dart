@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import 'cashflow_store.dart';
+import 'pinot_icons.dart';
 import 'pinot_logo.dart';
 import 'transaction_sheets.dart';
 
@@ -56,7 +57,7 @@ class _HomePageState extends State<HomePage> {
         return SafeArea(
           child: SingleChildScrollView(
             controller: _scrollController,
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 30),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -75,53 +76,78 @@ class _HomePageState extends State<HomePage> {
                 const SizedBox(height: 14),
 
                 _buildMonthlyBudgetCard(context, store),
-                const SizedBox(height: 18),
+                const SizedBox(height: 16),
 
-                //Cue to scroll down for Analytics
-                GestureDetector(
-                  onTap: _scrollToAnalytics,
-                  child: Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 10,
-                    ),
-                    decoration: BoxDecoration(
-                      color: PinotColors.lightBlue.withValues(alpha: 0.7),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: PinotColors.secondaryBlue.withValues(alpha: 0.35),
+                // Refined Scroll Transition Pill to Analytics
+                Material(
+                  color: PinotColors.lightBlue.withValues(alpha: 0.65),
+                  borderRadius: BorderRadius.circular(14),
+                  child: InkWell(
+                    onTap: _scrollToAnalytics,
+                    borderRadius: BorderRadius.circular(14),
+                    child: Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 11,
                       ),
-                    ),
-                    child: Row(
-                      children: [
-                        const Icon(
-                          Icons.insights_rounded,
-                          size: 17,
-                          color: PinotColors.primary,
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            'Spending Analytics right below',
-                            style: GoogleFonts.plusJakartaSans(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                              color: PinotColors.secondary,
-                            ),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: PinotColors.secondaryBlue.withValues(
+                            alpha: 0.38,
                           ),
                         ),
-                        const Icon(
-                          Icons.keyboard_arrow_down_rounded,
-                          size: 20,
-                          color: PinotColors.primary,
-                        ),
-                      ],
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 26,
+                            height: 26,
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: const Center(
+                              child: PinotIcon(
+                                PinotVectorIcon.analyticsPie,
+                                size: 15,
+                                color: PinotColors.primary,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              'Spending Analytics Overview',
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: PinotColors.secondary,
+                              ),
+                            ),
+                          ),
+                          Text(
+                            'Jump',
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: PinotColors.primary,
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          const PinotIcon(
+                            PinotVectorIcon.chevronDown,
+                            size: 16,
+                            color: PinotColors.primary,
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
 
-                const SizedBox(height: 22),
+                const SizedBox(height: 24),
 
                 // ========================================================
                 // ANALISIS SECTION (Scroll bawah dikit langsung Analisis)
@@ -142,7 +168,7 @@ class _HomePageState extends State<HomePage> {
                 const SizedBox(height: 14),
 
                 _buildSmartInsightCard(store, breakdown),
-                const SizedBox(height: 22),
+                const SizedBox(height: 24),
 
                 // Recent Transactions Preview linking to Cash Flow
                 _buildRecentActivitySection(context, store, recentTx),
@@ -155,33 +181,40 @@ class _HomePageState extends State<HomePage> {
   }
 
   Widget _buildHeader(CashFlowStore store) {
-    final firstName = store.userName.split(' ').first;
+    final parts = store.userName.trim().split(RegExp(r'\s+'));
+    final firstName = parts.isNotEmpty ? parts.first : 'User';
+
     return Row(
       children: [
-        const PinotLogo(size: 38),
-        const SizedBox(width: 10),
+        const PinotLogo(size: 40),
+        const SizedBox(width: 11),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Hi, $firstName 👋',
+                'Welcome back, $firstName',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: GoogleFonts.plusJakartaSans(
                   fontSize: 16,
                   fontWeight: FontWeight.w800,
                   color: PinotColors.darkNavy,
+                  letterSpacing: -0.2,
                 ),
               ),
+              const SizedBox(height: 1),
               Text(
-                'Spend Smart. Stay in Control.',
+                'Personal Financial Overview',
                 style: GoogleFonts.instrumentSans(
-                  fontSize: 11,
+                  fontSize: 11.5,
                   color: PinotColors.slateText,
                 ),
               ),
             ],
           ),
         ),
+        const SizedBox(width: 8),
         _MonthSwitcherPill(store: store),
       ],
     );
@@ -198,13 +231,27 @@ class _HomePageState extends State<HomePage> {
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
         color: bg,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: iconColor.withValues(alpha: 0.35)),
+        borderRadius: BorderRadius.circular(15),
+        border: Border.all(color: iconColor.withValues(alpha: 0.32)),
       ),
       child: Row(
         children: [
-          Icon(Icons.warning_amber_rounded, color: iconColor, size: 22),
-          const SizedBox(width: 10),
+          Container(
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.72),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Center(
+              child: PinotIcon(
+                PinotVectorIcon.alertTriangle,
+                size: 18,
+                color: iconColor,
+              ),
+            ),
+          ),
+          const SizedBox(width: 11),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -212,7 +259,7 @@ class _HomePageState extends State<HomePage> {
                 Text(
                   over
                       ? 'Over Monthly Budget (${store.budgetUsagePercent}%)'
-                      : 'Budget Alert: ${store.budgetUsagePercent}% Used',
+                      : 'Budget Alert · ${store.budgetUsagePercent}% Used',
                   style: GoogleFonts.plusJakartaSans(
                     fontSize: 12,
                     fontWeight: FontWeight.w800,
@@ -223,7 +270,7 @@ class _HomePageState extends State<HomePage> {
                 Text(
                   over
                       ? 'Exceeded limit by $diffText this month.'
-                      : '$diffText remaining before reaching your limit.',
+                      : '$diffText remaining before reaching limit.',
                   style: GoogleFonts.instrumentSans(fontSize: 11, color: fg),
                 ),
               ],
@@ -266,7 +313,7 @@ class _HomePageState extends State<HomePage> {
         boxShadow: [
           BoxShadow(
             color: PinotColors.primary.withValues(alpha: 0.24),
-            blurRadius: 20,
+            blurRadius: 22,
             offset: const Offset(0, 10),
           ),
         ],
@@ -291,16 +338,32 @@ class _HomePageState extends State<HomePage> {
                   vertical: 4,
                 ),
                 decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.18),
+                  color: Colors.white.withValues(alpha: 0.16),
                   borderRadius: BorderRadius.circular(20),
-                ),
-                child: Text(
-                  '${netPositive ? '+' : ''}${formatCompactRupiah(net)} this mo',
-                  style: GoogleFonts.sourceCodePro(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w700,
-                    color: Colors.white,
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.2),
                   ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    PinotIcon(
+                      netPositive
+                          ? PinotVectorIcon.arrowDownLeft
+                          : PinotVectorIcon.arrowUpRight,
+                      size: 11,
+                      color: Colors.white,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      '${netPositive ? '+' : '-'}${formatCompactRupiah(net.abs())} net',
+                      style: GoogleFonts.sourceCodePro(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],
@@ -322,7 +385,7 @@ class _HomePageState extends State<HomePage> {
                 child: _BalanceSubTile(
                   label: 'Income',
                   amount: formatRupiah(store.monthlyIncomeRp),
-                  icon: Icons.south_west_rounded,
+                  icon: PinotVectorIcon.arrowDownLeft,
                   iconBg: const Color(0xFFC5FFC9),
                   iconColor: PinotColors.incomeDark,
                 ),
@@ -332,7 +395,7 @@ class _HomePageState extends State<HomePage> {
                 child: _BalanceSubTile(
                   label: 'Expenses',
                   amount: formatRupiah(store.monthlyExpenseRp),
-                  icon: Icons.north_east_rounded,
+                  icon: PinotVectorIcon.arrowUpRight,
                   iconBg: const Color(0xFFFFEDEB),
                   iconColor: PinotColors.expenseRed,
                 ),
@@ -350,7 +413,7 @@ class _HomePageState extends State<HomePage> {
         Expanded(
           child: _QuickActionButton(
             label: 'Scan QRIS',
-            icon: Icons.qr_code_scanner_rounded,
+            icon: PinotVectorIcon.qrisScan,
             isPrimary: true,
             onTap: () => showQrisScannerSheet(context, store: store),
           ),
@@ -359,8 +422,9 @@ class _HomePageState extends State<HomePage> {
         Expanded(
           child: _QuickActionButton(
             label: 'Add Income',
-            icon: Icons.add_circle_outline_rounded,
+            icon: PinotVectorIcon.plus,
             accentColor: PinotColors.incomeGreen,
+            badgeBg: PinotColors.incomeBg.withValues(alpha: 0.65),
             onTap: () => showTransactionFormSheet(
               context,
               store: store,
@@ -372,8 +436,9 @@ class _HomePageState extends State<HomePage> {
         Expanded(
           child: _QuickActionButton(
             label: 'Add Expense',
-            icon: Icons.remove_circle_outline_rounded,
+            icon: PinotVectorIcon.minus,
             accentColor: PinotColors.expenseRed,
+            badgeBg: PinotColors.expenseBg,
             onTap: () => showTransactionFormSheet(
               context,
               store: store,
@@ -409,6 +474,26 @@ class _HomePageState extends State<HomePage> {
                   color: PinotColors.darkNavy,
                 ),
               ),
+              const SizedBox(width: 8),
+              if (hasBudget)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 7,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: barColor.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    '$pct%',
+                    style: GoogleFonts.sourceCodePro(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
+                      color: barColor,
+                    ),
+                  ),
+                ),
               const Spacer(),
               InkWell(
                 onTap: () => showBudgetLimitDialog(context, store: store),
@@ -416,27 +501,38 @@ class _HomePageState extends State<HomePage> {
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 6,
-                    vertical: 2,
+                    vertical: 3,
                   ),
-                  child: Text(
-                    hasBudget ? 'Edit Limit ($pct%)' : 'Set Limit',
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      color: PinotColors.primary,
-                    ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const PinotIcon(
+                        PinotVectorIcon.editPen,
+                        size: 12,
+                        color: PinotColors.primary,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        hasBudget ? 'Edit Limit' : 'Set Limit',
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: PinotColors.primary,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 11),
           if (hasBudget) ...[
             ClipRRect(
               borderRadius: BorderRadius.circular(99),
               child: LinearProgressIndicator(
                 value: clampedRatio,
-                minHeight: 9,
+                minHeight: 8.5,
                 backgroundColor: const Color(0xFFEFF3F9),
                 valueColor: AlwaysStoppedAnimation<Color>(barColor),
               ),
@@ -446,7 +542,7 @@ class _HomePageState extends State<HomePage> {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
-                  'Spent: ${formatRupiah(store.monthlyExpenseRp)}',
+                  'Spent ${formatRupiah(store.monthlyExpenseRp)}',
                   style: GoogleFonts.sourceCodePro(
                     fontSize: 11,
                     fontWeight: FontWeight.w600,
@@ -454,7 +550,7 @@ class _HomePageState extends State<HomePage> {
                   ),
                 ),
                 Text(
-                  'Limit: ${formatRupiah(store.monthlyBudgetRp)}',
+                  'Limit ${formatRupiah(store.monthlyBudgetRp)}',
                   style: GoogleFonts.sourceCodePro(
                     fontSize: 11,
                     fontWeight: FontWeight.w700,
@@ -465,7 +561,7 @@ class _HomePageState extends State<HomePage> {
             ),
           ] else
             Text(
-              'No monthly budget set yet. Tap "Set Limit" to track spending alerts.',
+              'No monthly budget configured yet. Tap "Set Limit" to activate threshold alerts.',
               style: GoogleFonts.instrumentSans(
                 fontSize: 12,
                 color: PinotColors.slateText,
@@ -482,19 +578,15 @@ class _HomePageState extends State<HomePage> {
       children: [
         Row(
           children: [
-            Container(
-              padding: const EdgeInsets.all(7),
-              decoration: BoxDecoration(
-                color: PinotColors.lightBlue,
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: const Icon(
-                Icons.donut_large_rounded,
-                size: 18,
-                color: PinotColors.primary,
-              ),
+            const PinotIconBadge(
+              icon: PinotVectorIcon.analyticsPie,
+              iconColor: PinotColors.primary,
+              backgroundColor: PinotColors.lightBlue,
+              boxSize: 38,
+              iconSize: 18,
+              radius: 11,
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: 11),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -505,12 +597,13 @@ class _HomePageState extends State<HomePage> {
                       fontSize: 18,
                       fontWeight: FontWeight.w800,
                       color: PinotColors.darkNavy,
+                      letterSpacing: -0.2,
                     ),
                   ),
                   Text(
-                    'Visual breakdown for ${store.selectedMonthLabel}',
+                    'Real-time breakdown for ${store.selectedMonthLabel}',
                     style: GoogleFonts.instrumentSans(
-                      fontSize: 11,
+                      fontSize: 11.5,
                       color: PinotColors.slateText,
                     ),
                   ),
@@ -519,13 +612,12 @@ class _HomePageState extends State<HomePage> {
             ),
           ],
         ),
-        const SizedBox(height: 12),
-        // Daily / Weekly / Monthly Period Selector
+        const SizedBox(height: 14),
         Container(
           padding: const EdgeInsets.all(4),
           decoration: BoxDecoration(
             color: Colors.white,
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(13),
             border: Border.all(color: PinotColors.cardBorder),
           ),
           child: Row(
@@ -542,7 +634,8 @@ class _HomePageState extends State<HomePage> {
                     setState(() => _selectedBarIndex = null);
                     store.setAnalyticsPeriod(period);
                   },
-                  child: Container(
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 180),
                     padding: const EdgeInsets.symmetric(vertical: 9),
                     decoration: BoxDecoration(
                       color: selected
@@ -580,8 +673,8 @@ class _HomePageState extends State<HomePage> {
       1,
       (prev, b) => math.max(prev, b.expenseRp),
     );
-    final activeIdx = (_selectedBarIndex != null &&
-            _selectedBarIndex! < bars.length)
+    final activeIdx =
+        (_selectedBarIndex != null && _selectedBarIndex! < bars.length)
         ? _selectedBarIndex!
         : bars.indexWhere((b) => b.isCurrent);
     final highlighted = activeIdx >= 0 && activeIdx < bars.length
@@ -589,9 +682,9 @@ class _HomePageState extends State<HomePage> {
         : (bars.isNotEmpty ? bars.last : null);
 
     final title = switch (store.analyticsPeriod) {
-      AnalyticsPeriod.daily => 'Last 7 Days Spending',
-      AnalyticsPeriod.weekly => 'Weekly Spending (${store.selectedMonthLabel})',
-      AnalyticsPeriod.monthly => '6-Month Spending Trend',
+      AnalyticsPeriod.daily => '7-Day Spending Activity',
+      AnalyticsPeriod.weekly => 'Weekly Trend · ${store.selectedMonthLabel}',
+      AnalyticsPeriod.monthly => '6-Month Expense Trend',
     };
 
     return _SurfaceCard(
@@ -600,6 +693,12 @@ class _HomePageState extends State<HomePage> {
         children: [
           Row(
             children: [
+              const PinotIcon(
+                PinotVectorIcon.trendChart,
+                size: 16,
+                color: PinotColors.primary,
+              ),
+              const SizedBox(width: 7),
               Expanded(
                 child: Text(
                   title,
@@ -611,20 +710,30 @@ class _HomePageState extends State<HomePage> {
                 ),
               ),
               if (highlighted != null)
-                Text(
-                  formatRupiah(highlighted.expenseRp),
-                  style: GoogleFonts.sourceCodePro(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: PinotColors.primary,
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: PinotColors.lightBlue,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    formatRupiah(highlighted.expenseRp),
+                    style: GoogleFonts.sourceCodePro(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: PinotColors.primary,
+                    ),
                   ),
                 ),
             ],
           ),
           if (highlighted != null) ...[
-            const SizedBox(height: 2),
+            const SizedBox(height: 4),
             Text(
-              'Selected: ${highlighted.fullLabel} (Tap bar to inspect)',
+              '${highlighted.fullLabel} · Tap any bar to inspect',
               style: GoogleFonts.instrumentSans(
                 fontSize: 11,
                 color: PinotColors.slateText,
@@ -641,7 +750,7 @@ class _HomePageState extends State<HomePage> {
                 final isSelected = index == activeIdx;
                 final ratio = item.expenseRp / maxExpense;
                 final barHeight = item.expenseRp > 0
-                    ? math.max(14.0, ratio * 92.0)
+                    ? math.max(14.0, ratio * 90.0)
                     : 8.0;
 
                 return Expanded(
@@ -653,11 +762,12 @@ class _HomePageState extends State<HomePage> {
                       children: [
                         Text(
                           item.expenseRp > 0
-                              ? formatCompactRupiah(item.expenseRp)
-                                    .replaceFirst('Rp ', '')
+                              ? formatCompactRupiah(
+                                  item.expenseRp,
+                                ).replaceFirst('Rp ', '')
                               : '-',
                           style: GoogleFonts.sourceCodePro(
-                            fontSize: 9,
+                            fontSize: 9.5,
                             fontWeight: isSelected
                                 ? FontWeight.w700
                                 : FontWeight.w500,
@@ -668,7 +778,7 @@ class _HomePageState extends State<HomePage> {
                         ),
                         const SizedBox(height: 5),
                         AnimatedContainer(
-                          duration: const Duration(milliseconds: 240),
+                          duration: const Duration(milliseconds: 220),
                           height: barHeight,
                           margin: const EdgeInsets.symmetric(horizontal: 6),
                           decoration: BoxDecoration(
@@ -686,7 +796,7 @@ class _HomePageState extends State<HomePage> {
                                 ? null
                                 : (item.expenseRp > 0
                                       ? PinotColors.secondaryBlue.withValues(
-                                          alpha: 0.35,
+                                          alpha: 0.34,
                                         )
                                       : const Color(0xFFEFF3F9)),
                             borderRadius: BorderRadius.circular(8),
@@ -764,29 +874,32 @@ class _HomePageState extends State<HomePage> {
             Row(
               children: [
                 SizedBox(
-                  width: 122,
-                  height: 122,
+                  width: 124,
+                  height: 124,
                   child: Stack(
                     alignment: Alignment.center,
                     children: [
                       CustomPaint(
-                        size: const Size(122, 122),
+                        size: const Size(124, 124),
                         painter: _DonutChartPainter(items: breakdown),
                       ),
                       Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Text(
-                            'Total',
-                            style: GoogleFonts.instrumentSans(
-                              fontSize: 10,
+                            'SPENT',
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 9,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 0.6,
                               color: PinotColors.slateText,
                             ),
                           ),
+                          const SizedBox(height: 2),
                           Text(
                             formatCompactRupiah(store.monthlyExpenseRp),
                             style: GoogleFonts.sourceCodePro(
-                              fontSize: 12,
+                              fontSize: 12.5,
                               fontWeight: FontWeight.w800,
                               color: PinotColors.darkNavy,
                             ),
@@ -801,35 +914,61 @@ class _HomePageState extends State<HomePage> {
                   child: Column(
                     children: breakdown.map((item) {
                       return Padding(
-                        padding: const EdgeInsets.only(bottom: 9),
-                        child: Row(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: Column(
                           children: [
-                            Container(
-                              width: 10,
-                              height: 10,
-                              decoration: BoxDecoration(
-                                color: item.category.color,
-                                shape: BoxShape.circle,
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                item.category.name,
-                                overflow: TextOverflow.ellipsis,
-                                style: GoogleFonts.instrumentSans(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                  color: PinotColors.darkNavy,
+                            Row(
+                              children: [
+                                Container(
+                                  width: 22,
+                                  height: 22,
+                                  decoration: BoxDecoration(
+                                    color: item.category.bgColor,
+                                    borderRadius: BorderRadius.circular(6),
+                                  ),
+                                  child: Center(
+                                    child: PinotIcon(
+                                      categoryVectorIcon(item.category.id),
+                                      size: 12,
+                                      color: item.category.color,
+                                    ),
+                                  ),
                                 ),
-                              ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    item.category.name,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: GoogleFonts.instrumentSans(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: PinotColors.darkNavy,
+                                    ),
+                                  ),
+                                ),
+                                Text(
+                                  '${item.percentage.round()}%',
+                                  style: GoogleFonts.sourceCodePro(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                    color: PinotColors.darkNavy,
+                                  ),
+                                ),
+                              ],
                             ),
-                            Text(
-                              '${item.percentage.round()}%',
-                              style: GoogleFonts.sourceCodePro(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                                color: PinotColors.slateText,
+                            const SizedBox(height: 5),
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(99),
+                              child: LinearProgressIndicator(
+                                value: (item.percentage / 100.0).clamp(
+                                  0.0,
+                                  1.0,
+                                ),
+                                minHeight: 4,
+                                backgroundColor: const Color(0xFFEFF3F9),
+                                valueColor: AlwaysStoppedAnimation<Color>(
+                                  item.category.color,
+                                ),
                               ),
                             ),
                           ],
@@ -893,14 +1032,14 @@ class _HomePageState extends State<HomePage> {
           ),
           const SizedBox(height: 14),
           _ComparisonBarRow(
-            label: 'Income',
+            label: 'Total Inflow',
             amount: formatRupiah(inc),
             ratio: inc / maxVal,
             color: PinotColors.incomeGreen,
           ),
           const SizedBox(height: 12),
           _ComparisonBarRow(
-            label: 'Expenses',
+            label: 'Total Outflow',
             amount: formatRupiah(exp),
             ratio: exp / maxVal,
             color: PinotColors.primary,
@@ -920,16 +1059,16 @@ class _HomePageState extends State<HomePage> {
     String insightText;
     if (topCat == null && store.monthlyIncomeRp == 0) {
       insightText =
-          'Start adding income or scanning QRIS receipts to unlock personalized monthly insights.';
+          'Add income or scan QRIS receipts to generate automated monthly insights.';
     } else if (net >= 0 && topCat != null) {
       insightText =
-          'Positive cash flow of ${formatRupiah(net)}! Your largest expense category is ${topCat.category.name} (${topCat.percentage.round()}% · ${formatRupiah(topCat.amountRp)}).';
+          'Positive surplus of ${formatRupiah(net)}! Largest category is ${topCat.category.name} (${topCat.percentage.round()}% · ${formatRupiah(topCat.amountRp)}).';
     } else if (net < 0 && topCat != null) {
       insightText =
-          'Expenses exceed income by ${formatRupiah(net.abs())} this month, driven mostly by ${topCat.category.name} (${topCat.percentage.round()}%).';
+          'Expenses exceed income by ${formatRupiah(net.abs())}, driven primarily by ${topCat.category.name} (${topCat.percentage.round()}%).';
     } else {
       insightText =
-          'Great start! You have ${formatRupiah(net)} net surplus recorded for ${store.selectedMonthLabel}.';
+          'Healthy balance with ${formatRupiah(net)} net surplus recorded for ${store.selectedMonthLabel}.';
     }
 
     return Container(
@@ -939,18 +1078,28 @@ class _HomePageState extends State<HomePage> {
         color: PinotColors.lightBlue,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: PinotColors.secondaryBlue.withValues(alpha: 0.45),
+          color: PinotColors.secondaryBlue.withValues(alpha: 0.42),
         ),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(
-            Icons.auto_awesome_rounded,
-            color: PinotColors.primary,
-            size: 20,
+          Container(
+            width: 32,
+            height: 32,
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: const Center(
+              child: PinotIcon(
+                PinotVectorIcon.sparkInsight,
+                size: 17,
+                color: PinotColors.primary,
+              ),
+            ),
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: 11),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -963,7 +1112,7 @@ class _HomePageState extends State<HomePage> {
                     color: PinotColors.secondary,
                   ),
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: 3),
                 Text(
                   insightText,
                   style: GoogleFonts.instrumentSans(
@@ -999,14 +1148,29 @@ class _HomePageState extends State<HomePage> {
               ),
             ),
             const Spacer(),
-            GestureDetector(
+            InkWell(
               onTap: widget.onOpenCashFlow,
-              child: Text(
-                'Open Cash Flow →',
-                style: GoogleFonts.plusJakartaSans(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  color: PinotColors.primary,
+              borderRadius: BorderRadius.circular(8),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      'View Cash Flow',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: PinotColors.primary,
+                      ),
+                    ),
+                    const SizedBox(width: 3),
+                    const PinotIcon(
+                      PinotVectorIcon.chevronRight,
+                      size: 14,
+                      color: PinotColors.primary,
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -1045,18 +1209,13 @@ class _HomePageState extends State<HomePage> {
                             padding: const EdgeInsets.symmetric(vertical: 10),
                             child: Row(
                               children: [
-                                Container(
-                                  width: 38,
-                                  height: 38,
-                                  decoration: BoxDecoration(
-                                    color: cat.bgColor,
-                                    borderRadius: BorderRadius.circular(11),
-                                  ),
-                                  child: Icon(
-                                    cat.icon,
-                                    color: cat.color,
-                                    size: 19,
-                                  ),
+                                PinotIconBadge(
+                                  icon: categoryVectorIcon(cat.id),
+                                  iconColor: cat.color,
+                                  backgroundColor: cat.bgColor,
+                                  boxSize: 38,
+                                  iconSize: 17,
+                                  radius: 11,
                                 ),
                                 const SizedBox(width: 11),
                                 Expanded(
@@ -1102,6 +1261,7 @@ class _HomePageState extends State<HomePage> {
                         if (i < recentTx.length - 1)
                           const Divider(
                             height: 1,
+                            indent: 49,
                             color: PinotColors.cardBorder,
                           ),
                       ],
@@ -1122,7 +1282,7 @@ class _MonthSwitcherPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
+      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 4),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(20),
@@ -1132,19 +1292,19 @@ class _MonthSwitcherPill extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           InkWell(
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(14),
             onTap: () => store.shiftMonth(-1),
             child: const Padding(
               padding: EdgeInsets.all(4),
-              child: Icon(
-                Icons.chevron_left_rounded,
-                size: 18,
+              child: PinotIcon(
+                PinotVectorIcon.chevronLeft,
+                size: 14,
                 color: PinotColors.darkNavy,
               ),
             ),
           ),
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4),
+            padding: const EdgeInsets.symmetric(horizontal: 5),
             child: Text(
               store.selectedMonthLabel,
               style: GoogleFonts.plusJakartaSans(
@@ -1155,13 +1315,13 @@ class _MonthSwitcherPill extends StatelessWidget {
             ),
           ),
           InkWell(
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(14),
             onTap: () => store.shiftMonth(1),
             child: const Padding(
               padding: EdgeInsets.all(4),
-              child: Icon(
-                Icons.chevron_right_rounded,
-                size: 18,
+              child: PinotIcon(
+                PinotVectorIcon.chevronRight,
+                size: 14,
                 color: PinotColors.darkNavy,
               ),
             ),
@@ -1175,7 +1335,7 @@ class _MonthSwitcherPill extends StatelessWidget {
 class _BalanceSubTile extends StatelessWidget {
   final String label;
   final String amount;
-  final IconData icon;
+  final PinotVectorIcon icon;
   final Color iconBg;
   final Color iconColor;
 
@@ -1194,17 +1354,18 @@ class _BalanceSubTile extends StatelessWidget {
       decoration: BoxDecoration(
         color: Colors.white.withValues(alpha: 0.14),
         borderRadius: BorderRadius.circular(13),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
       ),
       child: Row(
         children: [
           Container(
-            width: 26,
-            height: 26,
+            width: 28,
+            height: 28,
             decoration: BoxDecoration(
               color: iconBg,
               borderRadius: BorderRadius.circular(8),
             ),
-            child: Icon(icon, size: 15, color: iconColor),
+            child: Center(child: PinotIcon(icon, size: 14, color: iconColor)),
           ),
           const SizedBox(width: 8),
           Expanded(
@@ -1239,9 +1400,10 @@ class _BalanceSubTile extends StatelessWidget {
 
 class _QuickActionButton extends StatelessWidget {
   final String label;
-  final IconData icon;
+  final PinotVectorIcon icon;
   final bool isPrimary;
   final Color? accentColor;
+  final Color? badgeBg;
   final VoidCallback onTap;
 
   const _QuickActionButton({
@@ -1249,35 +1411,44 @@ class _QuickActionButton extends StatelessWidget {
     required this.icon,
     this.isPrimary = false,
     this.accentColor,
+    this.badgeBg,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
+    final fg = isPrimary
+        ? Colors.white
+        : (accentColor ?? PinotColors.primary);
+
     return Material(
       color: isPrimary ? PinotColors.primary : Colors.white,
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(15),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(15),
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(15),
             border: isPrimary
                 ? null
                 : Border.all(color: PinotColors.cardBorder),
           ),
           child: Column(
             children: [
-              Icon(
-                icon,
-                size: 20,
-                color: isPrimary
-                    ? Colors.white
-                    : (accentColor ?? PinotColors.primary),
+              Container(
+                width: 32,
+                height: 32,
+                decoration: BoxDecoration(
+                  color: isPrimary
+                      ? Colors.white.withValues(alpha: 0.18)
+                      : (badgeBg ?? PinotColors.lightBlue),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Center(child: PinotIcon(icon, size: 17, color: fg)),
               ),
-              const SizedBox(height: 5),
+              const SizedBox(height: 7),
               Text(
                 label,
                 maxLines: 1,
@@ -1402,7 +1573,7 @@ class _DonutChartPainter extends CustomPainter {
     if (items.isEmpty) return;
 
     double startAngle = -math.pi / 2;
-    const gapRadians = 0.04;
+    const gapRadians = 0.045;
 
     for (final item in items) {
       final sweep = (item.percentage / 100.0) * (2 * math.pi);

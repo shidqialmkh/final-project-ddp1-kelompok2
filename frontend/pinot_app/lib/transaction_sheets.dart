@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import 'cashflow_store.dart';
+import 'pinot_icons.dart';
 
 Future<void> showTransactionFormSheet(
   BuildContext context, {
@@ -218,10 +219,12 @@ class _TransactionFormSheetState extends State<_TransactionFormSheet> {
                                 : null,
                           ),
                           child: active
-                              ? const Icon(
-                                  Icons.check,
-                                  size: 15,
-                                  color: Colors.white,
+                              ? const Center(
+                                  child: PinotIcon(
+                                    PinotVectorIcon.check,
+                                    size: 13,
+                                    color: Colors.white,
+                                  ),
                                 )
                               : null,
                         ),
@@ -273,7 +276,8 @@ class _TransactionFormSheetState extends State<_TransactionFormSheet> {
     if (parsedAmount <= 0) return;
 
     final tx = PinotTransaction(
-      id: widget.existing?.id ??
+      id:
+          widget.existing?.id ??
           'tx_${DateTime.now().microsecondsSinceEpoch}',
       title: _titleCtrl.text.trim(),
       amountRp: parsedAmount,
@@ -352,7 +356,11 @@ class _TransactionFormSheetState extends State<_TransactionFormSheet> {
                   const Spacer(),
                   IconButton(
                     onPressed: () => Navigator.pop(context),
-                    icon: const Icon(Icons.close_rounded, size: 22),
+                    icon: const PinotIcon(
+                      PinotVectorIcon.close,
+                      size: 18,
+                      color: PinotColors.slateText,
+                    ),
                   ),
                 ],
               ),
@@ -373,8 +381,8 @@ class _TransactionFormSheetState extends State<_TransactionFormSheet> {
                   ),
                   child: Row(
                     children: [
-                      const Icon(
-                        Icons.qr_code_scanner_rounded,
+                      const PinotIcon(
+                        PinotVectorIcon.qrisScan,
                         size: 18,
                         color: PinotColors.primary,
                       ),
@@ -394,7 +402,6 @@ class _TransactionFormSheetState extends State<_TransactionFormSheet> {
                 ),
               ],
 
-              // Expense / Income Toggle
               Container(
                 padding: const EdgeInsets.all(4),
                 decoration: BoxDecoration(
@@ -406,14 +413,14 @@ class _TransactionFormSheetState extends State<_TransactionFormSheet> {
                   children: [
                     _buildTypeOption(
                       label: 'Expense',
-                      icon: Icons.south_west_rounded,
+                      vIcon: PinotVectorIcon.arrowUpRight,
                       selected: _type == TransactionType.expense,
                       activeColor: PinotColors.primary,
                       onTap: () => _switchType(TransactionType.expense),
                     ),
                     _buildTypeOption(
                       label: 'Income',
-                      icon: Icons.north_east_rounded,
+                      vIcon: PinotVectorIcon.arrowDownLeft,
                       selected: _type == TransactionType.income,
                       activeColor: PinotColors.incomeGreen,
                       onTap: () => _switchType(TransactionType.income),
@@ -444,7 +451,7 @@ class _TransactionFormSheetState extends State<_TransactionFormSheet> {
                   hint: _type == TransactionType.expense
                       ? 'e.g. Kopi Kenangan, MRT Jakarta'
                       : 'e.g. Monthly Allowance, Freelance',
-                  icon: Icons.storefront_outlined,
+                  vIcon: PinotVectorIcon.shoppingBag,
                 ),
               ),
               const SizedBox(height: 14),
@@ -470,7 +477,7 @@ class _TransactionFormSheetState extends State<_TransactionFormSheet> {
                 decoration: _inputDecoration(
                   hint: '38000',
                   prefixText: 'Rp ',
-                  icon: Icons.payments_outlined,
+                  vIcon: PinotVectorIcon.walletIncome,
                 ),
               ),
               const SizedBox(height: 8),
@@ -515,13 +522,24 @@ class _TransactionFormSheetState extends State<_TransactionFormSheet> {
                     onTap: _openNewCategoryDialog,
                     child: Padding(
                       padding: const EdgeInsets.only(bottom: 6),
-                      child: Text(
-                        '+ Custom Category',
-                        style: GoogleFonts.plusJakartaSans(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: PinotColors.primary,
-                        ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const PinotIcon(
+                            PinotVectorIcon.plus,
+                            size: 12,
+                            color: PinotColors.primary,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            'Custom Category',
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: PinotColors.primary,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
@@ -550,7 +568,11 @@ class _TransactionFormSheetState extends State<_TransactionFormSheet> {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(cat.icon, size: 15, color: cat.color),
+                          PinotIcon(
+                            categoryVectorIcon(cat.id),
+                            size: 14,
+                            color: cat.color,
+                          ),
                           const SizedBox(width: 6),
                           Text(
                             cat.name,
@@ -592,9 +614,9 @@ class _TransactionFormSheetState extends State<_TransactionFormSheet> {
                             ),
                             child: Row(
                               children: [
-                                const Icon(
-                                  Icons.calendar_today_rounded,
-                                  size: 16,
+                                const PinotIcon(
+                                  PinotVectorIcon.calendar,
+                                  size: 15,
                                   color: PinotColors.slateText,
                                 ),
                                 const SizedBox(width: 8),
@@ -668,7 +690,7 @@ class _TransactionFormSheetState extends State<_TransactionFormSheet> {
                 ),
                 decoration: _inputDecoration(
                   hint: 'Add a short note or receipt detail...',
-                  icon: Icons.notes_rounded,
+                  vIcon: PinotVectorIcon.editPen,
                 ),
               ),
               const SizedBox(height: 20),
@@ -710,7 +732,7 @@ class _TransactionFormSheetState extends State<_TransactionFormSheet> {
 
   Widget _buildTypeOption({
     required String label,
-    required IconData icon,
+    required PinotVectorIcon vIcon,
     required bool selected,
     required Color activeColor,
     required VoidCallback onTap,
@@ -736,9 +758,9 @@ class _TransactionFormSheetState extends State<_TransactionFormSheet> {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(
-                icon,
-                size: 15,
+              PinotIcon(
+                vIcon,
+                size: 14,
                 color: selected ? activeColor : PinotColors.slateText,
               ),
               const SizedBox(width: 6),
@@ -773,7 +795,7 @@ class _TransactionFormSheetState extends State<_TransactionFormSheet> {
 
   InputDecoration _inputDecoration({
     required String hint,
-    required IconData icon,
+    required PinotVectorIcon vIcon,
     String? prefixText,
   }) {
     return InputDecoration(
@@ -788,7 +810,10 @@ class _TransactionFormSheetState extends State<_TransactionFormSheet> {
         fontSize: 12,
         color: const Color(0xFF9CA8BF),
       ),
-      prefixIcon: Icon(icon, size: 18, color: PinotColors.slateText),
+      prefixIcon: Padding(
+        padding: const EdgeInsets.all(13),
+        child: PinotIcon(vIcon, size: 16, color: PinotColors.slateText),
+      ),
       filled: true,
       fillColor: Colors.white,
       contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
@@ -842,202 +867,226 @@ Future<void> showQrisScannerSheet(
 
   final rawCtrl = TextEditingController();
 
-  final chosen = await showModalBottomSheet<({String title, int amount, String category})>(
-    context: context,
-    isScrollControlled: true,
-    backgroundColor: Colors.transparent,
-    builder: (ctx) {
-      final inset = MediaQuery.of(ctx).viewInsets.bottom;
-      return Container(
-        padding: EdgeInsets.fromLTRB(20, 14, 20, inset + 22),
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-        ),
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(
-                child: Container(
-                  width: 42,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: PinotColors.outline.withValues(alpha: 0.6),
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              Row(
+  final chosen =
+      await showModalBottomSheet<
+        ({String title, int amount, String category})
+      >(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: Colors.transparent,
+        builder: (ctx) {
+          final inset = MediaQuery.of(ctx).viewInsets.bottom;
+          return Container(
+            padding: EdgeInsets.fromLTRB(20, 14, 20, inset + 22),
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+            ),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: PinotColors.lightBlue,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: const Icon(
-                      Icons.qr_code_scanner_rounded,
-                      color: PinotColors.primary,
-                      size: 20,
+                  Center(
+                    child: Container(
+                      width: 42,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: PinotColors.outline.withValues(alpha: 0.6),
+                        borderRadius: BorderRadius.circular(4),
+                      ),
                     ),
                   ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Auto QRIS Receipt Import',
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      const PinotIconBadge(
+                        icon: PinotVectorIcon.qrisScan,
+                        iconColor: PinotColors.primary,
+                        backgroundColor: PinotColors.lightBlue,
+                        boxSize: 38,
+                        iconSize: 18,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Auto QRIS Receipt Import',
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w800,
+                                color: PinotColors.darkNavy,
+                              ),
+                            ),
+                            Text(
+                              'Select a sample receipt or paste payment text to pre-fill draft',
+                              style: GoogleFonts.instrumentSans(
+                                fontSize: 11,
+                                color: PinotColors.slateText,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    'Quick Sample QRIS Receipts',
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: PinotColors.darkNavy,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  ...samples.map((s) {
+                    final cat = store.getCategoryById(s.category);
+                    return Container(
+                      margin: const EdgeInsets.only(bottom: 8),
+                      decoration: BoxDecoration(
+                        color: PinotColors.background,
+                        borderRadius: BorderRadius.circular(13),
+                        border: Border.all(color: PinotColors.cardBorder),
+                      ),
+                      child: ListTile(
+                        dense: true,
+                        onTap: () {
+                          Navigator.pop(ctx, (
+                            title: s.title,
+                            amount: s.amount,
+                            category: s.category,
+                          ));
+                        },
+                        leading: PinotIconBadge(
+                          icon: categoryVectorIcon(s.category),
+                          iconColor: cat.color,
+                          backgroundColor: cat.bgColor,
+                          boxSize: 36,
+                          iconSize: 16,
+                          radius: 10,
+                        ),
+                        title: Text(
+                          s.title,
                           style: GoogleFonts.plusJakartaSans(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w800,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
                             color: PinotColors.darkNavy,
                           ),
                         ),
-                        Text(
-                          'Select a sample receipt or paste payment text to pre-fill draft',
+                        subtitle: Text(
+                          s.desc,
                           style: GoogleFonts.instrumentSans(
                             fontSize: 11,
                             color: PinotColors.slateText,
                           ),
                         ),
-                      ],
+                        trailing: Text(
+                          formatRupiah(s.amount),
+                          style: GoogleFonts.sourceCodePro(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: PinotColors.primary,
+                          ),
+                        ),
+                      ),
+                    );
+                  }),
+                  const SizedBox(height: 10),
+                  Text(
+                    'Or Paste Receipt / Notification Text',
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: PinotColors.darkNavy,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  TextField(
+                    controller: rawCtrl,
+                    maxLines: 2,
+                    style: GoogleFonts.instrumentSans(fontSize: 12),
+                    decoration: InputDecoration(
+                      hintText: 'e.g. QRIS Kopi Tuku Rp 31.000 berhasil',
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(11),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 46,
+                    child: ElevatedButton(
+                      onPressed: () {
+                        final raw = rawCtrl.text.trim();
+                        if (raw.isEmpty) return;
+                        final numMatch = RegExp(
+                          r'(\d[\d\.,]{2,})',
+                        ).firstMatch(raw);
+                        int amount = 25000;
+                        if (numMatch != null) {
+                          final digits = numMatch
+                              .group(1)!
+                              .replaceAll(RegExp(r'[^0-9]'), '');
+                          amount = int.tryParse(digits) ?? 25000;
+                        }
+                        final cleanedTitle = raw
+                            .replaceAll(
+                              RegExp(r'Rp\s*[\d\.,]+', caseSensitive: false),
+                              '',
+                            )
+                            .replaceAll(
+                              RegExp(
+                                r'QRIS|berhasil|sukses',
+                                caseSensitive: false,
+                              ),
+                              '',
+                            )
+                            .trim();
+                        Navigator.pop(ctx, (
+                          title: cleanedTitle.isEmpty
+                              ? 'Scanned QRIS Merchant'
+                              : cleanedTitle,
+                          amount: amount,
+                          category: 'dining',
+                        ));
+                      },
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: PinotColors.primary,
+                        foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(11),
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          const PinotIcon(
+                            PinotVectorIcon.sparkInsight,
+                            size: 16,
+                            color: Colors.white,
+                          ),
+                          const SizedBox(width: 7),
+                          Text(
+                            'Extract to Draft Form',
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 16),
-              Text(
-                'Quick Sample QRIS Receipts',
-                style: GoogleFonts.plusJakartaSans(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  color: PinotColors.darkNavy,
-                ),
-              ),
-              const SizedBox(height: 8),
-              ...samples.map((s) {
-                return Container(
-                  margin: const EdgeInsets.only(bottom: 8),
-                  decoration: BoxDecoration(
-                    color: PinotColors.background,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: PinotColors.cardBorder),
-                  ),
-                  child: ListTile(
-                    dense: true,
-                    onTap: () {
-                      Navigator.pop(ctx, (
-                        title: s.title,
-                        amount: s.amount,
-                        category: s.category,
-                      ));
-                    },
-                    leading: const Icon(
-                      Icons.receipt_long_rounded,
-                      color: PinotColors.primary,
-                    ),
-                    title: Text(
-                      s.title,
-                      style: GoogleFonts.plusJakartaSans(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                        color: PinotColors.darkNavy,
-                      ),
-                    ),
-                    subtitle: Text(
-                      s.desc,
-                      style: GoogleFonts.instrumentSans(
-                        fontSize: 11,
-                        color: PinotColors.slateText,
-                      ),
-                    ),
-                    trailing: Text(
-                      formatRupiah(s.amount),
-                      style: GoogleFonts.sourceCodePro(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: PinotColors.primary,
-                      ),
-                    ),
-                  ),
-                );
-              }),
-              const SizedBox(height: 10),
-              Text(
-                'Or Paste Receipt / Notification Text',
-                style: GoogleFonts.plusJakartaSans(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  color: PinotColors.darkNavy,
-                ),
-              ),
-              const SizedBox(height: 6),
-              TextField(
-                controller: rawCtrl,
-                maxLines: 2,
-                style: GoogleFonts.instrumentSans(fontSize: 12),
-                decoration: InputDecoration(
-                  hintText: 'e.g. QRIS Kopi Tuku Rp 31.000 berhasil',
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(11),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
-              SizedBox(
-                width: double.infinity,
-                height: 46,
-                child: ElevatedButton.icon(
-                  onPressed: () {
-                    final raw = rawCtrl.text.trim();
-                    if (raw.isEmpty) return;
-                    final numMatch = RegExp(r'(\d[\d\.,]{2,})').firstMatch(raw);
-                    int amount = 25000;
-                    if (numMatch != null) {
-                      final digits = numMatch
-                          .group(1)!
-                          .replaceAll(RegExp(r'[^0-9]'), '');
-                      amount = int.tryParse(digits) ?? 25000;
-                    }
-                    final cleanedTitle = raw
-                        .replaceAll(RegExp(r'Rp\s*[\d\.,]+', caseSensitive: false), '')
-                        .replaceAll(RegExp(r'QRIS|berhasil|sukses', caseSensitive: false), '')
-                        .trim();
-                    Navigator.pop(ctx, (
-                      title: cleanedTitle.isEmpty
-                          ? 'Scanned QRIS Merchant'
-                          : cleanedTitle,
-                      amount: amount,
-                      category: 'dining',
-                    ));
-                  },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: PinotColors.primary,
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(11),
-                    ),
-                  ),
-                  icon: const Icon(Icons.auto_fix_high_rounded, size: 18),
-                  label: Text(
-                    'Extract to Draft Form',
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
+            ),
+          );
+        },
       );
-    },
-  );
 
   if (chosen != null && context.mounted) {
     await showTransactionFormSheet(
