@@ -3,6 +3,8 @@ import 'package:google_fonts/google_fonts.dart';
 
 import 'pinot_logo.dart';
 import 'forgot_password.dart';
+import 'cashflow_store.dart';
+import 'main_shell.dart';
 
 const Color primary = Color(0xFF2563EB);
 const Color secondary = Color(0xFF0060AC);
@@ -263,13 +265,24 @@ class _LoginPageState extends State<LoginPage> {
                           child: ElevatedButton(
                             onPressed: () {
                               if (_formKey.currentState!.validate()) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    content: Text(
-                                      isLogin
-                                          ? 'Your information is valid. Authentication is not available yet.'
-                                          : 'Your information is valid. Account creation is not available yet.',
-                                    ),
+                                final fullName = fullNameController.text.trim();
+                                if (fullName.isNotEmpty) {
+                                  CashFlowStore.instance.setUserName(fullName);
+                                } else {
+                                  final emailUser = emailController.text
+                                      .trim()
+                                      .split('@')
+                                      .first;
+                                  if (emailUser.isNotEmpty) {
+                                    CashFlowStore.instance.setUserName(
+                                      emailUser,
+                                    );
+                                  }
+                                }
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (context) => const MainShell(),
                                   ),
                                 );
                               }

@@ -1,0 +1,1186 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:google_fonts/google_fonts.dart';
+
+import 'cashflow_store.dart';
+
+Future<void> showTransactionFormSheet(
+  BuildContext context, {
+  required CashFlowStore store,
+  TransactionType initialType = TransactionType.expense,
+  PinotTransaction? existing,
+  String? draftTitle,
+  int? draftAmountRp,
+  String? draftCategoryId,
+  String? draftMethod,
+  bool isFromQrisScan = false,
+}) async {
+  await showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: Colors.transparent,
+    builder: (ctx) => _TransactionFormSheet(
+      store: store,
+      initialType: existing?.type ?? initialType,
+      existing: existing,
+      draftTitle: draftTitle,
+      draftAmountRp: draftAmountRp,
+      draftCategoryId: draftCategoryId,
+      draftMethod: draftMethod,
+      isFromQrisScan: isFromQrisScan,
+    ),
+  );
+}
+
+class _TransactionFormSheet extends StatefulWidget {
+  final CashFlowStore store;
+  final TransactionType initialType;
+  final PinotTransaction? existing;
+  final String? draftTitle;
+  final int? draftAmountRp;
+  final String? draftCategoryId;
+  final String? draftMethod;
+  final bool isFromQrisScan;
+
+  const _TransactionFormSheet({
+    required this.store,
+    required this.initialType,
+    this.existing,
+    this.draftTitle,
+    this.draftAmountRp,
+    this.draftCategoryId,
+    this.draftMethod,
+    required this.isFromQrisScan,
+  });
+
+  @override
+  State<_TransactionFormSheet> createState() => _TransactionFormSheetState();
+}
+
+class _TransactionFormSheetState extends State<_TransactionFormSheet> {
+  final _formKey = GlobalKey<FormState>();
+  late TransactionType _type;
+  late TextEditingController _titleCtrl;
+  late TextEditingController _amountCtrl;
+  late TextEditingController _noteCtrl;
+  late String _selectedCategoryId;
+  late String _paymentMethod;
+  late DateTime _selectedDate;
+
+  static const List<String> _methods = [
+    'QRIS',
+    'Bank Transfer',
+    'E-Wallet',
+    'Cash',
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    final ex = widget.existing;
+    _type = widget.initialType;
+    _titleCtrl = TextEditingController(
+      text: ex?.title ?? widget.draftTitle ?? '',
+    );
+    _amountCtrl = TextEditingController(
+      text: ex != null
+          ? ex.amountRp.toString()
+          : (widget.draftAmountRp != null
+                ? widget.draftAmountRp.toString()
+                : ''),
+    );
+    _noteCtrl = TextEditingController(text: ex?.note ?? '');
+    _paymentMethod = ex?.paymentMethod ?? widget.draftMethod ?? 'QRIS';
+    _selectedDate = ex?.date ?? DateTime.now();
+
+    final availableCats = widget.store.categoriesByType(_type);
+    final preferredCat = ex?.categoryId ?? widget.draftCategoryId;
+    if (preferredCat != null &&
+        availableCats.any((c) => c.id == preferredCat)) {
+      _selectedCategoryId = preferredCat;
+    } else {
+      _selectedCategoryId = availableCats.first.id;
+    }
+  }
+
+  @override
+  void dispose() {
+    _titleCtrl.dispose();
+    _amountCtrl.dispose();
+    _noteCtrl.dispose();
+    super.dispose();
+  }
+
+  void _switchType(TransactionType nextType) {
+    if (_type == nextType) return;
+    setState(() {
+      _type = nextType;
+      final cats = widget.store.categoriesByType(_type);
+      if (!cats.any((c) => c.id == _selectedCategoryId)) {
+        _selectedCategoryId = cats.first.id;
+      }
+    });
+  }
+
+  Future<void> _pickDate() async {
+    final now = DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _selectedDate,
+      firstDate: DateTime(now.year - 2),
+      lastDate: DateTime(now.year + 1, 12, 31),
+    );
+    if (picked != null) {
+      setState(() {
+        _selectedDate = DateTime(
+          picked.year,
+          picked.month,
+          picked.day,
+          _selectedDate.hour,
+          _selectedDate.minute,
+        );
+      });
+    }
+  }
+
+  Future<void> _openNewCategoryDialog() async {
+    final nameCtrl = TextEditingController();
+    final palette = [
+      const Color(0xFF2563EB),
+      const Color(0xFF0EA5E9),
+      const Color(0xFF8B5CF6),
+      const Color(0xFFEC4899),
+      const Color(0xFFF59E0B),
+      const Color(0xFF16A34A),
+    ];
+    Color chosenColor = palette.first;
+
+    final created = await showDialog<PinotCategory>(
+      context: context,
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (ctx, setModalState) {
+            return AlertDialog(
+              backgroundColor: Colors.white,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(18),
+              ),
+              title: Text(
+                'New ${_type == TransactionType.expense ? 'Expense' : 'Income'} Category',
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  color: PinotColors.darkNavy,
+                ),
+              ),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  TextField(
+                    controller: nameCtrl,
+                    autofocus: true,
+                    decoration: InputDecoration(
+                      hintText: 'e.g. Books, Laundry, Gift',
+                      hintStyle: GoogleFonts.instrumentSans(fontSize: 13),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Text(
+                    'Badge Color',
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: PinotColors.darkNavy,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 10,
+                    children: palette.map((c) {
+                      final active = chosenColor == c;
+                      return GestureDetector(
+                        onTap: () => setModalState(() => chosenColor = c),
+                        child: Container(
+                          width: 30,
+                          height: 30,
+                          decoration: BoxDecoration(
+                            color: c,
+                            shape: BoxShape.circle,
+                            border: active
+                                ? Border.all(
+                                    color: PinotColors.darkNavy,
+                                    width: 2.5,
+                                  )
+                                : null,
+                          ),
+                          child: active
+                              ? const Icon(
+                                  Icons.check,
+                                  size: 15,
+                                  color: Colors.white,
+                                )
+                              : null,
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: const Text('Cancel'),
+                ),
+                ElevatedButton(
+                  onPressed: () {
+                    if (nameCtrl.text.trim().isEmpty) return;
+                    final cat = widget.store.addCustomCategory(
+                      name: nameCtrl.text.trim(),
+                      type: _type,
+                      color: chosenColor,
+                      icon: Icons.label_rounded,
+                    );
+                    Navigator.pop(ctx, cat);
+                  },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: PinotColors.primary,
+                    foregroundColor: Colors.white,
+                  ),
+                  child: const Text('Add'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    if (created != null && mounted) {
+      setState(() {
+        _selectedCategoryId = created.id;
+      });
+    }
+  }
+
+  void _save() {
+    if (!_formKey.currentState!.validate()) return;
+    final cleanDigits = _amountCtrl.text.replaceAll(RegExp(r'[^0-9]'), '');
+    final parsedAmount = int.tryParse(cleanDigits) ?? 0;
+    if (parsedAmount <= 0) return;
+
+    final tx = PinotTransaction(
+      id: widget.existing?.id ??
+          'tx_${DateTime.now().microsecondsSinceEpoch}',
+      title: _titleCtrl.text.trim(),
+      amountRp: parsedAmount,
+      type: _type,
+      categoryId: _selectedCategoryId,
+      date: _selectedDate,
+      paymentMethod: _paymentMethod,
+      note: _noteCtrl.text.trim(),
+      isAutoScanned: widget.existing?.isAutoScanned ?? widget.isFromQrisScan,
+    );
+
+    if (widget.existing != null) {
+      widget.store.updateTransaction(tx);
+    } else {
+      widget.store.addTransaction(tx);
+    }
+
+    Navigator.pop(context);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: PinotColors.darkNavy,
+        content: Text(
+          widget.existing != null
+              ? 'Transaction updated!'
+              : 'Saved ${formatRupiah(parsedAmount, type: _type)} to ${widget.store.getCategoryById(_selectedCategoryId).name}',
+          style: GoogleFonts.instrumentSans(fontSize: 13),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    final categories = widget.store.categoriesByType(_type);
+    final dateLabel =
+        '${_selectedDate.day.toString().padLeft(2, '0')}/${_selectedDate.month.toString().padLeft(2, '0')}/${_selectedDate.year}';
+
+    return Container(
+      padding: EdgeInsets.fromLTRB(20, 14, 20, bottomInset + 22),
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      child: SingleChildScrollView(
+        child: Form(
+          key: _formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 42,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: PinotColors.outline.withValues(alpha: 0.6),
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Text(
+                    widget.existing != null
+                        ? 'Edit Transaction'
+                        : 'Add Transaction',
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                      color: PinotColors.darkNavy,
+                    ),
+                  ),
+                  const Spacer(),
+                  IconButton(
+                    onPressed: () => Navigator.pop(context),
+                    icon: const Icon(Icons.close_rounded, size: 22),
+                  ),
+                ],
+              ),
+              if (widget.isFromQrisScan) ...[
+                Container(
+                  width: double.infinity,
+                  margin: const EdgeInsets.only(bottom: 14),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    color: PinotColors.lightBlue,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: PinotColors.secondaryBlue.withValues(alpha: 0.5),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.qr_code_scanner_rounded,
+                        size: 18,
+                        color: PinotColors.primary,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'QRIS receipt draft detected. Review details before saving.',
+                          style: GoogleFonts.instrumentSans(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: PinotColors.secondary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+
+              // Expense / Income Toggle
+              Container(
+                padding: const EdgeInsets.all(4),
+                decoration: BoxDecoration(
+                  color: PinotColors.background,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: PinotColors.cardBorder),
+                ),
+                child: Row(
+                  children: [
+                    _buildTypeOption(
+                      label: 'Expense',
+                      icon: Icons.south_west_rounded,
+                      selected: _type == TransactionType.expense,
+                      activeColor: PinotColors.primary,
+                      onTap: () => _switchType(TransactionType.expense),
+                    ),
+                    _buildTypeOption(
+                      label: 'Income',
+                      icon: Icons.north_east_rounded,
+                      selected: _type == TransactionType.income,
+                      activeColor: PinotColors.incomeGreen,
+                      onTap: () => _switchType(TransactionType.income),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+
+              _fieldLabel(
+                _type == TransactionType.expense
+                    ? 'Merchant / Expense Title'
+                    : 'Income Source',
+              ),
+              TextFormField(
+                controller: _titleCtrl,
+                style: GoogleFonts.instrumentSans(
+                  fontSize: 13,
+                  color: PinotColors.darkNavy,
+                ),
+                validator: (val) {
+                  if (val == null || val.trim().isEmpty) {
+                    return 'Title cannot be empty';
+                  }
+                  return null;
+                },
+                decoration: _inputDecoration(
+                  hint: _type == TransactionType.expense
+                      ? 'e.g. Kopi Kenangan, MRT Jakarta'
+                      : 'e.g. Monthly Allowance, Freelance',
+                  icon: Icons.storefront_outlined,
+                ),
+              ),
+              const SizedBox(height: 14),
+
+              _fieldLabel('Amount (IDR)'),
+              TextFormField(
+                controller: _amountCtrl,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                style: GoogleFonts.sourceCodePro(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: PinotColors.darkNavy,
+                ),
+                validator: (val) {
+                  final digits = (val ?? '').replaceAll(RegExp(r'[^0-9]'), '');
+                  final parsed = int.tryParse(digits) ?? 0;
+                  if (parsed <= 0) {
+                    return 'Enter a valid Rupiah amount greater than 0';
+                  }
+                  return null;
+                },
+                decoration: _inputDecoration(
+                  hint: '38000',
+                  prefixText: 'Rp ',
+                  icon: Icons.payments_outlined,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: [25000, 50000, 100000, 250000].map((preset) {
+                  return InkWell(
+                    borderRadius: BorderRadius.circular(20),
+                    onTap: () {
+                      setState(() => _amountCtrl.text = preset.toString());
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: PinotColors.background,
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(color: PinotColors.cardBorder),
+                      ),
+                      child: Text(
+                        formatCompactRupiah(preset),
+                        style: GoogleFonts.sourceCodePro(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: PinotColors.slateText,
+                        ),
+                      ),
+                    ),
+                  );
+                }).toList(),
+              ),
+              const SizedBox(height: 16),
+
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  _fieldLabel('Category'),
+                  GestureDetector(
+                    onTap: _openNewCategoryDialog,
+                    child: Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: Text(
+                        '+ Custom Category',
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: PinotColors.primary,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: categories.map((cat) {
+                  final isSelected = cat.id == _selectedCategoryId;
+                  return GestureDetector(
+                    onTap: () => setState(() => _selectedCategoryId = cat.id),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 11,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: isSelected ? cat.bgColor : PinotColors.background,
+                        borderRadius: BorderRadius.circular(11),
+                        border: Border.all(
+                          color: isSelected ? cat.color : PinotColors.cardBorder,
+                          width: isSelected ? 1.5 : 1,
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(cat.icon, size: 15, color: cat.color),
+                          const SizedBox(width: 6),
+                          Text(
+                            cat.name,
+                            style: GoogleFonts.instrumentSans(
+                              fontSize: 12,
+                              fontWeight: isSelected
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
+                              color: PinotColors.darkNavy,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                }).toList(),
+              ),
+              const SizedBox(height: 16),
+
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _fieldLabel('Date'),
+                        InkWell(
+                          onTap: _pickDate,
+                          borderRadius: BorderRadius.circular(11),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 12,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(11),
+                              border: Border.all(color: PinotColors.outline),
+                            ),
+                            child: Row(
+                              children: [
+                                const Icon(
+                                  Icons.calendar_today_rounded,
+                                  size: 16,
+                                  color: PinotColors.slateText,
+                                ),
+                                const SizedBox(width: 8),
+                                Text(
+                                  dateLabel,
+                                  style: GoogleFonts.instrumentSans(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                    color: PinotColors.darkNavy,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _fieldLabel('Method'),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(11),
+                            border: Border.all(color: PinotColors.outline),
+                          ),
+                          child: DropdownButtonHideUnderline(
+                            child: DropdownButton<String>(
+                              value: _paymentMethod,
+                              isExpanded: true,
+                              style: GoogleFonts.instrumentSans(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: PinotColors.darkNavy,
+                              ),
+                              items: _methods
+                                  .map(
+                                    (m) => DropdownMenuItem(
+                                      value: m,
+                                      child: Text(m),
+                                    ),
+                                  )
+                                  .toList(),
+                              onChanged: (val) {
+                                if (val != null) {
+                                  setState(() => _paymentMethod = val);
+                                }
+                              },
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+
+              _fieldLabel('Note (Optional)'),
+              TextFormField(
+                controller: _noteCtrl,
+                maxLines: 2,
+                style: GoogleFonts.instrumentSans(
+                  fontSize: 12,
+                  color: PinotColors.darkNavy,
+                ),
+                decoration: _inputDecoration(
+                  hint: 'Add a short note or receipt detail...',
+                  icon: Icons.notes_rounded,
+                ),
+              ),
+              const SizedBox(height: 20),
+
+              SizedBox(
+                width: double.infinity,
+                height: 50,
+                child: ElevatedButton(
+                  onPressed: _save,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: _type == TransactionType.income
+                        ? PinotColors.incomeGreen
+                        : PinotColors.primary,
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  child: Text(
+                    widget.existing != null
+                        ? 'Save Changes'
+                        : (_type == TransactionType.income
+                              ? 'Save Income'
+                              : 'Save Expense'),
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTypeOption({
+    required String label,
+    required IconData icon,
+    required bool selected,
+    required Color activeColor,
+    required VoidCallback onTap,
+  }) {
+    return Expanded(
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          decoration: BoxDecoration(
+            color: selected ? Colors.white : Colors.transparent,
+            borderRadius: BorderRadius.circular(9),
+            boxShadow: selected
+                ? [
+                    BoxShadow(
+                      color: PinotColors.darkNavy.withValues(alpha: 0.06),
+                      blurRadius: 6,
+                      offset: const Offset(0, 2),
+                    ),
+                  ]
+                : null,
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                icon,
+                size: 15,
+                color: selected ? activeColor : PinotColors.slateText,
+              ),
+              const SizedBox(width: 6),
+              Text(
+                label,
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: selected ? PinotColors.darkNavy : PinotColors.slateText,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _fieldLabel(String text) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Text(
+        text,
+        style: GoogleFonts.plusJakartaSans(
+          fontSize: 12,
+          fontWeight: FontWeight.w700,
+          color: PinotColors.darkNavy,
+        ),
+      ),
+    );
+  }
+
+  InputDecoration _inputDecoration({
+    required String hint,
+    required IconData icon,
+    String? prefixText,
+  }) {
+    return InputDecoration(
+      hintText: hint,
+      prefixText: prefixText,
+      prefixStyle: GoogleFonts.sourceCodePro(
+        fontSize: 14,
+        fontWeight: FontWeight.w700,
+        color: PinotColors.darkNavy,
+      ),
+      hintStyle: GoogleFonts.instrumentSans(
+        fontSize: 12,
+        color: const Color(0xFF9CA8BF),
+      ),
+      prefixIcon: Icon(icon, size: 18, color: PinotColors.slateText),
+      filled: true,
+      fillColor: Colors.white,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(11),
+        borderSide: const BorderSide(color: PinotColors.outline),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(11),
+        borderSide: const BorderSide(color: PinotColors.primary, width: 1.5),
+      ),
+      errorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(11),
+        borderSide: const BorderSide(color: PinotColors.expenseRed),
+      ),
+      focusedErrorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(11),
+        borderSide: const BorderSide(
+          color: PinotColors.expenseRed,
+          width: 1.5,
+        ),
+      ),
+    );
+  }
+}
+
+Future<void> showQrisScannerSheet(
+  BuildContext context, {
+  required CashFlowStore store,
+}) async {
+  final samples = [
+    (
+      title: 'Fore Coffee Campus',
+      amount: 34000,
+      category: 'dining',
+      desc: 'QRIS · Butterscotch Sea Salt Latte',
+    ),
+    (
+      title: 'TransJakarta / MRT',
+      amount: 14000,
+      category: 'transport',
+      desc: 'QRIS · Tap-in Transit Ticket',
+    ),
+    (
+      title: 'Indomaret Point',
+      amount: 49500,
+      category: 'shopping',
+      desc: 'QRIS · Mineral Water & Snacks',
+    ),
+  ];
+
+  final rawCtrl = TextEditingController();
+
+  final chosen = await showModalBottomSheet<({String title, int amount, String category})>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: Colors.transparent,
+    builder: (ctx) {
+      final inset = MediaQuery.of(ctx).viewInsets.bottom;
+      return Container(
+        padding: EdgeInsets.fromLTRB(20, 14, 20, inset + 22),
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 42,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: PinotColors.outline.withValues(alpha: 0.6),
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: PinotColors.lightBlue,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: const Icon(
+                      Icons.qr_code_scanner_rounded,
+                      color: PinotColors.primary,
+                      size: 20,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Auto QRIS Receipt Import',
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                            color: PinotColors.darkNavy,
+                          ),
+                        ),
+                        Text(
+                          'Select a sample receipt or paste payment text to pre-fill draft',
+                          style: GoogleFonts.instrumentSans(
+                            fontSize: 11,
+                            color: PinotColors.slateText,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              Text(
+                'Quick Sample QRIS Receipts',
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: PinotColors.darkNavy,
+                ),
+              ),
+              const SizedBox(height: 8),
+              ...samples.map((s) {
+                return Container(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  decoration: BoxDecoration(
+                    color: PinotColors.background,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: PinotColors.cardBorder),
+                  ),
+                  child: ListTile(
+                    dense: true,
+                    onTap: () {
+                      Navigator.pop(ctx, (
+                        title: s.title,
+                        amount: s.amount,
+                        category: s.category,
+                      ));
+                    },
+                    leading: const Icon(
+                      Icons.receipt_long_rounded,
+                      color: PinotColors.primary,
+                    ),
+                    title: Text(
+                      s.title,
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: PinotColors.darkNavy,
+                      ),
+                    ),
+                    subtitle: Text(
+                      s.desc,
+                      style: GoogleFonts.instrumentSans(
+                        fontSize: 11,
+                        color: PinotColors.slateText,
+                      ),
+                    ),
+                    trailing: Text(
+                      formatRupiah(s.amount),
+                      style: GoogleFonts.sourceCodePro(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: PinotColors.primary,
+                      ),
+                    ),
+                  ),
+                );
+              }),
+              const SizedBox(height: 10),
+              Text(
+                'Or Paste Receipt / Notification Text',
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: PinotColors.darkNavy,
+                ),
+              ),
+              const SizedBox(height: 6),
+              TextField(
+                controller: rawCtrl,
+                maxLines: 2,
+                style: GoogleFonts.instrumentSans(fontSize: 12),
+                decoration: InputDecoration(
+                  hintText: 'e.g. QRIS Kopi Tuku Rp 31.000 berhasil',
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(11),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                height: 46,
+                child: ElevatedButton.icon(
+                  onPressed: () {
+                    final raw = rawCtrl.text.trim();
+                    if (raw.isEmpty) return;
+                    final numMatch = RegExp(r'(\d[\d\.,]{2,})').firstMatch(raw);
+                    int amount = 25000;
+                    if (numMatch != null) {
+                      final digits = numMatch
+                          .group(1)!
+                          .replaceAll(RegExp(r'[^0-9]'), '');
+                      amount = int.tryParse(digits) ?? 25000;
+                    }
+                    final cleanedTitle = raw
+                        .replaceAll(RegExp(r'Rp\s*[\d\.,]+', caseSensitive: false), '')
+                        .replaceAll(RegExp(r'QRIS|berhasil|sukses', caseSensitive: false), '')
+                        .trim();
+                    Navigator.pop(ctx, (
+                      title: cleanedTitle.isEmpty
+                          ? 'Scanned QRIS Merchant'
+                          : cleanedTitle,
+                      amount: amount,
+                      category: 'dining',
+                    ));
+                  },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: PinotColors.primary,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(11),
+                    ),
+                  ),
+                  icon: const Icon(Icons.auto_fix_high_rounded, size: 18),
+                  label: Text(
+                    'Extract to Draft Form',
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+
+  if (chosen != null && context.mounted) {
+    await showTransactionFormSheet(
+      context,
+      store: store,
+      initialType: TransactionType.expense,
+      draftTitle: chosen.title,
+      draftAmountRp: chosen.amount,
+      draftCategoryId: chosen.category,
+      draftMethod: 'QRIS',
+      isFromQrisScan: true,
+    );
+  }
+}
+
+Future<void> showBudgetLimitDialog(
+  BuildContext context, {
+  required CashFlowStore store,
+}) async {
+  final ctrl = TextEditingController(
+    text: store.monthlyBudgetRp > 0 ? store.monthlyBudgetRp.toString() : '',
+  );
+  await showDialog<void>(
+    context: context,
+    builder: (ctx) {
+      return AlertDialog(
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        title: Text(
+          'Monthly Budget Limit',
+          style: GoogleFonts.plusJakartaSans(
+            fontSize: 17,
+            fontWeight: FontWeight.w800,
+            color: PinotColors.darkNavy,
+          ),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'PINOT will alert you on Home when monthly spending reaches 80% of this limit.',
+              style: GoogleFonts.instrumentSans(
+                fontSize: 12,
+                color: PinotColors.slateText,
+              ),
+            ),
+            const SizedBox(height: 14),
+            TextField(
+              controller: ctrl,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              style: GoogleFonts.sourceCodePro(
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                color: PinotColors.darkNavy,
+              ),
+              decoration: InputDecoration(
+                prefixText: 'Rp ',
+                hintText: '2500000',
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(11),
+                ),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              final val = int.tryParse(ctrl.text.trim()) ?? 0;
+              store.setMonthlyBudget(val);
+              Navigator.pop(ctx);
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: PinotColors.primary,
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Save Limit'),
+          ),
+        ],
+      );
+    },
+  );
+}
+
+Future<void> confirmDeleteTransaction(
+  BuildContext context, {
+  required CashFlowStore store,
+  required PinotTransaction tx,
+}) async {
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      backgroundColor: Colors.white,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+      title: Text(
+        'Delete Transaction?',
+        style: GoogleFonts.plusJakartaSans(
+          fontSize: 16,
+          fontWeight: FontWeight.w800,
+          color: PinotColors.darkNavy,
+        ),
+      ),
+      content: Text(
+        'Remove "${tx.title}" (${formatRupiah(tx.amountRp, type: tx.type)}) from your cash flow?',
+        style: GoogleFonts.instrumentSans(
+          fontSize: 13,
+          color: PinotColors.slateText,
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(ctx, false),
+          child: const Text('Cancel'),
+        ),
+        ElevatedButton(
+          onPressed: () => Navigator.pop(ctx, true),
+          style: ElevatedButton.styleFrom(
+            backgroundColor: PinotColors.expenseRed,
+            foregroundColor: Colors.white,
+          ),
+          child: const Text('Delete'),
+        ),
+      ],
+    ),
+  );
+
+  if (confirmed == true && context.mounted) {
+    store.deleteTransaction(tx.id);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: PinotColors.darkNavy,
+        content: Text(
+          'Deleted "${tx.title}"',
+          style: GoogleFonts.instrumentSans(fontSize: 13),
+        ),
+      ),
+    );
+  }
+}
