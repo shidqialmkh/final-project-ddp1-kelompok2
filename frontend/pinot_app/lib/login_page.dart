@@ -23,6 +23,7 @@ class LoginPage extends StatefulWidget {
 
 class _LoginPageState extends State<LoginPage> {
   bool obscurePassword = true;
+  bool _isSubmitting = false;
   late bool isLogin;
 
   final _formKey = GlobalKey<FormState>();
@@ -119,7 +120,20 @@ class _LoginPageState extends State<LoginPage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const SizedBox(height: 25),
+                        Container(
+                          padding: const EdgeInsets.all(4),
+                          decoration: BoxDecoration(
+                            color: background,
+                            borderRadius: BorderRadius.circular(11),
+                          ),
+                          child: Row(
+                            children: [
+                              _buildTab('Sign In', true),
+                              _buildTab('Create Account', false),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 20),
 
                         if (!isLogin) ...[
                           _buildLabel('Full name'),
@@ -263,30 +277,45 @@ class _LoginPageState extends State<LoginPage> {
                           width: double.infinity,
                           height: 49,
                           child: ElevatedButton(
-                            onPressed: () {
-                              if (_formKey.currentState!.validate()) {
-                                final fullName = fullNameController.text.trim();
-                                if (fullName.isNotEmpty) {
-                                  CashFlowStore.instance.setUserName(fullName);
-                                } else {
-                                  final emailUser = emailController.text
-                                      .trim()
-                                      .split('@')
-                                      .first;
-                                  if (emailUser.isNotEmpty) {
-                                    CashFlowStore.instance.setUserName(
-                                      emailUser,
+                            onPressed: _isSubmitting
+                                ? null
+                                : () async {
+                                    if (!_formKey.currentState!.validate()) {
+                                      return;
+                                    }
+                                    setState(() => _isSubmitting = true);
+                                    final errorMsg = await CashFlowStore
+                                        .instance
+                                        .authenticateWithPython(
+                                          isLogin: isLogin,
+                                          fullName: fullNameController.text,
+                                          email: emailController.text,
+                                          password: passwordController.text,
+                                        );
+                                    if (!context.mounted) return;
+                                    setState(() => _isSubmitting = false);
+
+                                    if (errorMsg != null) {
+                                      ScaffoldMessenger.of(
+                                        context,
+                                      ).showSnackBar(
+                                        SnackBar(
+                                          backgroundColor: const Color(
+                                            0xFFEF4444,
+                                          ),
+                                          content: Text(errorMsg),
+                                        ),
+                                      );
+                                      return;
+                                    }
+
+                                    Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (context) => const MainShell(),
+                                      ),
                                     );
-                                  }
-                                }
-                                Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (context) => const MainShell(),
-                                  ),
-                                );
-                              }
-                            },
+                                  },
                             style: ElevatedButton.styleFrom(
                               backgroundColor: primary,
                               foregroundColor: Colors.white,
@@ -296,7 +325,9 @@ class _LoginPageState extends State<LoginPage> {
                               ),
                             ),
                             child: Text(
-                              isLogin ? 'Sign In' : 'Create Account',
+                              _isSubmitting
+                                  ? 'Verifying with Python Engine...'
+                                  : (isLogin ? 'Sign In' : 'Create Account'),
                               style: GoogleFonts.plusJakartaSans(
                                 fontSize: 13,
                                 fontWeight: FontWeight.w700,

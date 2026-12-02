@@ -1,35 +1,87 @@
 """
-PINOT Cash Flow & Analytics Backend Engine (Kelompok 2 — DDP 1)
+PINOT Cash Flow, Auth & Analytics Backend Engine (Kelompok 2 — DDP 1)
 
-Pure Python standard-library REST API using sqlite3, http.server, json, and csv.
-Stores nominal Rupiah strictly as positive integers (no floating-point rounding bugs).
+Primary Python engine for PINOT built strictly on the Python standard library
+(`sqlite3`, `http.server`, `hashlib`, `json`, `csv`, `calendar`, `re`).
+Stores nominal Rupiah strictly as positive integers (no floating-point rounding bugs)
+and serves calculation, forecasting, authentication, QRIS parsing, and persistence
+to the Flutter thin UI and Python CLI.
 """
 
 from __future__ import annotations
 
 from contextlib import closing
 import csv
+from datetime import datetime, timedelta
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import io
 import json
 import os
-import re
-import sqlite3
-from datetime import datetime
-from http import HTTPStatus
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+import socketserver
+import sqlite3
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
+try:
+    from backend.analytics_engine import (
+        DEFAULT_CATEGORIES,
+        compute_spending_forecast,
+        compute_trend_bars,
+        filter_and_group_ledger,
+        format_compact_rupiah,
+        format_rupiah,
+        generate_smart_insight,
+        render_monthly_text_report,
+        shift_year_month,
+    )
+    from backend.auth_engine import (
+        authenticate_user,
+        create_password_reset_token,
+        init_auth_tables,
+        register_user,
+        reset_password_with_token,
+    )
+    from backend.qris_parser import CATEGORY_KEYWORDS, parse_qris_receipt_text
+except ImportError:
+    from analytics_engine import (  # type: ignore[no-redef]
+        DEFAULT_CATEGORIES,
+        compute_spending_forecast,
+        compute_trend_bars,
+        filter_and_group_ledger,
+        format_compact_rupiah,
+        format_rupiah,
+        generate_smart_insight,
+        render_monthly_text_report,
+        shift_year_month,
+    )
+    from auth_engine import (  # type: ignore[no-redef]
+        authenticate_user,
+        create_password_reset_token,
+        init_auth_tables,
+        register_user,
+        reset_password_with_token,
+    )
+    from qris_parser import (  # type: ignore[no-redef]
+        CATEGORY_KEYWORDS,
+        parse_qris_receipt_text,
+    )
+
 DEFAULT_DB_PATH = Path(__file__).resolve().parent / "pinot_cashflow.sqlite3"
 
-CATEGORY_KEYWORDS: dict[str, list[str]] = {
-    "dining": ["kopi", "coffee", "cafe", "grabfood", "gofood", "resto", "makan", "bakery", "tea"],
-    "transport": ["mrt", "transjakarta", "krl", "gojek", "grab", "parkir", "tol", "bensin", "pertamina"],
-    "shopping": ["indomaret", "alfamart", "superindo", "gramedia", "tokopedia", "shopee", "minimarket"],
-    "bills": ["pln", "listrik", "wifi", "internet", "pulsa", "pdam", "token", "laundry", "kost"],
-    "entertainment": ["xxi", "cinema", "cgv", "spotify", "netflix", "game", "tiket"],
-}
+__all__ = [
+    "CATEGORY_KEYWORDS",
+    "CashFlowRepository",
+    "DEFAULT_DB_PATH",
+    "PinotHTTPServer",
+    "format_compact_rupiah",
+    "format_rupiah",
+    "make_handler",
+    "parse_qris_receipt_text",
+    "run_server",
+    "sanitize_csv_cell",
+]
 
 
 def sanitize_csv_cell(value: Any) -> str:
@@ -40,66 +92,176 @@ def sanitize_csv_cell(value: Any) -> str:
     return text
 
 
-def parse_qris_receipt_text(raw_text: str) -> dict[str, Any]:
-    """Extract merchant title, integer Rupiah amount, and suggested category from receipt text."""
-    cleaned = raw_text.strip()
-    if not cleaned:
-        raise ValueError("Receipt text cannot be empty.")
+def build_synthetic_seed_transactions(now: datetime | None = None) -> list[dict[str, Any]]:
+    """Build deterministic synthetic demo transactions in Python for first-run seeding."""
+    base_now = now or datetime.now()
 
-    # Prefer numbers preceded by Rp / IDR / Total, otherwise pick the largest plausible nominal
-    rp_matches = re.findall(
-        r"(?:rp|idr|total|bayar|nominal)\s*[:.]?\s*(\d[\d.,]*)",
-        cleaned,
-        flags=re.IGNORECASE,
-    )
-    candidates = rp_matches or re.findall(r"\b(\d[\d.,]{2,})\b", cleaned)
+    def days_ago(offset: int, hour: int = 12, minute: int = 0) -> str:
+        target = base_now - timedelta(days=offset)
+        return datetime(target.year, target.month, target.day, hour, minute).isoformat()
 
-    parsed_amounts: list[int] = []
-    for token in candidates:
-        # Remove thousands separators (. or ,) and trailing ,00 decimals
-        normalized = re.sub(r"[.,]00$", "", token)
-        digits = re.sub(r"[^0-9]", "", normalized)
-        if digits:
-            val = int(digits)
-            if 500 <= val <= 500_000_000:
-                parsed_amounts.append(val)
+    prev_year, prev_month = shift_year_month(base_now.year, base_now.month, -1)
 
-    amount_rp = max(parsed_amounts) if parsed_amounts else 25000
-
-    # Clean title candidate
-    title = re.sub(r"(?:rp|idr)\s*[:.]?\s*[\d.,]+", "", cleaned, flags=re.IGNORECASE)
-    title = re.sub(
-        r"\b(qris|pembayaran|berhasil|sukses|transaksi|ref|tanggal|total)\b",
-        "",
-        title,
-        flags=re.IGNORECASE,
-    )
-    title = re.sub(r"\s+", " ", title).strip(" -·:,.")
-    if not title:
-        title = "Scanned QRIS Merchant"
-    title = title[:80]
-
-    lower_blob = cleaned.lower()
-    suggested_category = "dining"
-    for cat_id, keywords in CATEGORY_KEYWORDS.items():
-        if any(kw in lower_blob for kw in keywords):
-            suggested_category = cat_id
-            break
-
-    return {
-        "title": title,
-        "amount_rp": amount_rp,
-        "category_id": suggested_category,
-        "payment_method": "QRIS",
-    }
+    return [
+        {
+            "id": "tx_1",
+            "title": "Kopi Kenangan",
+            "amount_rp": 38_000,
+            "type": "expense",
+            "category_id": "dining",
+            "date": days_ago(0, 9, 42),
+            "payment_method": "QRIS",
+            "note": "Iced Kopi Kenangan Mantan",
+            "is_auto_scanned": True,
+        },
+        {
+            "id": "tx_2",
+            "title": "MRT Jakarta",
+            "amount_rp": 14_000,
+            "type": "expense",
+            "category_id": "transport",
+            "date": days_ago(0, 8, 15),
+            "payment_method": "QRIS",
+            "note": "Lebak Bulus - Bundaran HI",
+            "is_auto_scanned": False,
+        },
+        {
+            "id": "tx_3",
+            "title": "Monthly Allowance",
+            "amount_rp": 3_500_000,
+            "type": "income",
+            "category_id": "allowance",
+            "date": days_ago(1, 10, 0),
+            "payment_method": "Bank Transfer",
+            "note": "Monthly living allowance",
+            "is_auto_scanned": False,
+        },
+        {
+            "id": "tx_4",
+            "title": "Superindo Groceries",
+            "amount_rp": 245_000,
+            "type": "expense",
+            "category_id": "shopping",
+            "date": days_ago(1, 19, 20),
+            "payment_method": "QRIS",
+            "note": "Weekly fruits, milk & snacks",
+            "is_auto_scanned": True,
+        },
+        {
+            "id": "tx_5",
+            "title": "PLN Electricity & Wi-Fi",
+            "amount_rp": 420_000,
+            "type": "expense",
+            "category_id": "bills",
+            "date": days_ago(2, 14, 10),
+            "payment_method": "E-Wallet",
+            "note": "Prepaid electricity token + internet share",
+            "is_auto_scanned": False,
+        },
+        {
+            "id": "tx_6",
+            "title": "UI Design Freelance",
+            "amount_rp": 1_250_000,
+            "type": "income",
+            "category_id": "freelance",
+            "date": days_ago(3, 16, 45),
+            "payment_method": "Bank Transfer",
+            "note": "Landing page mockup project",
+            "is_auto_scanned": False,
+        },
+        {
+            "id": "tx_7",
+            "title": "GrabFood Makan Siang",
+            "amount_rp": 56_000,
+            "type": "expense",
+            "category_id": "dining",
+            "date": days_ago(3, 12, 30),
+            "payment_method": "E-Wallet",
+            "note": "Lunch with study group",
+            "is_auto_scanned": False,
+        },
+        {
+            "id": "tx_8",
+            "title": "Gramedia Campus Store",
+            "amount_rp": 185_000,
+            "type": "expense",
+            "category_id": "shopping",
+            "date": days_ago(5, 15, 0),
+            "payment_method": "QRIS",
+            "note": "Notebook & stationery",
+            "is_auto_scanned": False,
+        },
+        {
+            "id": "tx_9",
+            "title": "Cinema XXI",
+            "amount_rp": 65_000,
+            "type": "expense",
+            "category_id": "entertainment",
+            "date": days_ago(6, 20, 0),
+            "payment_method": "QRIS",
+            "note": "Weekend movie ticket",
+            "is_auto_scanned": False,
+        },
+        {
+            "id": "tx_10",
+            "title": "Previous Month Allowance",
+            "amount_rp": 3_500_000,
+            "type": "income",
+            "category_id": "allowance",
+            "date": datetime(prev_year, prev_month, 2, 9, 0).isoformat(),
+            "payment_method": "Bank Transfer",
+            "note": "",
+            "is_auto_scanned": False,
+        },
+        {
+            "id": "tx_11",
+            "title": "Kost Utilities & Laundry",
+            "amount_rp": 580_000,
+            "type": "expense",
+            "category_id": "bills",
+            "date": datetime(prev_year, prev_month, 10, 18, 0).isoformat(),
+            "payment_method": "Bank Transfer",
+            "note": "",
+            "is_auto_scanned": False,
+        },
+        {
+            "id": "tx_12",
+            "title": "Campus Canteen & Coffee",
+            "amount_rp": 890_000,
+            "type": "expense",
+            "category_id": "dining",
+            "date": datetime(prev_year, prev_month, 18, 13, 0).isoformat(),
+            "payment_method": "QRIS",
+            "note": "",
+            "is_auto_scanned": False,
+        },
+        {
+            "id": "tx_13",
+            "title": "Commuter Line & Ride-hail",
+            "amount_rp": 340_000,
+            "type": "expense",
+            "category_id": "transport",
+            "date": datetime(prev_year, prev_month, 24, 8, 30).isoformat(),
+            "payment_method": "E-Wallet",
+            "note": "",
+            "is_auto_scanned": False,
+        },
+    ]
 
 
 class CashFlowRepository:
-    """SQLite-backed storage and financial summary calculator for PINOT."""
+    """SQLite-backed storage, authentication, and financial summary engine for PINOT."""
 
-    def __init__(self, db_path: str | Path = DEFAULT_DB_PATH) -> None:
+    def __init__(
+        self,
+        db_path: str | Path = DEFAULT_DB_PATH,
+        *,
+        seed_if_empty: bool = False,
+    ) -> None:
         self.db_path = str(db_path)
         self._init_schema()
+        if seed_if_empty:
+            self.seed_demo_data_if_empty()
 
     def _connect(self) -> Any:
         conn = sqlite3.connect(self.db_path)
@@ -118,6 +280,17 @@ class CashFlowRepository:
             )
             conn.execute(
                 """
+                CREATE TABLE IF NOT EXISTS categories (
+                    id TEXT PRIMARY KEY,
+                    name TEXT NOT NULL,
+                    tx_type TEXT NOT NULL CHECK (tx_type IN ('income', 'expense')),
+                    color_hex TEXT NOT NULL DEFAULT '#2563EB',
+                    is_custom INTEGER NOT NULL DEFAULT 1
+                )
+                """
+            )
+            conn.execute(
+                """
                 CREATE TABLE IF NOT EXISTS transactions (
                     id TEXT PRIMARY KEY,
                     title TEXT NOT NULL,
@@ -131,17 +304,70 @@ class CashFlowRepository:
                 )
                 """
             )
+            init_auth_tables(conn)
             conn.execute(
                 "INSERT OR IGNORE INTO settings (key, value) VALUES ('monthly_budget_rp', '2500000')"
             )
+            conn.execute(
+                "INSERT OR IGNORE INTO settings (key, value) VALUES ('user_name', 'Nadia Kusuma')"
+            )
+            for cat in DEFAULT_CATEGORIES:
+                conn.execute(
+                    """
+                    INSERT OR IGNORE INTO categories (id, name, tx_type, color_hex, is_custom)
+                    VALUES (?, ?, ?, ?, 0)
+                    """,
+                    (cat["id"], cat["name"], cat["type"], cat["color_hex"]),
+                )
             conn.commit()
+
+    def seed_demo_data_if_empty(self) -> bool:
+        """Populate synthetic transactions in SQLite once if database has never been seeded."""
+        with self._connect() as conn:
+            already_seeded = conn.execute(
+                "SELECT value FROM settings WHERE key = 'demo_seeded'"
+            ).fetchone()
+            tx_count = conn.execute("SELECT COUNT(*) AS cnt FROM transactions").fetchone()["cnt"]
+            if already_seeded is not None or int(tx_count) > 0:
+                return False
+            conn.execute(
+                "INSERT OR REPLACE INTO settings (key, value) VALUES ('demo_seeded', '1')"
+            )
+            conn.commit()
+
+        for item in build_synthetic_seed_transactions():
+            self.upsert_transaction(item)
+        return True
+
+    # ------------------------------------------------------------------
+    # Profile & Settings
+    # ------------------------------------------------------------------
+    def get_user_name(self) -> str:
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT value FROM settings WHERE key = 'user_name'"
+            ).fetchone()
+            return str(row["value"]) if row else "Nadia Kusuma"
+
+    def set_user_name(self, name: str) -> str:
+        cleaned = name.strip()
+        if not cleaned:
+            raise ValueError("User name cannot be empty.")
+        with self._connect() as conn:
+            conn.execute(
+                "INSERT INTO settings (key, value) VALUES ('user_name', ?) "
+                "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                (cleaned,),
+            )
+            conn.commit()
+        return cleaned
 
     def get_monthly_budget(self) -> int:
         with self._connect() as conn:
             row = conn.execute(
                 "SELECT value FROM settings WHERE key = 'monthly_budget_rp'"
             ).fetchone()
-            return int(row["value"]) if row else 2500000
+            return int(row["value"]) if row else 2_500_000
 
     def set_monthly_budget(self, limit_rp: int) -> int:
         if limit_rp < 0:
@@ -155,6 +381,110 @@ class CashFlowRepository:
             conn.commit()
         return int(limit_rp)
 
+    # ------------------------------------------------------------------
+    # Authentication (delegated to auth_engine)
+    # ------------------------------------------------------------------
+    def register_account(self, full_name: str, email: str, password: str) -> dict[str, Any]:
+        with self._connect() as conn:
+            user = register_user(conn, full_name, email, password)
+            conn.execute(
+                "INSERT INTO settings (key, value) VALUES ('user_name', ?) "
+                "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                (user["full_name"],),
+            )
+            conn.commit()
+            return user
+
+    def login_account(
+        self,
+        email: str,
+        password: str,
+        *,
+        auto_provision_demo: bool = True,
+    ) -> dict[str, Any]:
+        with self._connect() as conn:
+            user = authenticate_user(
+                conn,
+                email,
+                password,
+                auto_provision_demo=auto_provision_demo,
+            )
+            conn.execute(
+                "INSERT INTO settings (key, value) VALUES ('user_name', ?) "
+                "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                (user["full_name"],),
+            )
+            conn.commit()
+            return user
+
+    def request_password_reset(self, email: str) -> dict[str, Any]:
+        with self._connect() as conn:
+            res = create_password_reset_token(conn, email)
+            conn.commit()
+            return res
+
+    def confirm_password_reset(self, email: str, token: str, new_password: str) -> dict[str, Any]:
+        with self._connect() as conn:
+            res = reset_password_with_token(conn, email, token, new_password)
+            conn.commit()
+            return res
+
+    # ------------------------------------------------------------------
+    # Categories
+    # ------------------------------------------------------------------
+    def list_categories(self) -> list[dict[str, Any]]:
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT id, name, tx_type, color_hex, is_custom FROM categories ORDER BY is_custom ASC, rowid ASC"
+            ).fetchall()
+            return [
+                {
+                    "id": r["id"],
+                    "name": r["name"],
+                    "type": r["tx_type"],
+                    "color_hex": r["color_hex"],
+                    "is_custom": bool(r["is_custom"]),
+                }
+                for r in rows
+            ]
+
+    def add_category(self, payload: dict[str, Any]) -> dict[str, Any]:
+        name = str(payload.get("name") or "").strip()
+        if not name:
+            raise ValueError("Category name cannot be empty.")
+        tx_type = str(payload.get("type") or payload.get("tx_type") or "expense").lower()
+        if tx_type not in ("income", "expense"):
+            raise ValueError("Category type must be 'income' or 'expense'.")
+        cat_id = str(payload.get("id") or f"custom_{int(datetime.now().timestamp() * 1000000)}")
+        color_hex = str(payload.get("color_hex") or "#2563EB").strip()
+
+        with self._connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO categories (id, name, tx_type, color_hex, is_custom)
+                VALUES (?, ?, ?, ?, 1)
+                ON CONFLICT(id) DO UPDATE SET
+                    name = excluded.name,
+                    tx_type = excluded.tx_type,
+                    color_hex = excluded.color_hex
+                """,
+                (cat_id, name, tx_type, color_hex),
+            )
+            conn.commit()
+        return {
+            "id": cat_id,
+            "name": name,
+            "type": tx_type,
+            "color_hex": color_hex,
+            "is_custom": True,
+        }
+
+    def _category_name_map(self) -> dict[str, str]:
+        return {c["id"]: c["name"] for c in self.list_categories()}
+
+    # ------------------------------------------------------------------
+    # Transactions CRUD
+    # ------------------------------------------------------------------
     def list_transactions(
         self, year: int | None = None, month: int | None = None
     ) -> list[dict[str, Any]]:
@@ -231,9 +561,19 @@ class CashFlowRepository:
             conn.commit()
             return cur.rowcount > 0
 
-    def compute_monthly_summary(self, year: int, month: int) -> dict[str, Any]:
+    # ------------------------------------------------------------------
+    # Analytics, Forecasting & Reporting (computed in Python)
+    # ------------------------------------------------------------------
+    def compute_monthly_summary(
+        self,
+        year: int,
+        month: int,
+        *,
+        reference_now: datetime | None = None,
+    ) -> dict[str, Any]:
         all_txs = self.list_transactions()
         month_txs = self.list_transactions(year=year, month=month)
+        cat_names = self._category_name_map()
 
         total_balance_rp = sum(
             t["amount_rp"] if t["type"] == "income" else -t["amount_rp"]
@@ -246,6 +586,11 @@ class CashFlowRepository:
             t["amount_rp"] for t in month_txs if t["type"] == "expense"
         )
         net_cashflow_rp = monthly_income_rp - monthly_expense_rp
+        savings_rate_pct = (
+            round(((monthly_income_rp - monthly_expense_rp) * 100) / monthly_income_rp)
+            if monthly_income_rp > 0
+            else 0
+        )
 
         budget_rp = self.get_monthly_budget()
         usage_pct = round((monthly_expense_rp * 100) / budget_rp) if budget_rp > 0 else 0
@@ -259,6 +604,7 @@ class CashFlowRepository:
         breakdown = [
             {
                 "category_id": cid,
+                "category_name": cat_names.get(cid, cid.title()),
                 "amount_rp": amt,
                 "percentage": round((amt * 100.0) / monthly_expense_rp, 1)
                 if monthly_expense_rp > 0
@@ -267,13 +613,14 @@ class CashFlowRepository:
             for cid, amt in sorted(cat_totals.items(), key=lambda kv: kv[1], reverse=True)
         ]
 
-        return {
+        summary: dict[str, Any] = {
             "year": year,
             "month": month,
             "total_balance_rp": total_balance_rp,
             "monthly_income_rp": monthly_income_rp,
             "monthly_expense_rp": monthly_expense_rp,
             "net_cashflow_rp": net_cashflow_rp,
+            "savings_rate_percent": savings_rate_pct,
             "monthly_budget": {
                 "limit_rp": budget_rp,
                 "spent_rp": monthly_expense_rp,
@@ -283,6 +630,87 @@ class CashFlowRepository:
                 "is_over_budget": usage_pct > 100 if budget_rp > 0 else False,
             },
             "category_breakdown": breakdown,
+        }
+
+        forecast = compute_spending_forecast(
+            monthly_expense_rp=monthly_expense_rp,
+            monthly_income_rp=monthly_income_rp,
+            budget_limit_rp=budget_rp,
+            year=year,
+            month=month,
+            reference_now=reference_now,
+        )
+        insight = generate_smart_insight(summary, forecast, category_map=cat_names)
+        summary["forecast"] = forecast
+        summary["insight"] = insight
+        return summary
+
+    def compute_analytics_bundle(
+        self,
+        year: int,
+        month: int,
+        period: str = "weekly",
+        *,
+        reference_now: datetime | None = None,
+    ) -> dict[str, Any]:
+        """Compute complete Home + Analytics payload in Python."""
+        all_txs = self.list_transactions()
+        summary = self.compute_monthly_summary(year, month, reference_now=reference_now)
+        bars = compute_trend_bars(
+            all_txs,
+            year=year,
+            month=month,
+            period=period,
+            reference_now=reference_now,
+        )
+        return {
+            "year": year,
+            "month": month,
+            "period": period,
+            "summary": summary,
+            "trend_bars": bars,
+            "forecast": summary["forecast"],
+            "insight": summary["insight"],
+        }
+
+    def query_ledger(
+        self,
+        *,
+        year: int | None = None,
+        month: int | None = None,
+        tx_type: str | None = None,
+        category_id: str | None = None,
+        query: str = "",
+        reference_now: datetime | None = None,
+    ) -> dict[str, Any]:
+        """Search, filter, and date-group transactions in Python."""
+        all_txs = self.list_transactions()
+        return filter_and_group_ledger(
+            all_txs,
+            year=year,
+            month=month,
+            tx_type=tx_type,
+            category_id=category_id,
+            query=query,
+            category_names=self._category_name_map(),
+            reference_now=reference_now,
+        )
+
+    def build_bootstrap_payload(
+        self,
+        year: int,
+        month: int,
+        period: str = "weekly",
+    ) -> dict[str, Any]:
+        """Single-shot state snapshot for Flutter thin client initialization."""
+        analytics = self.compute_analytics_bundle(year, month, period=period)
+        return {
+            "engine": "python-sqlite3",
+            "user_name": self.get_user_name(),
+            "monthly_budget_rp": self.get_monthly_budget(),
+            "categories": self.list_categories(),
+            "transactions": self.list_transactions(),
+            "analytics": analytics,
         }
 
     def export_csv(self) -> str:
@@ -318,6 +746,15 @@ class CashFlowRepository:
             )
         return output.getvalue()
 
+    def export_monthly_report_text(self, year: int, month: int) -> str:
+        summary = self.compute_monthly_summary(year, month)
+        return render_monthly_text_report(
+            user_name=self.get_user_name(),
+            summary=summary,
+            forecast=summary["forecast"],
+            insight=summary["insight"],
+        )
+
     @staticmethod
     def _row_to_dict(row: sqlite3.Row) -> dict[str, Any]:
         return {
@@ -351,6 +788,26 @@ def make_handler(repo: CashFlowRepository) -> type[BaseHTTPRequestHandler]:
             self.end_headers()
             self.wfile.write(body)
 
+        def _send_text(
+            self,
+            status: int,
+            text: str,
+            content_type: str = "text/plain; charset=utf-8",
+            attachment_name: str | None = None,
+        ) -> None:
+            raw = text.encode("utf-8")
+            self.send_response(status)
+            self._send_cors()
+            self.send_header("Content-Type", content_type)
+            if attachment_name:
+                self.send_header(
+                    "Content-Disposition",
+                    f'attachment; filename="{attachment_name}"',
+                )
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+
         def _read_json(self) -> dict[str, Any]:
             length = int(self.headers.get("Content-Length", "0"))
             raw = self.rfile.read(length).decode("utf-8") if length > 0 else "{}"
@@ -364,14 +821,69 @@ def make_handler(repo: CashFlowRepository) -> type[BaseHTTPRequestHandler]:
         def do_GET(self) -> None:  # noqa: N802
             parsed = urlparse(self.path)
             qs = parse_qs(parsed.query)
+            now = datetime.now()
 
             if parsed.path == "/api/health":
-                self._send_json(HTTPStatus.OK, {"status": "ok", "service": "pinot-python-api"})
+                self._send_json(
+                    HTTPStatus.OK,
+                    {
+                        "status": "ok",
+                        "service": "pinot-python-api",
+                        "engine": "python-sqlite3",
+                    },
+                )
+                return
+
+            if parsed.path == "/api/bootstrap":
+                year = int(qs.get("year", [str(now.year)])[0])
+                month = int(qs.get("month", [str(now.month)])[0])
+                period = str(qs.get("period", ["weekly"])[0])
+                self._send_json(
+                    HTTPStatus.OK,
+                    repo.build_bootstrap_payload(year, month, period=period),
+                )
+                return
+
+            if parsed.path == "/api/profile":
+                self._send_json(
+                    HTTPStatus.OK,
+                    {
+                        "user_name": repo.get_user_name(),
+                        "monthly_budget_rp": repo.get_monthly_budget(),
+                    },
+                )
+                return
+
+            if parsed.path == "/api/categories":
+                self._send_json(HTTPStatus.OK, {"items": repo.list_categories()})
                 return
 
             if parsed.path == "/api/transactions":
                 year = int(qs["year"][0]) if "year" in qs else None
                 month = int(qs["month"][0]) if "month" in qs else None
+                tx_type = qs["type"][0] if "type" in qs else None
+                cat_id = qs["category_id"][0] if "category_id" in qs else None
+                search_q = qs["q"][0] if "q" in qs else ""
+
+                if tx_type or cat_id or search_q:
+                    ledger = repo.query_ledger(
+                        year=year,
+                        month=month,
+                        tx_type=tx_type,
+                        category_id=cat_id,
+                        query=search_q,
+                    )
+                    self._send_json(
+                        HTTPStatus.OK,
+                        {
+                            "monthly_budget_rp": repo.get_monthly_budget(),
+                            "items": ledger["items"],
+                            "sections": ledger["sections"],
+                            "count": ledger["count"],
+                        },
+                    )
+                    return
+
                 items = repo.list_transactions(year=year, month=month)
                 self._send_json(
                     HTTPStatus.OK,
@@ -383,23 +895,38 @@ def make_handler(repo: CashFlowRepository) -> type[BaseHTTPRequestHandler]:
                 return
 
             if parsed.path == "/api/summary":
-                now = datetime.now()
                 year = int(qs.get("year", [str(now.year)])[0])
                 month = int(qs.get("month", [str(now.month)])[0])
                 self._send_json(HTTPStatus.OK, repo.compute_monthly_summary(year, month))
                 return
 
-            if parsed.path == "/api/export.csv":
-                csv_data = repo.export_csv().encode("utf-8")
-                self.send_response(HTTPStatus.OK)
-                self._send_cors()
-                self.send_header("Content-Type", "text/csv; charset=utf-8")
-                self.send_header(
-                    "Content-Disposition", 'attachment; filename="pinot_transactions.csv"'
+            if parsed.path == "/api/analytics":
+                year = int(qs.get("year", [str(now.year)])[0])
+                month = int(qs.get("month", [str(now.month)])[0])
+                period = str(qs.get("period", ["weekly"])[0])
+                self._send_json(
+                    HTTPStatus.OK,
+                    repo.compute_analytics_bundle(year, month, period=period),
                 )
-                self.send_header("Content-Length", str(len(csv_data)))
-                self.end_headers()
-                self.wfile.write(csv_data)
+                return
+
+            if parsed.path == "/api/export.csv":
+                self._send_text(
+                    HTTPStatus.OK,
+                    repo.export_csv(),
+                    content_type="text/csv; charset=utf-8",
+                    attachment_name="pinot_transactions.csv",
+                )
+                return
+
+            if parsed.path == "/api/report.txt":
+                year = int(qs.get("year", [str(now.year)])[0])
+                month = int(qs.get("month", [str(now.month)])[0])
+                self._send_text(
+                    HTTPStatus.OK,
+                    repo.export_monthly_report_text(year, month),
+                    content_type="text/plain; charset=utf-8",
+                )
                 return
 
             self._send_json(HTTPStatus.NOT_FOUND, {"error": "Endpoint not found"})
@@ -408,18 +935,72 @@ def make_handler(repo: CashFlowRepository) -> type[BaseHTTPRequestHandler]:
             parsed = urlparse(self.path)
             try:
                 body = self._read_json()
+
+                if parsed.path == "/api/auth/register":
+                    user = repo.register_account(
+                        str(body.get("full_name", "")),
+                        str(body.get("email", "")),
+                        str(body.get("password", "")),
+                    )
+                    self._send_json(HTTPStatus.CREATED, {"user": user})
+                    return
+
+                if parsed.path == "/api/auth/login":
+                    user = repo.login_account(
+                        str(body.get("email", "")),
+                        str(body.get("password", "")),
+                    )
+                    self._send_json(HTTPStatus.OK, {"user": user})
+                    return
+
+                if parsed.path == "/api/auth/forgot-password":
+                    reset = repo.request_password_reset(str(body.get("email", "")))
+                    self._send_json(HTTPStatus.OK, reset)
+                    return
+
+                if parsed.path == "/api/auth/reset-password":
+                    updated = repo.confirm_password_reset(
+                        str(body.get("email", "")),
+                        str(body.get("token", "")),
+                        str(body.get("new_password", "")),
+                    )
+                    self._send_json(HTTPStatus.OK, updated)
+                    return
+
+                if parsed.path == "/api/profile":
+                    if "user_name" in body:
+                        repo.set_user_name(str(body["user_name"]))
+                    if "monthly_budget_rp" in body:
+                        repo.set_monthly_budget(int(body["monthly_budget_rp"]))
+                    self._send_json(
+                        HTTPStatus.OK,
+                        {
+                            "user_name": repo.get_user_name(),
+                            "monthly_budget_rp": repo.get_monthly_budget(),
+                        },
+                    )
+                    return
+
+                if parsed.path == "/api/categories":
+                    created = repo.add_category(body)
+                    self._send_json(HTTPStatus.CREATED, created)
+                    return
+
                 if parsed.path == "/api/transactions":
                     saved = repo.upsert_transaction(body)
                     self._send_json(HTTPStatus.CREATED, saved)
                     return
+
                 if parsed.path == "/api/budget":
                     limit_rp = repo.set_monthly_budget(int(body.get("limit_rp", 0)))
                     self._send_json(HTTPStatus.OK, {"monthly_budget_rp": limit_rp})
                     return
+
                 if parsed.path == "/api/parse-qris":
                     draft = parse_qris_receipt_text(str(body.get("text", "")))
                     self._send_json(HTTPStatus.OK, draft)
                     return
+
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": "Endpoint not found"})
             except ValueError as exc:
                 self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
@@ -454,14 +1035,26 @@ def make_handler(repo: CashFlowRepository) -> type[BaseHTTPRequestHandler]:
     return PinotApiHandler
 
 
+class PinotHTTPServer(ThreadingHTTPServer):
+    """Threaded HTTP server that skips slow reverse-DNS lookup on macOS startup."""
+
+    allow_reuse_address = True
+
+    def server_bind(self) -> None:
+        socketserver.TCPServer.server_bind(self)
+        host, port = self.server_address[:2]
+        self.server_name = str(host)
+        self.server_port = int(port)
+
+
 def run_server(host: str = "127.0.0.1", port: int = 8050) -> None:
-    repo = CashFlowRepository(DEFAULT_DB_PATH)
-    server = ThreadingHTTPServer((host, port), make_handler(repo))
-    print(f"PINOT Python API running on http://{host}:{port}")
+    repo = CashFlowRepository(DEFAULT_DB_PATH, seed_if_empty=True)
+    server = PinotHTTPServer((host, port), make_handler(repo))
+    print(f"PINOT Python Core Engine running on http://{host}:{port}")
     try:
         server.serve_forever()
     except KeyboardInterrupt:
-        print("\nShutting down PINOT Python API.")
+        print("\nShutting down PINOT Python Core Engine.")
     finally:
         server.server_close()
 

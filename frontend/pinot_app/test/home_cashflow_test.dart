@@ -39,5 +39,7 @@ void main() {
     store.deleteTransaction('test_tx_999');
     expect(store.totalBalanceRp, initialBalance);
     expect(store.monthlyExpenseRp, initialExpense);
+    expect(store.financialHealthScore, inInclusiveRange(0, 100));
+    expect(store.projectedMonthlyExpenseRp, greaterThanOrEqualTo(0));
   });
 }

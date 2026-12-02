@@ -62,7 +62,9 @@ class _HomePageState extends State<HomePage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 _buildHeader(store),
-                const SizedBox(height: 16),
+                const SizedBox(height: 10),
+                _buildPythonEngineBanner(context, store),
+                const SizedBox(height: 14),
 
                 if (store.isBudgetWarning || store.isOverBudget) ...[
                   _buildBudgetAlertBanner(store),
@@ -167,6 +169,9 @@ class _HomePageState extends State<HomePage> {
                 _buildIncomeVsExpenseCard(store),
                 const SizedBox(height: 14),
 
+                _buildPythonForecastCard(context, store),
+                const SizedBox(height: 14),
+
                 _buildSmartInsightCard(store, breakdown),
                 const SizedBox(height: 24),
 
@@ -217,6 +222,68 @@ class _HomePageState extends State<HomePage> {
         const SizedBox(width: 8),
         _MonthSwitcherPill(store: store),
       ],
+    );
+  }
+
+  Widget _buildPythonEngineBanner(BuildContext context, CashFlowStore store) {
+    final active = store.isPythonEngineConnected;
+    return InkWell(
+      onTap: () => showPythonReportSheet(context, store: store),
+      borderRadius: BorderRadius.circular(11),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+        decoration: BoxDecoration(
+          color: active
+              ? PinotColors.incomeBg.withValues(alpha: 0.45)
+              : Colors.white,
+          borderRadius: BorderRadius.circular(11),
+          border: Border.all(
+            color: active
+                ? PinotColors.incomeGreen.withValues(alpha: 0.35)
+                : PinotColors.cardBorder,
+          ),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 8,
+              height: 8,
+              decoration: BoxDecoration(
+                color: active
+                    ? PinotColors.incomeGreen
+                    : PinotColors.warningAmber,
+                shape: BoxShape.circle,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                active
+                    ? 'Python Core Engine Connected · SQLite & Analytics Active'
+                    : 'Local Mode · Tap to inspect or sync Python Engine (port 8050)',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: GoogleFonts.instrumentSans(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  color: active
+                      ? PinotColors.incomeDark
+                      : PinotColors.slateText,
+                ),
+              ),
+            ),
+            const SizedBox(width: 6),
+            Text(
+              'Report',
+              style: GoogleFonts.plusJakartaSans(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w700,
+                color: active ? PinotColors.incomeDark : PinotColors.primary,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -1049,15 +1116,133 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  Widget _buildPythonForecastCard(BuildContext context, CashFlowStore store) {
+    final score = store.financialHealthScore;
+    final grade = store.financialHealthGrade;
+    final scoreColor = score >= 80
+        ? PinotColors.incomeGreen
+        : (score >= 60 ? PinotColors.primary : PinotColors.warningAmber);
+
+    return _SurfaceCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Text(
+                'Month-End Forecast & Health',
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w800,
+                  color: PinotColors.darkNavy,
+                ),
+              ),
+              const Spacer(),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                decoration: BoxDecoration(
+                  color: scoreColor.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  'Score $score/100 · $grade',
+                  style: GoogleFonts.sourceCodePro(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w700,
+                    color: scoreColor,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 13),
+          Row(
+            children: [
+              Expanded(
+                child: Container(
+                  padding: const EdgeInsets.all(11),
+                  decoration: BoxDecoration(
+                    color: PinotColors.background,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: PinotColors.cardBorder),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Projected Spend',
+                        style: GoogleFonts.instrumentSans(
+                          fontSize: 11,
+                          color: PinotColors.slateText,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        formatCompactRupiah(store.projectedMonthlyExpenseRp),
+                        style: GoogleFonts.sourceCodePro(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w800,
+                          color: PinotColors.darkNavy,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Container(
+                  padding: const EdgeInsets.all(11),
+                  decoration: BoxDecoration(
+                    color: PinotColors.background,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: PinotColors.cardBorder),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Safe Daily Spend',
+                        style: GoogleFonts.instrumentSans(
+                          fontSize: 11,
+                          color: PinotColors.slateText,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        '${formatCompactRupiah(store.safeDailySpendRp)}/day',
+                        style: GoogleFonts.sourceCodePro(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w800,
+                          color: PinotColors.primary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildSmartInsightCard(
     CashFlowStore store,
     List<CategorySpendingItem> breakdown,
   ) {
     final net = store.netMonthlyCashFlowRp;
     final topCat = breakdown.isNotEmpty ? breakdown.first : null;
+    final pyHeadline = store.pythonInsightHeadline;
+    final pyAdvice = store.pythonInsightRecommendation;
 
     String insightText;
-    if (topCat == null && store.monthlyIncomeRp == 0) {
+    if (pyHeadline != null && pyHeadline.isNotEmpty) {
+      insightText = pyAdvice != null && pyAdvice.isNotEmpty
+          ? '$pyHeadline\n$pyAdvice'
+          : pyHeadline;
+    } else if (topCat == null && store.monthlyIncomeRp == 0) {
       insightText =
           'Add income or scan QRIS receipts to generate automated monthly insights.';
     } else if (net >= 0 && topCat != null) {

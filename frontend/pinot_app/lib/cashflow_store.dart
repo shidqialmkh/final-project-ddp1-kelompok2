@@ -1,11 +1,17 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
 import 'sync_storage_stub.dart'
     if (dart.library.io) 'sync_storage_io.dart'
     if (dart.library.js_interop) 'sync_storage_web.dart';
+
+export 'sync_storage_stub.dart'
+    if (dart.library.io) 'sync_storage_io.dart'
+    if (dart.library.js_interop) 'sync_storage_web.dart'
+    show PythonApiException;
 
 enum TransactionType { income, expense }
 
@@ -125,7 +131,8 @@ class PinotTransaction {
           ? TransactionType.income
           : TransactionType.expense,
       categoryId: (json['category_id'] ?? 'dining').toString(),
-      date: DateTime.tryParse((json['date'] ?? '').toString()) ?? DateTime.now(),
+      date:
+          DateTime.tryParse((json['date'] ?? '').toString()) ?? DateTime.now(),
       paymentMethod: (json['payment_method'] ?? 'QRIS').toString(),
       note: (json['note'] ?? '').toString(),
       isAutoScanned: json['is_auto_scanned'] == true,
@@ -159,6 +166,16 @@ class TrendBarPoint {
     required this.incomeRp,
     this.isCurrent = false,
   });
+
+  factory TrendBarPoint.fromJson(Map<String, dynamic> json) {
+    return TrendBarPoint(
+      label: (json['label'] ?? '').toString(),
+      fullLabel: (json['full_label'] ?? '').toString(),
+      expenseRp: (json['expense_rp'] as num?)?.toInt() ?? 0,
+      incomeRp: (json['income_rp'] as num?)?.toInt() ?? 0,
+      isCurrent: json['is_current'] == true,
+    );
+  }
 }
 
 String formatRupiah(
@@ -208,10 +225,26 @@ String formatCompactRupiah(int amount) {
   return 'Rp $absVal';
 }
 
+Color _parseHexColor(String hex, {Color fallback = PinotColors.primary}) {
+  final cleaned = hex.replaceAll('#', '').trim();
+  if (cleaned.length == 6) {
+    final parsed = int.tryParse('FF$cleaned', radix: 16);
+    if (parsed != null) return Color(parsed);
+  }
+  return fallback;
+}
+
+String _colorToHex(Color color) {
+  final r = (color.r * 255.0).round().clamp(0, 255).toRadixString(16).padLeft(2, '0');
+  final g = (color.g * 255.0).round().clamp(0, 255).toRadixString(16).padLeft(2, '0');
+  final b = (color.b * 255.0).round().clamp(0, 255).toRadixString(16).padLeft(2, '0');
+  return '#${(r + g + b).toUpperCase()}';
+}
+
 class CashFlowStore extends ChangeNotifier {
   CashFlowStore._internal() {
     _seedInitialData();
-    unawaited(_restoreSnapshot());
+    unawaited(_initializeStore());
   }
 
   static final CashFlowStore instance = CashFlowStore._internal();
@@ -222,6 +255,8 @@ class CashFlowStore extends ChangeNotifier {
   AnalyticsPeriod _analyticsPeriod = AnalyticsPeriod.weekly;
   int _monthlyBudgetRp = 2500000;
   String _userName = 'Nadia Kusuma';
+  bool _isPythonEngineConnected = false;
+  Map<String, dynamic>? _pythonAnalytics;
 
   final List<PinotCategory> _categories = [
     const PinotCategory(
@@ -288,7 +323,14 @@ class CashFlowStore extends ChangeNotifier {
   AnalyticsPeriod get analyticsPeriod => _analyticsPeriod;
   int get monthlyBudgetRp => _monthlyBudgetRp;
   String get userName => _userName;
+  bool get isPythonEngineConnected => _isPythonEngineConnected;
   List<PinotCategory> get categories => List.unmodifiable(_categories);
+
+  String get _periodParam => switch (_analyticsPeriod) {
+    AnalyticsPeriod.daily => 'daily',
+    AnalyticsPeriod.weekly => 'weekly',
+    AnalyticsPeriod.monthly => 'monthly',
+  };
 
   List<PinotCategory> categoriesByType(TransactionType type) {
     return _categories.where((c) => c.type == type).toList();
@@ -301,19 +343,228 @@ class CashFlowStore extends ChangeNotifier {
     );
   }
 
+  Future<void> _initializeStore() async {
+    final connected = await refreshFromPythonEngine();
+    if (!connected) {
+      await _restoreLocalSnapshot();
+    }
+  }
+
+  /// Primary initializer: pulls transactions, profile, categories, and Python-computed
+  /// analytics from `backend/cashflow_api.py`.
+  Future<bool> refreshFromPythonEngine() async {
+    try {
+      final path =
+          '/api/bootstrap?year=${_selectedMonth.year}&month=${_selectedMonth.month}&period=$_periodParam';
+      final data = await _persistence.requestPythonJson('GET', path);
+      if (data == null) {
+        if (_isPythonEngineConnected) {
+          _isPythonEngineConnected = false;
+          _pythonAnalytics = null;
+          notifyListeners();
+        }
+        return false;
+      }
+
+      _isPythonEngineConnected = true;
+      final pyUser = data['user_name']?.toString();
+      if (pyUser != null && pyUser.trim().isNotEmpty) {
+        _userName = pyUser.trim();
+      }
+      final pyBudget = (data['monthly_budget_rp'] as num?)?.toInt();
+      if (pyBudget != null && pyBudget >= 0) {
+        _monthlyBudgetRp = pyBudget;
+      }
+
+      final pyCats = data['categories'] as List<dynamic>?;
+      if (pyCats != null) {
+        for (final rawCat in pyCats) {
+          final m = Map<String, dynamic>.from(rawCat as Map);
+          final cid = (m['id'] ?? '').toString();
+          if (cid.isNotEmpty && !_categories.any((c) => c.id == cid)) {
+            final cColor = _parseHexColor((m['color_hex'] ?? '#2563EB').toString());
+            _categories.add(
+              PinotCategory(
+                id: cid,
+                name: (m['name'] ?? cid).toString(),
+                type: m['type'] == 'income'
+                    ? TransactionType.income
+                    : TransactionType.expense,
+                icon: Icons.label_rounded,
+                color: cColor,
+                bgColor: cColor.withValues(alpha: 0.14),
+                isCustom: m['is_custom'] == true,
+              ),
+            );
+          }
+        }
+      }
+
+      final pyTxs = data['transactions'] as List<dynamic>?;
+      if (pyTxs != null) {
+        _transactions
+          ..clear()
+          ..addAll(
+            pyTxs.map(
+              (e) => PinotTransaction.fromJson(
+                Map<String, dynamic>.from(e as Map),
+              ),
+            ),
+          );
+        _sortTransactions();
+      }
+
+      final analyticsMap = data['analytics'];
+      if (analyticsMap is Map) {
+        _pythonAnalytics = Map<String, dynamic>.from(analyticsMap);
+      }
+
+      _saveLocalSnapshot();
+      notifyListeners();
+      return true;
+    } catch (_) {
+      _isPythonEngineConnected = false;
+      return false;
+    }
+  }
+
+  Future<void> _refreshPythonAnalyticsOnly() async {
+    try {
+      final path =
+          '/api/analytics?year=${_selectedMonth.year}&month=${_selectedMonth.month}&period=$_periodParam';
+      final data = await _persistence.requestPythonJson('GET', path);
+      if (data != null) {
+        _isPythonEngineConnected = true;
+        _pythonAnalytics = data;
+        notifyListeners();
+      } else {
+        _isPythonEngineConnected = false;
+      }
+    } catch (_) {
+      _isPythonEngineConnected = false;
+    }
+  }
+
   void setUserName(String name) {
     final trimmed = name.trim();
     if (trimmed.isNotEmpty) {
       _userName = trimmed;
       _saveLocalSnapshot();
+      unawaited(
+        _persistence.requestPythonJson(
+          'POST',
+          '/api/profile',
+          body: {'user_name': trimmed},
+        ),
+      );
       notifyListeners();
     }
+  }
+
+  /// Authenticates or registers a user via Python's PBKDF2 Auth Engine (`backend/auth_engine.py`).
+  /// Returns `null` on success, or an error string if Python rejects the credentials.
+  Future<String?> authenticateWithPython({
+    required bool isLogin,
+    String fullName = '',
+    required String email,
+    required String password,
+  }) async {
+    final endpoint = isLogin ? '/api/auth/login' : '/api/auth/register';
+    try {
+      final res = await _persistence.requestPythonJson(
+        'POST',
+        endpoint,
+        body: {
+          if (!isLogin) 'full_name': fullName.trim(),
+          'email': email.trim(),
+          'password': password,
+        },
+      );
+      if (res != null) {
+        _isPythonEngineConnected = true;
+        final userMap = res['user'] as Map?;
+        final resolvedName = userMap?['full_name']?.toString() ?? fullName.trim();
+        if (resolvedName.isNotEmpty) {
+          _userName = resolvedName;
+        }
+        await refreshFromPythonEngine();
+        return null;
+      }
+      // Offline fallback: set local display name so UI remains usable during offline testing
+      final fallbackName = fullName.trim().isNotEmpty
+          ? fullName.trim()
+          : email.trim().split('@').first;
+      if (fallbackName.isNotEmpty) {
+        _userName = fallbackName;
+        _saveLocalSnapshot();
+        notifyListeners();
+      }
+      return null;
+    } on PythonApiException catch (e) {
+      return e.message;
+    }
+  }
+
+  /// Generates a 6-digit password recovery code via Python's Auth Engine.
+  Future<Map<String, dynamic>?> requestPasswordResetWithPython(
+    String email,
+  ) async {
+    return _persistence.requestPythonJson(
+      'POST',
+      '/api/auth/forgot-password',
+      body: {'email': email.trim()},
+    );
+  }
+
+  /// Parses raw QRIS receipt text using Python's `backend/qris_parser.py` engine.
+  Future<Map<String, dynamic>> parseQrisReceipt(String rawText) async {
+    try {
+      final pyDraft = await _persistence.requestPythonJson(
+        'POST',
+        '/api/parse-qris',
+        body: {'text': rawText},
+      );
+      if (pyDraft != null) {
+        _isPythonEngineConnected = true;
+        return pyDraft;
+      }
+    } catch (_) {}
+
+    // Offline fallback parser
+    final numMatch = RegExp(r'(\d[\d\.,]{2,})').firstMatch(rawText);
+    int amount = 25000;
+    if (numMatch != null) {
+      final digits = numMatch.group(1)!.replaceAll(RegExp(r'[^0-9]'), '');
+      amount = int.tryParse(digits) ?? 25000;
+    }
+    final cleanedTitle = rawText
+        .replaceAll(RegExp(r'Rp\s*[\d\.,]+', caseSensitive: false), '')
+        .replaceAll(RegExp(r'QRIS|berhasil|sukses', caseSensitive: false), '')
+        .trim();
+    return {
+      'title': cleanedTitle.isEmpty ? 'Scanned QRIS Merchant' : cleanedTitle,
+      'amount_rp': amount,
+      'category_id': 'dining',
+      'payment_method': 'QRIS',
+    };
+  }
+
+  Future<String?> fetchPythonReportText() async {
+    return _persistence.requestPythonText(
+      '/api/report.txt?year=${_selectedMonth.year}&month=${_selectedMonth.month}',
+    );
+  }
+
+  Future<String?> fetchPythonCsvExport() async {
+    return _persistence.requestPythonText('/api/export.csv');
   }
 
   void setAnalyticsPeriod(AnalyticsPeriod period) {
     if (_analyticsPeriod != period) {
       _analyticsPeriod = period;
+      _pythonAnalytics = null;
       notifyListeners();
+      unawaited(_refreshPythonAnalyticsOnly());
     }
   }
 
@@ -322,16 +573,32 @@ class CashFlowStore extends ChangeNotifier {
       _selectedMonth.year,
       _selectedMonth.month + deltaMonths,
     );
+    _pythonAnalytics = null;
     notifyListeners();
+    unawaited(_refreshPythonAnalyticsOnly());
   }
 
   void setMonthlyBudget(int newLimitRp) {
     if (newLimitRp >= 0) {
       _monthlyBudgetRp = newLimitRp;
+      _pythonAnalytics = null;
       _saveLocalSnapshot();
-      unawaited(_persistence.syncBudgetToPythonApi(newLimitRp));
       notifyListeners();
+      unawaited(_syncBudgetAndRefresh(newLimitRp));
     }
+  }
+
+  Future<void> _syncBudgetAndRefresh(int limitRp) async {
+    try {
+      final res = await _persistence.requestPythonJson(
+        'POST',
+        '/api/budget',
+        body: {'limit_rp': limitRp},
+      );
+      if (res != null) {
+        await _refreshPythonAnalyticsOnly();
+      }
+    } catch (_) {}
   }
 
   PinotCategory addCustomCategory({
@@ -340,8 +607,9 @@ class CashFlowStore extends ChangeNotifier {
     required Color color,
     required IconData icon,
   }) {
+    final id = 'custom_${DateTime.now().microsecondsSinceEpoch}';
     final newCat = PinotCategory(
-      id: 'custom_${DateTime.now().microsecondsSinceEpoch}',
+      id: id,
       name: name.trim(),
       type: type,
       icon: icon,
@@ -350,6 +618,18 @@ class CashFlowStore extends ChangeNotifier {
       isCustom: true,
     );
     _categories.add(newCat);
+    unawaited(
+      _persistence.requestPythonJson(
+        'POST',
+        '/api/categories',
+        body: {
+          'id': id,
+          'name': newCat.name,
+          'type': type == TransactionType.income ? 'income' : 'expense',
+          'color_hex': _colorToHex(color),
+        },
+      ),
+    );
     notifyListeners();
     return newCat;
   }
@@ -357,9 +637,10 @@ class CashFlowStore extends ChangeNotifier {
   void addTransaction(PinotTransaction tx) {
     _transactions.insert(0, tx);
     _sortTransactions();
+    _pythonAnalytics = null;
     _saveLocalSnapshot();
-    unawaited(_persistence.syncTransactionToPythonApi(tx.toJson()));
     notifyListeners();
+    unawaited(_syncTxAndRefresh(tx.toJson(), isUpdate: false));
   }
 
   void updateTransaction(PinotTransaction updated) {
@@ -367,25 +648,52 @@ class CashFlowStore extends ChangeNotifier {
     if (index != -1) {
       _transactions[index] = updated;
       _sortTransactions();
+      _pythonAnalytics = null;
       _saveLocalSnapshot();
-      unawaited(
-        _persistence.syncTransactionToPythonApi(
-          updated.toJson(),
-          isUpdate: true,
-        ),
-      );
       notifyListeners();
+      unawaited(_syncTxAndRefresh(updated.toJson(), isUpdate: true));
     }
   }
 
   void deleteTransaction(String id) {
     _transactions.removeWhere((t) => t.id == id);
+    _pythonAnalytics = null;
     _saveLocalSnapshot();
-    unawaited(_persistence.deleteFromPythonApi(id));
     notifyListeners();
+    unawaited(_deleteTxAndRefresh(id));
   }
 
-  Future<void> _restoreSnapshot() async {
+  Future<void> _syncTxAndRefresh(
+    Map<String, dynamic> payload, {
+    required bool isUpdate,
+  }) async {
+    try {
+      final id = payload['id'];
+      final path = isUpdate ? '/api/transactions/$id' : '/api/transactions';
+      final res = await _persistence.requestPythonJson(
+        isUpdate ? 'PUT' : 'POST',
+        path,
+        body: payload,
+      );
+      if (res != null) {
+        await _refreshPythonAnalyticsOnly();
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _deleteTxAndRefresh(String id) async {
+    try {
+      final res = await _persistence.requestPythonJson(
+        'DELETE',
+        '/api/transactions/$id',
+      );
+      if (res != null) {
+        await _refreshPythonAnalyticsOnly();
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _restoreLocalSnapshot() async {
     final raw = await _persistence.loadSnapshot();
     if (raw == null || raw.isEmpty) return;
     try {
@@ -405,7 +713,9 @@ class CashFlowStore extends ChangeNotifier {
           ..clear()
           ..addAll(
             items.map(
-              (e) => PinotTransaction.fromJson(Map<String, dynamic>.from(e as Map)),
+              (e) => PinotTransaction.fromJson(
+                Map<String, dynamic>.from(e as Map),
+              ),
             ),
           );
         _sortTransactions();
@@ -425,6 +735,28 @@ class CashFlowStore extends ChangeNotifier {
 
   void _sortTransactions() {
     _transactions.sort((a, b) => b.date.compareTo(a.date));
+  }
+
+  bool get _hasMatchingPythonSummary {
+    final summary = _pythonSummary;
+    if (summary == null) return false;
+    return summary['year'] == _selectedMonth.year &&
+        summary['month'] == _selectedMonth.month;
+  }
+
+  Map<String, dynamic>? get _pythonSummary {
+    final s = _pythonAnalytics?['summary'];
+    return s is Map ? Map<String, dynamic>.from(s) : null;
+  }
+
+  Map<String, dynamic>? get _pythonForecast {
+    final f = _pythonAnalytics?['forecast'] ?? _pythonSummary?['forecast'];
+    return f is Map ? Map<String, dynamic>.from(f) : null;
+  }
+
+  Map<String, dynamic>? get _pythonInsight {
+    final ins = _pythonAnalytics?['insight'] ?? _pythonSummary?['insight'];
+    return ins is Map ? Map<String, dynamic>.from(ins) : null;
   }
 
   String get selectedMonthLabel {
@@ -456,6 +788,9 @@ class CashFlowStore extends ChangeNotifier {
   }
 
   int get totalBalanceRp {
+    if (_hasMatchingPythonSummary) {
+      return (_pythonSummary!['total_balance_rp'] as num?)?.toInt() ?? 0;
+    }
     int total = 0;
     for (final tx in _transactions) {
       if (tx.type == TransactionType.income) {
@@ -468,34 +803,174 @@ class CashFlowStore extends ChangeNotifier {
   }
 
   int get monthlyIncomeRp {
+    if (_hasMatchingPythonSummary) {
+      return (_pythonSummary!['monthly_income_rp'] as num?)?.toInt() ?? 0;
+    }
     return monthlyTransactions
         .where((t) => t.type == TransactionType.income)
         .fold(0, (sum, t) => sum + t.amountRp);
   }
 
   int get monthlyExpenseRp {
+    if (_hasMatchingPythonSummary) {
+      return (_pythonSummary!['monthly_expense_rp'] as num?)?.toInt() ?? 0;
+    }
     return monthlyTransactions
         .where((t) => t.type == TransactionType.expense)
         .fold(0, (sum, t) => sum + t.amountRp);
   }
 
-  int get netMonthlyCashFlowRp => monthlyIncomeRp - monthlyExpenseRp;
+  int get netMonthlyCashFlowRp {
+    if (_hasMatchingPythonSummary) {
+      return (_pythonSummary!['net_cashflow_rp'] as num?)?.toInt() ?? 0;
+    }
+    return monthlyIncomeRp - monthlyExpenseRp;
+  }
 
   double get budgetUsageRatio {
     if (_monthlyBudgetRp <= 0) return 0;
     return monthlyExpenseRp / _monthlyBudgetRp;
   }
 
-  int get budgetUsagePercent => (budgetUsageRatio * 100).round();
+  int get budgetUsagePercent {
+    if (_hasMatchingPythonSummary) {
+      final b = _pythonSummary!['monthly_budget'] as Map?;
+      final pct = (b?['usage_percent'] as num?)?.toInt();
+      if (pct != null) return pct;
+    }
+    return (budgetUsageRatio * 100).round();
+  }
 
   int get budgetRemainingRp => _monthlyBudgetRp - monthlyExpenseRp;
 
-  bool get isBudgetWarning =>
-      _monthlyBudgetRp > 0 && budgetUsagePercent >= 80 && budgetUsagePercent <= 100;
+  bool get isBudgetWarning {
+    if (_hasMatchingPythonSummary) {
+      final b = _pythonSummary!['monthly_budget'] as Map?;
+      if (b != null) return b['is_warning'] == true;
+    }
+    return _monthlyBudgetRp > 0 &&
+        budgetUsagePercent >= 80 &&
+        budgetUsagePercent <= 100;
+  }
 
-  bool get isOverBudget => _monthlyBudgetRp > 0 && budgetUsagePercent > 100;
+  bool get isOverBudget {
+    if (_hasMatchingPythonSummary) {
+      final b = _pythonSummary!['monthly_budget'] as Map?;
+      if (b != null) return b['is_over_budget'] == true;
+    }
+    return _monthlyBudgetRp > 0 && budgetUsagePercent > 100;
+  }
+
+  // ------------------------------------------------------------------
+  // Python Forecasting & Smart Insights (with local fallback)
+  // ------------------------------------------------------------------
+  int get dailyAverageBurnRp {
+    if (_hasMatchingPythonSummary && _pythonForecast != null) {
+      return (_pythonForecast!['daily_average_rp'] as num?)?.toInt() ?? 0;
+    }
+    final now = DateTime.now();
+    final isCurr =
+        _selectedMonth.year == now.year && _selectedMonth.month == now.month;
+    final daysInMonth =
+        DateTime(_selectedMonth.year, _selectedMonth.month + 1, 0).day;
+    final elapsed = isCurr ? math.max(1, now.day) : daysInMonth;
+    return (monthlyExpenseRp / elapsed).round();
+  }
+
+  int get projectedMonthlyExpenseRp {
+    if (_hasMatchingPythonSummary && _pythonForecast != null) {
+      return (_pythonForecast!['projected_expense_rp'] as num?)?.toInt() ?? 0;
+    }
+    final now = DateTime.now();
+    final isCurr =
+        _selectedMonth.year == now.year && _selectedMonth.month == now.month;
+    final daysInMonth =
+        DateTime(_selectedMonth.year, _selectedMonth.month + 1, 0).day;
+    final remaining = isCurr ? math.max(0, daysInMonth - now.day) : 0;
+    return monthlyExpenseRp + (dailyAverageBurnRp * remaining);
+  }
+
+  int get safeDailySpendRp {
+    if (_hasMatchingPythonSummary && _pythonForecast != null) {
+      return (_pythonForecast!['safe_daily_spend_rp'] as num?)?.toInt() ?? 0;
+    }
+    final now = DateTime.now();
+    final isCurr =
+        _selectedMonth.year == now.year && _selectedMonth.month == now.month;
+    final daysInMonth =
+        DateTime(_selectedMonth.year, _selectedMonth.month + 1, 0).day;
+    final remaining = isCurr ? math.max(1, daysInMonth - now.day) : 1;
+    final left = math.max(0, _monthlyBudgetRp - monthlyExpenseRp);
+    return left ~/ remaining;
+  }
+
+  int get financialHealthScore {
+    if (_hasMatchingPythonSummary && _pythonForecast != null) {
+      return (_pythonForecast!['health_score'] as num?)?.toInt() ?? 75;
+    }
+    int score = 70;
+    if (monthlyIncomeRp > 0) {
+      final sr = (monthlyIncomeRp - monthlyExpenseRp) / monthlyIncomeRp;
+      if (sr >= 0.30) {
+        score += 20;
+      } else if (sr >= 0.10) {
+        score += 10;
+      } else if (sr < 0) {
+        score -= 25;
+      }
+    }
+    if (_monthlyBudgetRp > 0) {
+      final u = monthlyExpenseRp / _monthlyBudgetRp;
+      if (u <= 0.75) {
+        score += 10;
+      } else if (u <= 1.0) {
+        score -= 5;
+      } else {
+        score -= 25;
+      }
+    }
+    return score.clamp(0, 100);
+  }
+
+  String get financialHealthGrade {
+    if (_hasMatchingPythonSummary && _pythonForecast != null) {
+      return (_pythonForecast!['health_grade'] ?? 'Healthy').toString();
+    }
+    final s = financialHealthScore;
+    if (s >= 80) return 'Excellent';
+    if (s >= 60) return 'Healthy';
+    if (s >= 40) return 'Watchlist';
+    return 'Critical';
+  }
+
+  String? get pythonInsightHeadline {
+    if (!_hasMatchingPythonSummary) return null;
+    final insight = _pythonInsight;
+    return insight == null ? null : insight['headline']?.toString();
+  }
+
+  String? get pythonInsightRecommendation {
+    if (!_hasMatchingPythonSummary) return null;
+    final insight = _pythonInsight;
+    return insight == null ? null : insight['recommendation']?.toString();
+  }
 
   List<CategorySpendingItem> get categoryBreakdown {
+    if (_hasMatchingPythonSummary) {
+      final rawList = _pythonSummary!['category_breakdown'] as List<dynamic>?;
+      if (rawList != null) {
+        return rawList.map((e) {
+          final m = Map<String, dynamic>.from(e as Map);
+          final cat = getCategoryById((m['category_id'] ?? 'dining').toString());
+          return CategorySpendingItem(
+            category: cat,
+            amountRp: (m['amount_rp'] as num?)?.toInt() ?? 0,
+            percentage: (m['percentage'] as num?)?.toDouble() ?? 0.0,
+          );
+        }).toList();
+      }
+    }
+
     final totalExp = monthlyExpenseRp;
     if (totalExp <= 0) return [];
 
@@ -521,15 +996,28 @@ class CashFlowStore extends ChangeNotifier {
   }
 
   List<TrendBarPoint> get trendBars {
+    if (_hasMatchingPythonSummary &&
+        _pythonAnalytics?['period'] == _periodParam) {
+      final rawBars = _pythonAnalytics?['trend_bars'] as List<dynamic>?;
+      if (rawBars != null && rawBars.isNotEmpty) {
+        return rawBars
+            .map(
+              (b) => TrendBarPoint.fromJson(
+                Map<String, dynamic>.from(b as Map),
+              ),
+            )
+            .toList();
+      }
+    }
+
     final now = DateTime.now();
-    final isCurrentSelectedMonth = _selectedMonth.year == now.year &&
-        _selectedMonth.month == now.month;
+    final isCurrentSelectedMonth =
+        _selectedMonth.year == now.year && _selectedMonth.month == now.month;
     final anchorDay = isCurrentSelectedMonth
         ? now
         : DateTime(_selectedMonth.year, _selectedMonth.month + 1, 0);
 
     if (_analyticsPeriod == AnalyticsPeriod.daily) {
-      // Last 7 days ending on anchorDay
       const weekdayNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
       final List<TrendBarPoint> bars = [];
       for (int i = 6; i >= 0; i--) {
@@ -561,7 +1049,6 @@ class CashFlowStore extends ChangeNotifier {
     }
 
     if (_analyticsPeriod == AnalyticsPeriod.weekly) {
-      // 4 weeks in selectedMonth
       final List<TrendBarPoint> weeks = [];
       final daysInMonth =
           DateTime(_selectedMonth.year, _selectedMonth.month + 1, 0).day;
@@ -585,9 +1072,8 @@ class CashFlowStore extends ChangeNotifier {
             }
           }
         }
-        final isCurr = isCurrentSelectedMonth &&
-            now.day >= startDay &&
-            now.day <= endDay;
+        final isCurr =
+            isCurrentSelectedMonth && now.day >= startDay && now.day <= endDay;
         weeks.add(
           TrendBarPoint(
             label: 'W${idx + 1}',
@@ -601,7 +1087,6 @@ class CashFlowStore extends ChangeNotifier {
       return weeks;
     }
 
-    // Monthly: last 6 months ending at selectedMonth
     const monthShort = [
       'Jan',
       'Feb',
@@ -650,7 +1135,6 @@ class CashFlowStore extends ChangeNotifier {
       return DateTime(base.year, base.month, base.day, hour, minute);
     }
 
-    // Synthetic demo transactions (safe non-personal sample data)
     _transactions.addAll([
       PinotTransaction(
         id: 'tx_1',
@@ -744,7 +1228,6 @@ class CashFlowStore extends ChangeNotifier {
         paymentMethod: 'QRIS',
         note: 'Weekend movie ticket',
       ),
-      // Previous month sample entries so Monthly chart & month switcher have rich history
       PinotTransaction(
         id: 'tx_10',
         title: 'November Allowance',

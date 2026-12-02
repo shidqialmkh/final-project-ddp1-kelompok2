@@ -266,6 +266,15 @@ class _CashFlowPageState extends State<CashFlowPage> {
             ],
           ),
         ),
+        IconButton(
+          tooltip: 'Python Report & CSV Export',
+          onPressed: () => showPythonReportSheet(context, store: store),
+          icon: const PinotIcon(
+            PinotVectorIcon.trendChart,
+            size: 18,
+            color: PinotColors.primary,
+          ),
+        ),
         Container(
           margin: const EdgeInsets.only(right: 8),
           padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 4),

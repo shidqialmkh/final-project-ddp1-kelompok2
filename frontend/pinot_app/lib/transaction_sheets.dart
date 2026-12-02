@@ -1020,38 +1020,18 @@ Future<void> showQrisScannerSheet(
                     width: double.infinity,
                     height: 46,
                     child: ElevatedButton(
-                      onPressed: () {
+                      onPressed: () async {
                         final raw = rawCtrl.text.trim();
                         if (raw.isEmpty) return;
-                        final numMatch = RegExp(
-                          r'(\d[\d\.,]{2,})',
-                        ).firstMatch(raw);
-                        int amount = 25000;
-                        if (numMatch != null) {
-                          final digits = numMatch
-                              .group(1)!
-                              .replaceAll(RegExp(r'[^0-9]'), '');
-                          amount = int.tryParse(digits) ?? 25000;
-                        }
-                        final cleanedTitle = raw
-                            .replaceAll(
-                              RegExp(r'Rp\s*[\d\.,]+', caseSensitive: false),
-                              '',
-                            )
-                            .replaceAll(
-                              RegExp(
-                                r'QRIS|berhasil|sukses',
-                                caseSensitive: false,
-                              ),
-                              '',
-                            )
-                            .trim();
+                        final parsed = await store.parseQrisReceipt(raw);
+                        if (!ctx.mounted) return;
                         Navigator.pop(ctx, (
-                          title: cleanedTitle.isEmpty
-                              ? 'Scanned QRIS Merchant'
-                              : cleanedTitle,
-                          amount: amount,
-                          category: 'dining',
+                          title: (parsed['title'] ?? 'Scanned QRIS Merchant')
+                              .toString(),
+                          amount:
+                              (parsed['amount_rp'] as num?)?.toInt() ?? 25000,
+                          category: (parsed['category_id'] ?? 'dining')
+                              .toString(),
                         ));
                       },
                       style: ElevatedButton.styleFrom(
@@ -1232,4 +1212,171 @@ Future<void> confirmDeleteTransaction(
       ),
     );
   }
+}
+
+Future<void> showPythonReportSheet(
+  BuildContext context, {
+  required CashFlowStore store,
+}) async {
+  final reportText = await store.fetchPythonReportText();
+  final csvText = await store.fetchPythonCsvExport();
+  if (!context.mounted) return;
+
+  await showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: Colors.transparent,
+    builder: (ctx) {
+      final connected = reportText != null;
+      final displayReport =
+          reportText ??
+          'Python Core Engine is currently offline.\n\n'
+              'Run in terminal:\n'
+              '  python3 backend/cashflow_api.py\n\n'
+              'Or run the pure-Python CLI directly:\n'
+              '  python3 -m backend.cli report';
+
+      return Container(
+        padding: const EdgeInsets.fromLTRB(20, 14, 20, 26),
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Center(
+              child: Container(
+                width: 42,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: PinotColors.outline.withValues(alpha: 0.6),
+                  borderRadius: BorderRadius.circular(4),
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Python Financial Engine Report',
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                          color: PinotColors.darkNavy,
+                        ),
+                      ),
+                      Text(
+                        connected
+                            ? 'Live output from backend/analytics_engine.py & SQLite'
+                            : 'Start backend/cashflow_api.py to enable live SQLite & CSV export',
+                        style: GoogleFonts.instrumentSans(
+                          fontSize: 11.5,
+                          color: PinotColors.slateText,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  icon: const PinotIcon(
+                    PinotVectorIcon.close,
+                    size: 18,
+                    color: PinotColors.slateText,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Container(
+              width: double.infinity,
+              constraints: const BoxConstraints(maxHeight: 280),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: PinotColors.darkNavy,
+                borderRadius: BorderRadius.circular(13),
+              ),
+              child: SingleChildScrollView(
+                child: Text(
+                  displayReport,
+                  style: GoogleFonts.sourceCodePro(
+                    fontSize: 10.5,
+                    height: 1.45,
+                    color: const Color(0xFFE2E8F0),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: () async {
+                      await store.refreshFromPythonEngine();
+                      if (!ctx.mounted) return;
+                      Navigator.pop(ctx);
+                    },
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: PinotColors.primary,
+                      side: const BorderSide(color: PinotColors.outline),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(11),
+                      ),
+                    ),
+                    child: Text(
+                      'Sync Python Engine',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
+                if (csvText != null) ...[
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: ElevatedButton(
+                      onPressed: () async {
+                        await Clipboard.setData(ClipboardData(text: csvText));
+                        if (!ctx.mounted) return;
+                        Navigator.pop(ctx);
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text(
+                              'Copied sanitized CSV export from Python API to clipboard!',
+                            ),
+                          ),
+                        );
+                      },
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: PinotColors.primary,
+                        foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(11),
+                        ),
+                      ),
+                      child: Text(
+                        'Copy CSV Export',
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ],
+        ),
+      );
+    },
+  );
 }

@@ -1,4 +1,6 @@
+import 'dart:convert';
 import 'dart:js_interop';
+import 'dart:js_interop_unsafe';
 
 @JS('window.localStorage.getItem')
 external JSString? _jsGetItem(JSString key);
@@ -6,9 +8,24 @@ external JSString? _jsGetItem(JSString key);
 @JS('window.localStorage.setItem')
 external void _jsSetItem(JSString key, JSString value);
 
-/// Browser Web adapter: persists transactions & budget in window.localStorage
-/// so data survives page reloads without external pubspec dependencies.
+@JS('fetch')
+external JSPromise<JSObject> _jsFetch(JSString url, [JSObject? options]);
+
+/// Exception thrown when the Python backend returns a 4xx business/validation error.
+class PythonApiException implements Exception {
+  final String message;
+  final int statusCode;
+
+  const PythonApiException(this.message, {this.statusCode = 400});
+
+  @override
+  String toString() => message;
+}
+
+/// Browser Web adapter: communicates with the PINOT Python Engine over `fetch`
+/// (`http://127.0.0.1:8050`) and keeps `window.localStorage` as offline cache.
 class PinotPersistenceAdapter {
+  static const String baseUrl = 'http://127.0.0.1:8050';
   static const String _storageKey = 'pinot_kelompok2_cashflow_v1';
 
   Future<String?> loadSnapshot() async {
@@ -26,12 +43,62 @@ class PinotPersistenceAdapter {
     } catch (_) {}
   }
 
-  Future<void> syncTransactionToPythonApi(
-    Map<String, dynamic> txJson, {
-    bool isUpdate = false,
-  }) async {}
+  Future<Map<String, dynamic>?> requestPythonJson(
+    String method,
+    String path, {
+    Map<String, dynamic>? body,
+  }) async {
+    try {
+      final opts = JSObject();
+      opts['method'] = method.toJS;
+      if (body != null) {
+        final headers = JSObject();
+        headers['Content-Type'] = 'application/json'.toJS;
+        opts['headers'] = headers;
+        opts['body'] = jsonEncode(body).toJS;
+      }
 
-  Future<void> deleteFromPythonApi(String id) async {}
+      final res = await _jsFetch(
+        '$baseUrl$path'.toJS,
+        opts,
+      ).toDart.timeout(const Duration(seconds: 2));
+      final status = (res['status'] as JSNumber).toDartInt;
+      final textPromise = res.callMethod<JSPromise<JSString>>('text'.toJS);
+      final rawText = (await textPromise.toDart).toDart;
+      final decoded = rawText.isNotEmpty
+          ? jsonDecode(rawText) as Map<String, dynamic>
+          : <String, dynamic>{};
 
-  Future<void> syncBudgetToPythonApi(int limitRp) async {}
+      if (status >= 400 && status < 500) {
+        throw PythonApiException(
+          (decoded['error'] ?? 'Invalid request').toString(),
+          statusCode: status,
+        );
+      }
+      if (status >= 200 && status < 300) {
+        return decoded;
+      }
+      return null;
+    } on PythonApiException {
+      rethrow;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<String?> requestPythonText(String path) async {
+    try {
+      final res = await _jsFetch(
+        '$baseUrl$path'.toJS,
+      ).toDart.timeout(const Duration(seconds: 2));
+      final status = (res['status'] as JSNumber).toDartInt;
+      if (status >= 200 && status < 300) {
+        final textPromise = res.callMethod<JSPromise<JSString>>('text'.toJS);
+        return (await textPromise.toDart).toDart;
+      }
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
 }
