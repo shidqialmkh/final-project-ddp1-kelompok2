@@ -1,6 +1,5 @@
 # PINOT — Smart Personal Expense Tracker
 
-> **Tugas Akhir Dasar-Dasar Pemrograman 1 (DDP 1) — Kelompok 2**  
 > *Spend Smart. Stay in Control.*
 
 **PINOT** adalah aplikasi pencatat keuangan pribadi (*personal expense & cash flow tracker*) yang menempatkan **Python** sebagai **mesin utama (*Core Financial, Auth, & Analytics Engine*)** dan **Flutter** sebagai antarmuka pengguna lintas platform (*Thin Cross-Platform UI*).
@@ -34,17 +33,7 @@ Seluruh logika inti—mulai dari penyimpanan basis data SQLite, enkripsi kata sa
 
 ---
 
-## Identitas Tim — Kelompok 2
-
-| Peran / Modul | Anggota | NPM |
-| :--- | :--- | :--- |
-| **Landing Page & Authentication** *(Python Auth PBKDF2 + UI Sign In, Sign Up, Forgot Password)* | *[Nama Anggota 1]* | *[NPM]* |
-| **Core Python Financial Engine, Analytics, Forecasting & Cash Flow Ledger** | *[Nama Anggota 2]* | *[NPM]* |
-| **Profile & Application Settings** | *[Nama Anggota 3]* | *[NPM]* |
-
----
-
-## Pemetaan Konsep Python (DDP 1)
+## Pemetaan Konsep Python
 
 1. **Pemrograman Berorientasi Objek (OOP) & Enkapsulasi:** Kelas `CashFlowRepository` dan `PinotApiHandler` di `backend/cashflow_api.py`.
 2. **Modularisasi Paket Python:** Pemisahan tanggung jawab ke dalam modul `analytics_engine.py`, `auth_engine.py`, `qris_parser.py`, `cashflow_api.py`, dan `cli.py`.
@@ -60,12 +49,16 @@ Seluruh logika inti—mulai dari penyimpanan basis data SQLite, enkripsi kata sa
 
 ```text
 final-project-ddp1-kelompok2/
-├── README.md                                 # Dokumentasi utama proyek Kelompok 2
+├── README.md                                 # Dokumentasi utama proyek
+├── app.py                                    # Aplikasi Flask (web route & auth blueprint)
+├── requirements.txt                          # Dependensi Flask opsional
 ├── backend/                                  # MESIN UTAMA PYTHON (Logika Bisnis, Auth, Analitik, SQLite)
 │   ├── __init__.py
 │   ├── cashflow_api.py                       # Server REST API + Repository SQLite & ekspor laporan
 │   ├── analytics_engine.py                   # Kalkulator tren (Daily/Weekly/Monthly), Forecast & Insight
 │   ├── auth_engine.py                        # Autentikasi pengguna PBKDF2-SHA256 & token reset sandi
+│   ├── auth_routes.py                        # Blueprint autentikasi Flask (/api/auth)
+│   ├── db.py                                 # Inisialisasi koneksi SQLite Flask
 │   ├── qris_parser.py                        # Parser teks struk QRIS & klasifikasi kategori otomatis
 │   ├── cli.py                                # Aplikasi CLI Python murni untuk laporan & manajemen kas
 │   └── test_cashflow_api.py                  # Unit test otomatis seluruh modul Python
@@ -86,7 +79,8 @@ final-project-ddp1-kelompok2/
         │   ├── pinot_icons.dart              # Sistem ikon vektor kustom bergaya fintech
         │   └── pinot_logo.dart               # Komponen identitas logo PINOT
         └── test/
-            └── home_cashflow_test.dart       # Unit test format Rupiah & sinkronisasi store
+            ├── home_cashflow_test.dart       # Unit test format Rupiah & sinkronisasi store
+            └── widget_test.dart              # Widget test tampilan awal PINOT
 ```
 
 ---
@@ -112,7 +106,7 @@ Endpoint API Python yang tersedia:
 - `GET  /api/export.csv` — Unduh seluruh transaksi dalam format CSV yang telah disanitasi
 - `GET  /api/report.txt` — Laporan finansial bulanan siap cetak dari Python
 
-### 2. Menjalankan Mode CLI Python Murni (Opsional — Demo Terminal DDP 1)
+### 2. Menjalankan Mode CLI Python Murni (Opsional)
 Seluruh kemampuan PINOT juga dapat dijalankan langsung lewat terminal tanpa membuka browser:
 
 ```bash
@@ -158,4 +152,4 @@ flutter test
 ---
 
 ## Catatan Privasi Data
-Seluruh data transaksi contoh, akun pengguna bawaan, dan simulasi struk QRIS di dalam repositori ini merupakan **100% data sintetis** untuk keperluan demonstrasi akademik mata kuliah Dasar-Dasar Pemrograman 1.
+Seluruh data transaksi contoh, akun pengguna bawaan, dan simulasi struk QRIS di dalam repositori ini merupakan **100% data sintetis** untuk keperluan pengujian dan demonstrasi aplikasi.
