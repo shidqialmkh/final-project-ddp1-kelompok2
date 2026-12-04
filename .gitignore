@@ -4,12 +4,20 @@ __pycache__/
 *.pyc
 .env
 
+# Local SQLite databases and their temporary journal files
+/instance/*.db
+/instance/*.db-*
+/instance/*.sqlite
+/instance/*.sqlite3
+/instance/*.sqlite3-*
+
 # Flutter
 .dart_tool/
 .flutter-plugins
 .flutter-plugins-dependencies
 .packages
 build/
+flutter_*.png
 
 # Mac
 .DS_Store

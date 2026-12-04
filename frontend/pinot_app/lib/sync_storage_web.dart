@@ -26,6 +26,7 @@ class PythonApiException implements Exception {
 /// (`http://127.0.0.1:8050`) and keeps `window.localStorage` as offline cache.
 class PinotPersistenceAdapter {
   static const String baseUrl = 'http://127.0.0.1:8050';
+  static const String flaskAuthBaseUrl = 'http://127.0.0.1:5001';
   static const String _storageKey = 'pinot_kelompok2_cashflow_v1';
 
   Future<String?> loadSnapshot() async {
@@ -43,7 +44,8 @@ class PinotPersistenceAdapter {
     } catch (_) {}
   }
 
-  Future<Map<String, dynamic>?> requestPythonJson(
+  Future<Map<String, dynamic>?> _sendJsonRequest(
+    String targetBaseUrl,
     String method,
     String path, {
     Map<String, dynamic>? body,
@@ -59,7 +61,7 @@ class PinotPersistenceAdapter {
       }
 
       final res = await _jsFetch(
-        '$baseUrl$path'.toJS,
+        '$targetBaseUrl$path'.toJS,
         opts,
       ).toDart.timeout(const Duration(seconds: 2));
       final status = (res['status'] as JSNumber).toDartInt;
@@ -71,7 +73,8 @@ class PinotPersistenceAdapter {
 
       if (status >= 400 && status < 500) {
         throw PythonApiException(
-          (decoded['error'] ?? 'Invalid request').toString(),
+          (decoded['error'] ?? decoded['message'] ?? 'Invalid request')
+              .toString(),
           statusCode: status,
         );
       }
@@ -84,6 +87,26 @@ class PinotPersistenceAdapter {
     } catch (_) {
       return null;
     }
+  }
+
+  Future<Map<String, dynamic>?> requestPythonJson(
+    String method,
+    String path, {
+    Map<String, dynamic>? body,
+  }) async {
+    final primaryResult = await _sendJsonRequest(
+      baseUrl,
+      method,
+      path,
+      body: body,
+    );
+    if (primaryResult != null) {
+      return primaryResult;
+    }
+    if (path == '/api/auth/login' || path == '/api/auth/register') {
+      return _sendJsonRequest(flaskAuthBaseUrl, method, path, body: body);
+    }
+    return null;
   }
 
   Future<String?> requestPythonText(String path) async {

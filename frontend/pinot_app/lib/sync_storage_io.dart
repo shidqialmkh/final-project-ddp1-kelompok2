@@ -13,9 +13,12 @@ class PythonApiException implements Exception {
 }
 
 /// Desktop & Mobile adapter: communicates directly with the PINOT Python Engine
-/// (`python3 backend/cashflow_api.py` on port 8050) and keeps a local cache fallback.
+/// (`python3 backend/cashflow_api.py` on port 8050, with Flask auth fallback on 5001)
+/// and keeps a local cache fallback.
 class PinotPersistenceAdapter {
-  static const String baseUrl = 'http://127.0.0.1:8050';
+  static String get _host => Platform.isAndroid ? '10.0.2.2' : '127.0.0.1';
+  static String get baseUrl => 'http://$_host:8050';
+  static String get flaskAuthBaseUrl => 'http://$_host:5001';
 
   bool get _isRunningFlutterTest =>
       Platform.environment.containsKey('FLUTTER_TEST');
@@ -41,16 +44,16 @@ class PinotPersistenceAdapter {
     } catch (_) {}
   }
 
-  Future<Map<String, dynamic>?> requestPythonJson(
+  Future<Map<String, dynamic>?> _sendJsonRequest(
+    String targetBaseUrl,
     String method,
     String path, {
     Map<String, dynamic>? body,
   }) async {
-    if (_isRunningFlutterTest) return null;
     final client = HttpClient()
       ..connectionTimeout = const Duration(milliseconds: 1200);
     try {
-      final uri = Uri.parse('$baseUrl$path');
+      final uri = Uri.parse('$targetBaseUrl$path');
       final req = await client.openUrl(method, uri);
       req.headers.set(HttpHeaders.acceptHeader, 'application/json');
       if (body != null) {
@@ -65,7 +68,8 @@ class PinotPersistenceAdapter {
 
       if (res.statusCode >= 400 && res.statusCode < 500) {
         throw PythonApiException(
-          (decoded['error'] ?? 'Invalid request').toString(),
+          (decoded['error'] ?? decoded['message'] ?? 'Invalid request')
+              .toString(),
           statusCode: res.statusCode,
         );
       }
@@ -80,6 +84,27 @@ class PinotPersistenceAdapter {
     } finally {
       client.close(force: true);
     }
+  }
+
+  Future<Map<String, dynamic>?> requestPythonJson(
+    String method,
+    String path, {
+    Map<String, dynamic>? body,
+  }) async {
+    if (_isRunningFlutterTest) return null;
+    final primaryResult = await _sendJsonRequest(
+      baseUrl,
+      method,
+      path,
+      body: body,
+    );
+    if (primaryResult != null) {
+      return primaryResult;
+    }
+    if (path == '/api/auth/login' || path == '/api/auth/register') {
+      return _sendJsonRequest(flaskAuthBaseUrl, method, path, body: body);
+    }
+    return null;
   }
 
   Future<String?> requestPythonText(String path) async {
