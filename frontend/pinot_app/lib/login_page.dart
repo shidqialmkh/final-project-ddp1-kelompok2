@@ -1,5 +1,9 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:http/http.dart' as http;
 
 import 'pinot_logo.dart';
 import 'forgot_password.dart';
@@ -21,6 +25,7 @@ class LoginPage extends StatefulWidget {
 
 class _LoginPageState extends State<LoginPage> {
   bool obscurePassword = true;
+  bool isSubmitting = false;
   late bool isLogin;
 
   final _formKey = GlobalKey<FormState>();
@@ -43,6 +48,100 @@ class _LoginPageState extends State<LoginPage> {
     passwordController.dispose();
     confirmPasswordController.dispose();
     super.dispose();
+  }
+
+  Future<void> _register() async {
+    setState(() => isSubmitting = true);
+
+    // Android emulator reaches the host computer through 10.0.2.2.
+    final host = !kIsWeb && defaultTargetPlatform == TargetPlatform.android
+        ? '10.0.2.2'
+        : '127.0.0.1';
+
+    try {
+      final response = await http
+          .post(
+            Uri.parse('http://$host:5001/api/auth/register'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({
+              'full_name': fullNameController.text.trim(),
+              'email': emailController.text.trim(),
+              'password': passwordController.text,
+            }),
+          )
+          .timeout(const Duration(seconds: 10));
+
+      final responseData = jsonDecode(response.body) as Map<String, dynamic>;
+      final message =
+          responseData['message'] as String? ??
+          'Terjadi kesalahan saat membuat akun.';
+
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
+      if (response.statusCode == 201) {
+        setState(() {
+          isLogin = true;
+          passwordController.clear();
+          confirmPasswordController.clear();
+        });
+      }
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Tidak dapat terhubung ke server. Pastikan Flask sedang berjalan.',
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => isSubmitting = false);
+    }
+  }
+
+  Future<void> _login() async {
+    setState(() => isSubmitting = true);
+
+    // Android emulator reaches the host computer through 10.0.2.2.
+    final host = !kIsWeb && defaultTargetPlatform == TargetPlatform.android
+        ? '10.0.2.2'
+        : '127.0.0.1';
+
+    try {
+      final response = await http
+          .post(
+            Uri.parse('http://$host:5001/api/auth/login'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({
+              'email': emailController.text.trim(),
+              'password': passwordController.text,
+            }),
+          )
+          .timeout(const Duration(seconds: 10));
+
+      final responseData = jsonDecode(response.body) as Map<String, dynamic>;
+      final message = responseData['message'] as String? ??
+          (response.statusCode == 200
+              ? 'Login Successful.'
+              : 'Email or password is incorrect.');
+
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(message)),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Cannot connect to the server. Make sure Flask is running.',
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => isSubmitting = false);
+    }
   }
 
   @override
@@ -262,16 +361,12 @@ class _LoginPageState extends State<LoginPage> {
                           height: 49,
                           child: ElevatedButton(
                             onPressed: () {
-                              if (_formKey.currentState!.validate()) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    content: Text(
-                                      isLogin
-                                          ? 'Your information is valid. Authentication is not available yet.'
-                                          : 'Your information is valid. Account creation is not available yet.',
-                                    ),
-                                  ),
-                                );
+                              if (isSubmitting) return;
+                              if (!_formKey.currentState!.validate()) return;
+                              if (!isLogin) {
+                                _register();
+                              } else {
+                                _login();
                               }
                             },
                             style: ElevatedButton.styleFrom(
@@ -282,13 +377,22 @@ class _LoginPageState extends State<LoginPage> {
                                 borderRadius: BorderRadius.circular(11),
                               ),
                             ),
-                            child: Text(
-                              isLogin ? 'Sign In' : 'Create Account',
-                              style: GoogleFonts.plusJakartaSans(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
+                            child: isSubmitting
+                                ? const SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : Text(
+                                    isLogin ? 'Sign In' : 'Create Account',
+                                    style: GoogleFonts.plusJakartaSans(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
                           ),
                         ),
 
