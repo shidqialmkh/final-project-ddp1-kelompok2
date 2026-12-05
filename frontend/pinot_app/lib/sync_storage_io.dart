@@ -39,9 +39,10 @@ class PinotPersistenceAdapter {
     String method,
     String path, {
     Map<String, dynamic>? body,
+    Duration timeout = const Duration(seconds: 2),
   }) async {
     final client = HttpClient()
-      ..connectionTimeout = const Duration(milliseconds: 1200);
+      ..connectionTimeout = const Duration(milliseconds: 1500);
     try {
       final uri = Uri.parse('$targetBaseUrl$path');
       final req = await client.openUrl(method, uri);
@@ -56,7 +57,7 @@ class PinotPersistenceAdapter {
         req.headers.set(HttpHeaders.contentTypeHeader, 'application/json');
         req.add(utf8.encode(jsonEncode(body)));
       }
-      final res = await req.close().timeout(const Duration(seconds: 2));
+      final res = await req.close().timeout(timeout);
       final rawText = await res.transform(utf8.decoder).join();
       final decoded = rawText.isNotEmpty
           ? jsonDecode(rawText) as Map<String, dynamic>
@@ -86,6 +87,7 @@ class PinotPersistenceAdapter {
     String method,
     String path, {
     Map<String, dynamic>? body,
+    Duration timeout = const Duration(seconds: 2),
   }) async {
     if (_isRunningFlutterTest) return null;
     final primaryResult = await _sendJsonRequest(
@@ -93,6 +95,7 @@ class PinotPersistenceAdapter {
       method,
       path,
       body: body,
+      timeout: timeout,
     );
     if (primaryResult != null) {
       return primaryResult;
@@ -122,6 +125,51 @@ class PinotPersistenceAdapter {
       return null;
     } finally {
       client.close(force: true);
+    }
+  }
+
+  Future<Map<String, String>?> pickReceiptFile() async {
+    if (_isRunningFlutterTest) return null;
+    try {
+      String? selectedPath;
+      if (Platform.isMacOS) {
+        final proc = await Process.run('osascript', [
+          '-e',
+          'POSIX path of (choose file with prompt "Pilih Screenshot QRIS / Bukti Transfer" of type {"public.image", "com.adobe.pdf"})',
+        ]);
+        if (proc.exitCode == 0) {
+          selectedPath = proc.stdout.toString().trim();
+        }
+      } else if (Platform.isLinux) {
+        final proc = await Process.run('zenity', [
+          '--file-selection',
+          '--title=Pilih Bukti Transfer / QRIS',
+        ]);
+        if (proc.exitCode == 0) {
+          selectedPath = proc.stdout.toString().trim();
+        }
+      } else if (Platform.isWindows) {
+        final proc = await Process.run('powershell', [
+          '-NoProfile',
+          '-Command',
+          'Add-Type -AssemblyName System.Windows.Forms; \$f = New-Object System.Windows.Forms.OpenFileDialog; \$f.Filter = "Images & PDF|*.png;*.jpg;*.jpeg;*.webp;*.pdf"; if (\$f.ShowDialog() -eq "OK") { \$f.FileName }',
+        ]);
+        if (proc.exitCode == 0) {
+          selectedPath = proc.stdout.toString().trim();
+        }
+      }
+
+      if (selectedPath == null || selectedPath.isEmpty) return null;
+      final file = File(selectedPath);
+      if (!await file.exists()) return null;
+      final bytes = await file.readAsBytes();
+      final name = selectedPath.split(Platform.pathSeparator).last;
+      return {
+        'filename': name,
+        'base64': base64Encode(bytes),
+      };
+    } catch (_) {
+      return null;
     }
   }
 }

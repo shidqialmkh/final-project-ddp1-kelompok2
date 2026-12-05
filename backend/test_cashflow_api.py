@@ -649,6 +649,7 @@ class PinotCashFlowBackendTest(unittest.TestCase):
                 ("POST", "/api/transactions"),
                 ("POST", "/api/budget"),
                 ("POST", "/api/parse-qris"),
+                ("POST", "/api/scan-receipt"),
                 ("PUT", "/api/transactions/no-such-id"),
                 ("DELETE", "/api/transactions/no-such-id"),
             ]
@@ -665,6 +666,94 @@ class PinotCashFlowBackendTest(unittest.TestCase):
                         urlopen(request)
                     self.assertEqual(denied.exception.code, 401)
                     denied.exception.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+
+    def test_multiline_transfer_receipt_parser_and_ocr_endpoint(self) -> None:
+        raw_multiline = (
+            "18:35 5G\n"
+            "m-Transfer\n"
+            "TRANSAKSI BERHASIL\n"
+            "Tanggal: 05/12/2026 18:34:12\n"
+            "Penerima\n"
+            "FORE COFFEE SENOPATI\n"
+            "Biaya Admin: Rp 0\n"
+            "Total Transaksi: Rp 38.500,00\n"
+            "Saldo Akhir: Rp 4.500.000\n"
+            "Metode: BCA Transfer\n"
+            "No. Referensi: 992837461029\n"
+        )
+        parsed = parse_qris_receipt_text(raw_multiline)
+        self.assertEqual(parsed["title"], "FORE COFFEE SENOPATI")
+        self.assertEqual(parsed["amount_rp"], 38_500)
+        self.assertEqual(parsed["category_id"], "dining")
+        self.assertEqual(parsed["payment_method"], "Bank Transfer")
+
+        try:
+            import base64
+            import io
+            from PIL import Image, ImageDraw
+        except ImportError:
+            return
+
+        img = Image.new("RGB", (680, 340), "white")
+        draw = ImageDraw.Draw(img)
+        draw.text((30, 30), "PEMBAYARAN QRIS BERHASIL", fill="black")
+        draw.text((30, 80), "Merchant: INDOMARET POINT DEPOK", fill="black")
+        draw.text((30, 130), "Total Bayar: Rp 54.000", fill="black")
+        draw.text((30, 180), "Metode: GoPay QRIS", fill="black")
+        buf = io.BytesIO()
+        img.save(buf, format="PNG")
+        b64_png = base64.b64encode(buf.getvalue()).decode("ascii")
+
+        server = PinotHTTPServer(("127.0.0.1", 0), make_handler(self.repo))
+        port = server.server_address[1]
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            base = f"http://127.0.0.1:{port}"
+            reg_req = Request(
+                f"{base}/api/auth/register",
+                data=json.dumps(
+                    {
+                        "full_name": "Shidqi Tester",
+                        "email": "shidqi@pinot.app",
+                        "password": "password123",
+                    }
+                ).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urlopen(reg_req) as reg_res:
+                token = json.loads(reg_res.read().decode())["token"]
+
+            scan_req = Request(
+                f"{base}/api/scan-receipt",
+                data=json.dumps(
+                    {
+                        "filename": "struk_indomaret.png",
+                        "image_base64": b64_png,
+                        "auto_save": True,
+                    }
+                ).encode("utf-8"),
+                headers={
+                    "Content-Type": "application/json",
+                    "Authorization": f"Bearer {token}",
+                },
+                method="POST",
+            )
+            with urlopen(scan_req) as scan_res:
+                scan_payload = json.loads(scan_res.read().decode())
+                self.assertEqual(scan_payload["draft"]["amount_rp"], 54_000)
+                self.assertEqual(scan_payload["draft"]["category_id"], "shopping")
+                self.assertIn("saved_transaction", scan_payload)
+                self.assertEqual(
+                    scan_payload["saved_transaction"]["amount_rp"], 54_000
+                )
+                self.assertEqual(
+                    scan_payload["saved_transaction"]["type"], "expense"
+                )
         finally:
             server.shutdown()
             server.server_close()

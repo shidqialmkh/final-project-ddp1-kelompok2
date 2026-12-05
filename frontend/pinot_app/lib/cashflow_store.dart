@@ -555,6 +555,40 @@ class CashFlowStore extends ChangeNotifier {
     }
   }
 
+  /// Opens the platform file chooser to pick a receipt image or PDF.
+  Future<Map<String, String>?> pickReceiptFile() {
+    return _persistence.pickReceiptFile();
+  }
+
+  /// Sends a base64-encoded receipt screenshot or PDF to `/api/scan-receipt`
+  /// for OCR extraction and optional automatic expense logging.
+  Future<Map<String, dynamic>> scanReceiptFile({
+    required String filename,
+    required String fileBase64,
+    bool autoSave = false,
+  }) async {
+    final res = await _persistence.requestPythonJson(
+      'POST',
+      '/api/scan-receipt',
+      body: {
+        'filename': filename,
+        'image_base64': fileBase64,
+        'auto_save': autoSave,
+      },
+      timeout: const Duration(seconds: 25),
+    );
+    if (res == null) {
+      throw const PythonApiException(
+        'Server Python belum terhubung atau sesi habis. Pastikan backend/cashflow_api.py aktif dan sudah Sign In.',
+      );
+    }
+    _isPythonEngineConnected = true;
+    if (autoSave && res['saved_transaction'] != null) {
+      await refreshFromPythonEngine();
+    }
+    return res;
+  }
+
   /// Parses raw QRIS receipt text using Python's `backend/qris_parser.py` engine.
   Future<Map<String, dynamic>> parseQrisReceipt(String rawText) async {
     try {

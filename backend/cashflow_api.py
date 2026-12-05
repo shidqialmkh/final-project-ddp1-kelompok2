@@ -21,6 +21,7 @@ import os
 from pathlib import Path
 import socketserver
 import sqlite3
+import threading
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
@@ -46,6 +47,11 @@ try:
         revoke_session,
         reset_password_with_token,
     )
+    from backend.ocr_engine import (
+        _ensure_macos_ocr_binary,
+        decode_base64_payload,
+        extract_text_from_receipt_bytes,
+    )
     from backend.qris_parser import CATEGORY_KEYWORDS, parse_qris_receipt_text
 except ImportError:
     from analytics_engine import (  # type: ignore[no-redef]
@@ -68,6 +74,11 @@ except ImportError:
         resolve_session,
         revoke_session,
         reset_password_with_token,
+    )
+    from ocr_engine import (  # type: ignore[no-redef]
+        _ensure_macos_ocr_binary,
+        decode_base64_payload,
+        extract_text_from_receipt_bytes,
     )
     from qris_parser import (  # type: ignore[no-redef]
         CATEGORY_KEYWORDS,
@@ -1093,6 +1104,35 @@ def make_handler(repo: CashFlowRepository) -> type[BaseHTTPRequestHandler]:
                     self._send_json(HTTPStatus.OK, draft)
                     return
 
+                if parsed.path == "/api/scan-receipt":
+                    raw_b64 = str(
+                        body.get("image_base64") or body.get("file_base64") or ""
+                    )
+                    filename = str(body.get("filename") or "receipt.png")
+                    auto_save = bool(body.get("auto_save", False))
+                    file_bytes = decode_base64_payload(raw_b64)
+                    ocr_text = extract_text_from_receipt_bytes(
+                        file_bytes,
+                        filename=filename,
+                    )
+                    draft = parse_qris_receipt_text(ocr_text)
+                    response_payload: dict[str, Any] = {"draft": draft}
+                    if auto_save:
+                        saved = data_repo.upsert_transaction(
+                            {
+                                "title": draft["title"],
+                                "amount_rp": draft["amount_rp"],
+                                "type": "expense",
+                                "category_id": draft["category_id"],
+                                "payment_method": draft["payment_method"],
+                                "note": f"Auto-imported from {filename}",
+                                "is_auto_scanned": True,
+                            }
+                        )
+                        response_payload["saved_transaction"] = saved
+                    self._send_json(HTTPStatus.OK, response_payload)
+                    return
+
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": "Endpoint not found"})
             except ValueError as exc:
                 self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
@@ -1146,6 +1186,7 @@ class PinotHTTPServer(ThreadingHTTPServer):
 
 
 def run_server(host: str = "127.0.0.1", port: int = 8050) -> None:
+    threading.Thread(target=_ensure_macos_ocr_binary, daemon=True).start()
     repo = CashFlowRepository(DEFAULT_DB_PATH)
     server = PinotHTTPServer((host, port), make_handler(repo))
     print(f"PINOT Python Core Engine running on http://{host}:{port}")

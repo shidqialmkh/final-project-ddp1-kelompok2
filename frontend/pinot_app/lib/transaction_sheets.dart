@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -866,204 +868,604 @@ Future<void> showQrisScannerSheet(
   ];
 
   final rawCtrl = TextEditingController();
+  bool autoSaveToExpense = true;
+  bool isScanningFile = false;
+  String? scanError;
+  String? uploadedFileName;
+  Uint8List? previewImageBytes;
+  Map<String, dynamic>? scannedDraft;
 
   final chosen =
       await showModalBottomSheet<
-        ({String title, int amount, String category})
+        ({String title, int amount, String category, String method})
       >(
         context: context,
         isScrollControlled: true,
         backgroundColor: Colors.transparent,
         builder: (ctx) {
-          final inset = MediaQuery.of(ctx).viewInsets.bottom;
-          return Container(
-            padding: EdgeInsets.fromLTRB(20, 14, 20, inset + 22),
-            decoration: const BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-            ),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Center(
-                    child: Container(
-                      width: 42,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: PinotColors.outline.withValues(alpha: 0.6),
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  Row(
+          return StatefulBuilder(
+            builder: (ctx, setSheetState) {
+              Future<void> handleUploadReceipt() async {
+                final picked = await store.pickReceiptFile();
+                if (picked == null) return;
+                final fileName = picked['filename'] ?? 'receipt.png';
+                final b64 = picked['base64'] ?? '';
+                if (b64.isEmpty) return;
+
+                Uint8List? decodedImg;
+                if (!fileName.toLowerCase().endsWith('.pdf')) {
+                  try {
+                    decodedImg = base64Decode(b64);
+                  } catch (_) {}
+                }
+
+                setSheetState(() {
+                  isScanningFile = true;
+                  scanError = null;
+                  uploadedFileName = fileName;
+                  previewImageBytes = decodedImg;
+                });
+
+                try {
+                  final res = await store.scanReceiptFile(
+                    filename: fileName,
+                    fileBase64: b64,
+                    autoSave: autoSaveToExpense,
+                  );
+                  final draft =
+                      (res['draft'] as Map?)?.cast<String, dynamic>() ??
+                      <String, dynamic>{};
+
+                  if (!ctx.mounted) return;
+
+                  if (autoSaveToExpense) {
+                    final savedTitle =
+                        (draft['title'] ?? 'Bukti Transfer').toString();
+                    final savedAmount =
+                        (draft['amount_rp'] as num?)?.toInt() ?? 0;
+                    final savedMethod =
+                        (draft['payment_method'] ?? 'QRIS').toString();
+                    Navigator.pop(ctx);
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          backgroundColor: PinotColors.incomeDark,
+                          content: Text(
+                            'Otomatis masuk Pengeluaran: $savedTitle · -${formatRupiah(savedAmount)} ($savedMethod)',
+                          ),
+                        ),
+                      );
+                    }
+                    return;
+                  }
+
+                  setSheetState(() {
+                    isScanningFile = false;
+                    scannedDraft = draft;
+                  });
+                } on PythonApiException catch (e) {
+                  if (!ctx.mounted) return;
+                  setSheetState(() {
+                    isScanningFile = false;
+                    scanError = e.message;
+                  });
+                } catch (_) {
+                  if (!ctx.mounted) return;
+                  setSheetState(() {
+                    isScanningFile = false;
+                    scanError =
+                        'Gagal membaca file bukti transaksi. Coba gambar yang lebih jelas.';
+                  });
+                }
+              }
+
+              final inset = MediaQuery.of(ctx).viewInsets.bottom;
+              return Container(
+                padding: EdgeInsets.fromLTRB(20, 14, 20, inset + 22),
+                decoration: const BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+                ),
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const PinotIconBadge(
-                        icon: PinotVectorIcon.qrisScan,
-                        iconColor: PinotColors.primary,
-                        backgroundColor: PinotColors.lightBlue,
-                        boxSize: 38,
-                        iconSize: 18,
+                      Center(
+                        child: Container(
+                          width: 42,
+                          height: 4,
+                          decoration: BoxDecoration(
+                            color: PinotColors.outline.withValues(alpha: 0.6),
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                        ),
                       ),
-                      const SizedBox(width: 10),
-                      Expanded(
+                      const SizedBox(height: 16),
+                      Row(
+                        children: [
+                          const PinotIconBadge(
+                            icon: PinotVectorIcon.qrisScan,
+                            iconColor: PinotColors.primary,
+                            backgroundColor: PinotColors.lightBlue,
+                            boxSize: 38,
+                            iconSize: 18,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Auto Scan QRIS & Bukti Transfer',
+                                  style: GoogleFonts.plusJakartaSans(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w800,
+                                    color: PinotColors.darkNavy,
+                                  ),
+                                ),
+                                Text(
+                                  'Upload screenshot struk/m-banking untuk dicatat otomatis ke pengeluaran',
+                                  style: GoogleFonts.instrumentSans(
+                                    fontSize: 11,
+                                    color: PinotColors.slateText,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+
+                      // UPLOAD SCREENSHOT / BUKTI TRANSFER CARD
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: PinotColors.lightBlue.withValues(alpha: 0.45),
+                          borderRadius: BorderRadius.circular(15),
+                          border: Border.all(
+                            color: PinotColors.primary.withValues(alpha: 0.3),
+                          ),
+                        ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                              'Auto QRIS Receipt Import',
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        'Langsung catat ke Pengeluaran',
+                                        style: GoogleFonts.plusJakartaSans(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w700,
+                                          color: PinotColors.darkNavy,
+                                        ),
+                                      ),
+                                      Text(
+                                        autoSaveToExpense
+                                            ? 'Begitu di-upload langsung mengurangi saldo'
+                                            : 'Tampilkan hasil bacaan dulu sebelum disimpan',
+                                        style: GoogleFonts.instrumentSans(
+                                          fontSize: 10.5,
+                                          color: PinotColors.slateText,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                Switch(
+                                  value: autoSaveToExpense,
+                                  activeThumbColor: PinotColors.primary,
+                                  onChanged: isScanningFile
+                                      ? null
+                                      : (val) {
+                                          setSheetState(() {
+                                            autoSaveToExpense = val;
+                                          });
+                                        },
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 10),
+                            SizedBox(
+                              width: double.infinity,
+                              height: 46,
+                              child: ElevatedButton.icon(
+                                onPressed:
+                                    isScanningFile ? null : handleUploadReceipt,
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: PinotColors.primary,
+                                  foregroundColor: Colors.white,
+                                  elevation: 0,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(11),
+                                  ),
+                                ),
+                                icon: isScanningFile
+                                    ? const SizedBox(
+                                        width: 16,
+                                        height: 16,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                          color: Colors.white,
+                                        ),
+                                      )
+                                    : const Icon(
+                                        Icons.upload_file_rounded,
+                                        size: 18,
+                                      ),
+                                label: Text(
+                                  isScanningFile
+                                      ? 'Membaca Bukti Transaksi...'
+                                      : 'Upload Screenshot / PDF Bukti',
+                                  style: GoogleFonts.plusJakartaSans(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            if (scanError != null) ...[
+                              const SizedBox(height: 10),
+                              Text(
+                                scanError!,
+                                style: GoogleFonts.instrumentSans(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                  color: PinotColors.expenseDark,
+                                ),
+                              ),
+                            ],
+                            if (scannedDraft != null && !isScanningFile) ...[
+                              const SizedBox(height: 12),
+                              Container(
+                                padding: const EdgeInsets.all(12),
+                                decoration: BoxDecoration(
+                                  color: Colors.white,
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(
+                                    color: PinotColors.cardBorder,
+                                  ),
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        if (previewImageBytes != null) ...[
+                                          ClipRRect(
+                                            borderRadius: BorderRadius.circular(
+                                              8,
+                                            ),
+                                            child: Image.memory(
+                                              previewImageBytes!,
+                                              width: 44,
+                                              height: 44,
+                                              fit: BoxFit.cover,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 10),
+                                        ],
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                (scannedDraft!['title'] ??
+                                                        'Bukti Transfer')
+                                                    .toString(),
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style:
+                                                    GoogleFonts.plusJakartaSans(
+                                                      fontSize: 13,
+                                                      fontWeight:
+                                                          FontWeight.w800,
+                                                      color:
+                                                          PinotColors.darkNavy,
+                                                    ),
+                                              ),
+                                              Text(
+                                                '${scannedDraft!['payment_method'] ?? 'QRIS'} · ${uploadedFileName ?? ''}',
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style:
+                                                    GoogleFonts.instrumentSans(
+                                                      fontSize: 10.5,
+                                                      color:
+                                                          PinotColors.slateText,
+                                                    ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        Text(
+                                          formatRupiah(
+                                            (scannedDraft!['amount_rp'] as num?)
+                                                    ?.toInt() ??
+                                                0,
+                                          ),
+                                          style: GoogleFonts.sourceCodePro(
+                                            fontSize: 12.5,
+                                            fontWeight: FontWeight.w800,
+                                            color: PinotColors.expenseDark,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 10),
+                                    Row(
+                                      children: [
+                                        Expanded(
+                                          child: OutlinedButton(
+                                            onPressed: () {
+                                              Navigator.pop(ctx, (
+                                                title:
+                                                    (scannedDraft!['title'] ??
+                                                            'Bukti Transfer')
+                                                        .toString(),
+                                                amount:
+                                                    (scannedDraft!['amount_rp']
+                                                            as num?)
+                                                        ?.toInt() ??
+                                                    25000,
+                                                category:
+                                                    (scannedDraft!['category_id'] ??
+                                                            'dining')
+                                                        .toString(),
+                                                method:
+                                                    (scannedDraft!['payment_method'] ??
+                                                            'QRIS')
+                                                        .toString(),
+                                              ));
+                                            },
+                                            style: OutlinedButton.styleFrom(
+                                              foregroundColor:
+                                                  PinotColors.darkNavy,
+                                              side: const BorderSide(
+                                                color: PinotColors.outline,
+                                              ),
+                                              shape: RoundedRectangleBorder(
+                                                borderRadius:
+                                                    BorderRadius.circular(9),
+                                              ),
+                                            ),
+                                            child: Text(
+                                              'Edit Dulu',
+                                              style:
+                                                  GoogleFonts.plusJakartaSans(
+                                                    fontSize: 11.5,
+                                                    fontWeight: FontWeight.w700,
+                                                  ),
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Expanded(
+                                          child: ElevatedButton(
+                                            onPressed: () {
+                                              final title =
+                                                  (scannedDraft!['title'] ??
+                                                          'Bukti Transfer')
+                                                      .toString();
+                                              final amount =
+                                                  (scannedDraft!['amount_rp']
+                                                          as num?)
+                                                      ?.toInt() ??
+                                                  25000;
+                                              final catId =
+                                                  (scannedDraft!['category_id'] ??
+                                                          'dining')
+                                                      .toString();
+                                              final method =
+                                                  (scannedDraft!['payment_method'] ??
+                                                          'QRIS')
+                                                      .toString();
+                                              store.addTransaction(
+                                                PinotTransaction(
+                                                  id: 'tx_${DateTime.now().microsecondsSinceEpoch}',
+                                                  title: title,
+                                                  amountRp: amount,
+                                                  type: TransactionType.expense,
+                                                  categoryId: catId,
+                                                  date: DateTime.now(),
+                                                  paymentMethod: method,
+                                                  note:
+                                                      'Auto-imported from ${uploadedFileName ?? 'receipt'}',
+                                                  isAutoScanned: true,
+                                                ),
+                                              );
+                                              Navigator.pop(ctx);
+                                              if (context.mounted) {
+                                                ScaffoldMessenger.of(
+                                                  context,
+                                                ).showSnackBar(
+                                                  SnackBar(
+                                                    backgroundColor:
+                                                        PinotColors.incomeDark,
+                                                    content: Text(
+                                                      'Tercatat ke Pengeluaran: $title · -${formatRupiah(amount)}',
+                                                    ),
+                                                  ),
+                                                );
+                                              }
+                                            },
+                                            style: ElevatedButton.styleFrom(
+                                              backgroundColor:
+                                                  PinotColors.incomeGreen,
+                                              foregroundColor: Colors.white,
+                                              elevation: 0,
+                                              shape: RoundedRectangleBorder(
+                                                borderRadius:
+                                                    BorderRadius.circular(9),
+                                              ),
+                                            ),
+                                            child: Text(
+                                              'Simpan Pengeluaran',
+                                              style:
+                                                  GoogleFonts.plusJakartaSans(
+                                                    fontSize: 11.5,
+                                                    fontWeight: FontWeight.w700,
+                                                  ),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+
+                      const SizedBox(height: 16),
+                      Text(
+                        'Quick Sample QRIS Receipts',
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: PinotColors.darkNavy,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      ...samples.map((s) {
+                        final cat = store.getCategoryById(s.category);
+                        return Container(
+                          margin: const EdgeInsets.only(bottom: 8),
+                          decoration: BoxDecoration(
+                            color: PinotColors.background,
+                            borderRadius: BorderRadius.circular(13),
+                            border: Border.all(color: PinotColors.cardBorder),
+                          ),
+                          child: ListTile(
+                            dense: true,
+                            onTap: () {
+                              Navigator.pop(ctx, (
+                                title: s.title,
+                                amount: s.amount,
+                                category: s.category,
+                                method: 'QRIS',
+                              ));
+                            },
+                            leading: PinotIconBadge(
+                              icon: categoryVectorIcon(s.category),
+                              iconColor: cat.color,
+                              backgroundColor: cat.bgColor,
+                              boxSize: 36,
+                              iconSize: 16,
+                              radius: 10,
+                            ),
+                            title: Text(
+                              s.title,
                               style: GoogleFonts.plusJakartaSans(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w800,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
                                 color: PinotColors.darkNavy,
                               ),
                             ),
-                            Text(
-                              'Select a sample receipt or paste payment text to pre-fill draft',
+                            subtitle: Text(
+                              s.desc,
                               style: GoogleFonts.instrumentSans(
                                 fontSize: 11,
                                 color: PinotColors.slateText,
                               ),
                             ),
-                          ],
+                            trailing: Text(
+                              formatRupiah(s.amount),
+                              style: GoogleFonts.sourceCodePro(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: PinotColors.primary,
+                              ),
+                            ),
+                          ),
+                        );
+                      }),
+                      const SizedBox(height: 10),
+                      Text(
+                        'Or Paste Receipt / Notification Text',
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: PinotColors.darkNavy,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      TextField(
+                        controller: rawCtrl,
+                        maxLines: 2,
+                        style: GoogleFonts.instrumentSans(fontSize: 12),
+                        decoration: InputDecoration(
+                          hintText: 'e.g. QRIS Kopi Tuku Rp 31.000 berhasil',
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(11),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      SizedBox(
+                        width: double.infinity,
+                        height: 46,
+                        child: OutlinedButton(
+                          onPressed: () async {
+                            final raw = rawCtrl.text.trim();
+                            if (raw.isEmpty) return;
+                            final parsed = await store.parseQrisReceipt(raw);
+                            if (!ctx.mounted) return;
+                            Navigator.pop(ctx, (
+                              title:
+                                  (parsed['title'] ?? 'Scanned QRIS Merchant')
+                                      .toString(),
+                              amount:
+                                  (parsed['amount_rp'] as num?)?.toInt() ??
+                                  25000,
+                              category: (parsed['category_id'] ?? 'dining')
+                                  .toString(),
+                              method: (parsed['payment_method'] ?? 'QRIS')
+                                  .toString(),
+                            ));
+                          },
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: PinotColors.primary,
+                            side: const BorderSide(color: PinotColors.primary),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(11),
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              const PinotIcon(
+                                PinotVectorIcon.sparkInsight,
+                                size: 16,
+                                color: PinotColors.primary,
+                              ),
+                              const SizedBox(width: 7),
+                              Text(
+                                'Extract Text to Draft Form',
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 16),
-                  Text(
-                    'Quick Sample QRIS Receipts',
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: PinotColors.darkNavy,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  ...samples.map((s) {
-                    final cat = store.getCategoryById(s.category);
-                    return Container(
-                      margin: const EdgeInsets.only(bottom: 8),
-                      decoration: BoxDecoration(
-                        color: PinotColors.background,
-                        borderRadius: BorderRadius.circular(13),
-                        border: Border.all(color: PinotColors.cardBorder),
-                      ),
-                      child: ListTile(
-                        dense: true,
-                        onTap: () {
-                          Navigator.pop(ctx, (
-                            title: s.title,
-                            amount: s.amount,
-                            category: s.category,
-                          ));
-                        },
-                        leading: PinotIconBadge(
-                          icon: categoryVectorIcon(s.category),
-                          iconColor: cat.color,
-                          backgroundColor: cat.bgColor,
-                          boxSize: 36,
-                          iconSize: 16,
-                          radius: 10,
-                        ),
-                        title: Text(
-                          s.title,
-                          style: GoogleFonts.plusJakartaSans(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                            color: PinotColors.darkNavy,
-                          ),
-                        ),
-                        subtitle: Text(
-                          s.desc,
-                          style: GoogleFonts.instrumentSans(
-                            fontSize: 11,
-                            color: PinotColors.slateText,
-                          ),
-                        ),
-                        trailing: Text(
-                          formatRupiah(s.amount),
-                          style: GoogleFonts.sourceCodePro(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: PinotColors.primary,
-                          ),
-                        ),
-                      ),
-                    );
-                  }),
-                  const SizedBox(height: 10),
-                  Text(
-                    'Or Paste Receipt / Notification Text',
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: PinotColors.darkNavy,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  TextField(
-                    controller: rawCtrl,
-                    maxLines: 2,
-                    style: GoogleFonts.instrumentSans(fontSize: 12),
-                    decoration: InputDecoration(
-                      hintText: 'e.g. QRIS Kopi Tuku Rp 31.000 berhasil',
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(11),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  SizedBox(
-                    width: double.infinity,
-                    height: 46,
-                    child: ElevatedButton(
-                      onPressed: () async {
-                        final raw = rawCtrl.text.trim();
-                        if (raw.isEmpty) return;
-                        final parsed = await store.parseQrisReceipt(raw);
-                        if (!ctx.mounted) return;
-                        Navigator.pop(ctx, (
-                          title: (parsed['title'] ?? 'Scanned QRIS Merchant')
-                              .toString(),
-                          amount:
-                              (parsed['amount_rp'] as num?)?.toInt() ?? 25000,
-                          category: (parsed['category_id'] ?? 'dining')
-                              .toString(),
-                        ));
-                      },
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: PinotColors.primary,
-                        foregroundColor: Colors.white,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(11),
-                        ),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          const PinotIcon(
-                            PinotVectorIcon.sparkInsight,
-                            size: 16,
-                            color: Colors.white,
-                          ),
-                          const SizedBox(width: 7),
-                          Text(
-                            'Extract to Draft Form',
-                            style: GoogleFonts.plusJakartaSans(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
+                ),
+              );
+            },
           );
         },
       );
@@ -1076,7 +1478,7 @@ Future<void> showQrisScannerSheet(
       draftTitle: chosen.title,
       draftAmountRp: chosen.amount,
       draftCategoryId: chosen.category,
-      draftMethod: 'QRIS',
+      draftMethod: chosen.method,
       isFromQrisScan: true,
     );
   }

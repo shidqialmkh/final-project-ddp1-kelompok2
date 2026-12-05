@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
@@ -7,6 +8,14 @@ external void _jsRemoveItem(JSString key);
 
 @JS('fetch')
 external JSPromise<JSObject> _jsFetch(JSString url, [JSObject? options]);
+
+@JS('document')
+external JSObject get _jsDocument;
+
+@JS('FileReader')
+extension type _JSFileReader._(JSObject _) implements JSObject {
+  external factory _JSFileReader();
+}
 
 /// Exception thrown when the Python backend returns a 4xx business/validation error.
 class PythonApiException implements Exception {
@@ -39,6 +48,7 @@ class PinotPersistenceAdapter {
     String method,
     String path, {
     Map<String, dynamic>? body,
+    Duration timeout = const Duration(seconds: 2),
   }) async {
     try {
       final opts = JSObject();
@@ -56,7 +66,7 @@ class PinotPersistenceAdapter {
       final res = await _jsFetch(
         '$targetBaseUrl$path'.toJS,
         opts,
-      ).toDart.timeout(const Duration(seconds: 2));
+      ).toDart.timeout(timeout);
       final status = (res['status'] as JSNumber).toDartInt;
       final textPromise = res.callMethod<JSPromise<JSString>>('text'.toJS);
       final rawText = (await textPromise.toDart).toDart;
@@ -86,12 +96,14 @@ class PinotPersistenceAdapter {
     String method,
     String path, {
     Map<String, dynamic>? body,
+    Duration timeout = const Duration(seconds: 2),
   }) async {
     final primaryResult = await _sendJsonRequest(
       baseUrl,
       method,
       path,
       body: body,
+      timeout: timeout,
     );
     if (primaryResult != null) {
       return primaryResult;
@@ -117,6 +129,54 @@ class PinotPersistenceAdapter {
         return (await textPromise.toDart).toDart;
       }
       return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<Map<String, String>?> pickReceiptFile() async {
+    final completer = Completer<Map<String, String>?>();
+    try {
+      final input = _jsDocument.callMethod<JSObject>(
+        'createElement'.toJS,
+        'input'.toJS,
+      );
+      input['type'] = 'file'.toJS;
+      input['accept'] = 'image/*,application/pdf,.pdf'.toJS;
+
+      input['onchange'] = ((JSAny? _) {
+        if (completer.isCompleted) return;
+        final files = input['files'] as JSObject?;
+        final length = (files?['length'] as JSNumber?)?.toDartInt ?? 0;
+        if (files == null || length == 0) {
+          completer.complete(null);
+          return;
+        }
+        final file = files.callMethod<JSObject>('item'.toJS, 0.toJS);
+        final fileName =
+            (file['name'] as JSString?)?.toDart ?? 'receipt_upload.png';
+
+        final reader = _JSFileReader();
+        reader['onload'] = ((JSAny? _) {
+          if (completer.isCompleted) return;
+          final dataUrl = (reader['result'] as JSString?)?.toDart ?? '';
+          final b64 = dataUrl.contains(',')
+              ? dataUrl.split(',').last
+              : dataUrl;
+          completer.complete({'filename': fileName, 'base64': b64});
+        }).toJS;
+        reader['onerror'] = ((JSAny? _) {
+          if (!completer.isCompleted) completer.complete(null);
+        }).toJS;
+        reader.callMethod<JSAny?>('readAsDataURL'.toJS, file);
+      }).toJS;
+
+      input['oncancel'] = ((JSAny? _) {
+        if (!completer.isCompleted) completer.complete(null);
+      }).toJS;
+
+      input.callMethod<JSAny?>('click'.toJS);
+      return await completer.future;
     } catch (_) {
       return null;
     }

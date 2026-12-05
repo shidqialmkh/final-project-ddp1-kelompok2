@@ -21,7 +21,10 @@ class PinotPersistenceAdapter {
     String method,
     String path, {
     Map<String, dynamic>? body,
+    Duration timeout = const Duration(seconds: 2),
   }) async => null;
 
   Future<String?> requestPythonText(String path) async => null;
+
+  Future<Map<String, String>?> pickReceiptFile() async => null;
 }
