@@ -36,9 +36,13 @@ class _MainShellState extends State<MainShell> {
     _store.addListener(_onStoreChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      if (!_onboardingPrompted && !_store.onboardingCompleted) {
+      if (!_onboardingPrompted) {
         _onboardingPrompted = true;
-        showPinotOnboardingSheet(context, store: _store);
+        if (!_store.onboardingCompleted) {
+          showPinotOnboardingSheet(context, store: _store);
+        } else if (_store.needsNewMonthBudgetPrompt) {
+          showNewMonthBudgetSheet(context, store: _store);
+        }
       }
     });
   }
@@ -819,11 +823,7 @@ Future<void> showPinotOnboardingSheet(
   required CashFlowStore store,
 }) async {
   int step = 0;
-  final budgetCtrl = TextEditingController(
-    text: store.monthlyBudgetRp > 0
-        ? store.monthlyBudgetRp.toString()
-        : '2500000',
-  );
+  final budgetCtrl = TextEditingController();
 
   await showModalBottomSheet<void>(
     context: context,
@@ -1088,34 +1088,16 @@ Future<void> showPinotOnboardingSheet(
                         ),
                         decoration: InputDecoration(
                           prefixText: 'Rp ',
+                          hintText: tr(
+                            'Enter your monthly budget',
+                            'Masukkan nominal budget bulananmu',
+                          ),
                           filled: true,
                           fillColor: p.nestedBg,
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(12),
                           ),
                         ),
-                      ),
-                      const SizedBox(height: 10),
-                      Wrap(
-                        spacing: 8,
-                        children: [
-                          for (final preset in const [1500000, 2500000, 5000000])
-                            ActionChip(
-                              backgroundColor: p.nestedBg,
-                              side: BorderSide(color: p.border),
-                              label: Text(
-                                formatCompactRupiah(preset),
-                                style: GoogleFonts.sourceCodePro(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w700,
-                                  color: p.accent,
-                                ),
-                              ),
-                              onPressed: () {
-                                budgetCtrl.text = preset.toString();
-                              },
-                            ),
-                        ],
                       ),
                       const SizedBox(height: 12),
                       Wrap(
@@ -1286,6 +1268,245 @@ Future<void> showPinotOnboardingSheet(
                 ),
               );
             },
+          );
+        },
+      );
+    },
+  );
+}
+
+/// Shown automatically to returning members once a new calendar month begins,
+/// letting them choose either the same budget as last month or a custom amount.
+Future<void> showNewMonthBudgetSheet(
+  BuildContext context, {
+  required CashFlowStore store,
+}) async {
+  bool useCustom = false;
+  final customCtrl = TextEditingController();
+  final now = DateTime.now();
+  final monthName = AppLocale.instance.monthYear(now.year, now.month);
+
+  await showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: Colors.transparent,
+    builder: (ctx) {
+      return StatefulBuilder(
+        builder: (ctx, setSheetState) {
+          final p = PinotPalette.of(ctx);
+          final inset = MediaQuery.of(ctx).viewInsets.bottom;
+          return Container(
+            padding: EdgeInsets.fromLTRB(20, 14, 20, inset + 24),
+            decoration: BoxDecoration(
+              color: p.modalBg,
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(24),
+              ),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 42,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: p.border,
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  tr(
+                    'New Month · $monthName Budget',
+                    'Bulan Baru · Budget $monthName',
+                  ),
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w800,
+                    color: p.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  tr(
+                    'Would you like to keep last month\'s budget or set a custom amount for $monthName?',
+                    'Mau pakai budget yang sama seperti bulan lalu atau atur nominal baru untuk $monthName?',
+                  ),
+                  style: GoogleFonts.instrumentSans(
+                    fontSize: 12,
+                    color: p.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 16),
+
+                // Option 1: Keep same as last month
+                InkWell(
+                  onTap: () => setSheetState(() => useCustom = false),
+                  borderRadius: BorderRadius.circular(14),
+                  child: Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: !useCustom ? p.accentSoftBg : p.nestedBg,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: !useCustom ? p.accent : p.border,
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          !useCustom
+                              ? Icons.radio_button_checked_rounded
+                              : Icons.radio_button_unchecked_rounded,
+                          size: 18,
+                          color: !useCustom ? p.accent : p.textSecondary,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                tr(
+                                  'Same as last month',
+                                  'Sama seperti bulan lalu',
+                                ),
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                  color: p.textPrimary,
+                                ),
+                              ),
+                              Text(
+                                formatRupiah(store.monthlyBudgetRp),
+                                style: GoogleFonts.sourceCodePro(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: p.accent,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+
+                // Option 2: Custom amount
+                InkWell(
+                  onTap: () => setSheetState(() => useCustom = true),
+                  borderRadius: BorderRadius.circular(14),
+                  child: Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: useCustom ? p.accentSoftBg : p.nestedBg,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: useCustom ? p.accent : p.border,
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(
+                              useCustom
+                                  ? Icons.radio_button_checked_rounded
+                                  : Icons.radio_button_unchecked_rounded,
+                              size: 18,
+                              color: useCustom ? p.accent : p.textSecondary,
+                            ),
+                            const SizedBox(width: 10),
+                            Text(
+                              tr(
+                                'Set custom budget',
+                                'Atur nominal sendiri (Custom)',
+                              ),
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                                color: p.textPrimary,
+                              ),
+                            ),
+                          ],
+                        ),
+                        if (useCustom) ...[
+                          const SizedBox(height: 10),
+                          TextField(
+                            controller: customCtrl,
+                            keyboardType: TextInputType.number,
+                            autofocus: true,
+                            style: GoogleFonts.sourceCodePro(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                              color: p.textPrimary,
+                            ),
+                            decoration: InputDecoration(
+                              prefixText: 'Rp ',
+                              hintText: tr(
+                                'Enter budget for $monthName',
+                                'Masukkan budget $monthName',
+                              ),
+                              filled: true,
+                              fillColor: p.cardBg,
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(11),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                SizedBox(
+                  width: double.infinity,
+                  height: 46,
+                  child: ElevatedButton(
+                    onPressed: () {
+                      if (useCustom) {
+                        final parsed = int.tryParse(
+                          customCtrl.text.replaceAll(RegExp(r'[^0-9]'), ''),
+                        );
+                        if (parsed == null || parsed <= 0) return;
+                        store.confirmMonthlyBudgetForCurrentMonth(
+                          customLimitRp: parsed,
+                        );
+                      } else {
+                        store.confirmMonthlyBudgetForCurrentMonth();
+                      }
+                      Navigator.pop(ctx);
+                    },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: p.accent,
+                      foregroundColor: p.isDark
+                          ? const Color(0xFF121212)
+                          : Colors.white,
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    child: Text(
+                      tr('Confirm Budget', 'Konfirmasi Budget'),
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           );
         },
       );

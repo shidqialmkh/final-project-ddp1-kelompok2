@@ -522,6 +522,7 @@ class CashFlowStore extends ChangeNotifier {
   bool _soundEnabled = true;
   bool _hideBalance = false;
   bool _onboardingCompleted = false;
+  String _lastBudgetConfirmedMonth = '';
   ThemeMode _themeMode = ThemeMode.system;
   final List<PinotSavingsGoal> _savingsGoals = [];
   String _userName = 'Nadia Kusuma';
@@ -609,6 +610,19 @@ class CashFlowStore extends ChangeNotifier {
   bool get soundEnabled => _soundEnabled;
   bool get hideBalance => _hideBalance;
   bool get onboardingCompleted => _onboardingCompleted;
+  String get lastBudgetConfirmedMonth => _lastBudgetConfirmedMonth;
+  String get currentMonthKey {
+    final now = DateTime.now();
+    return '${now.year}-${now.month.toString().padLeft(2, '0')}';
+  }
+
+  /// True for returning members when a new calendar month has started and
+  /// they haven't confirmed whether to keep last month's budget or set a custom one.
+  bool get needsNewMonthBudgetPrompt =>
+      _onboardingCompleted &&
+      _lastBudgetConfirmedMonth.isNotEmpty &&
+      _lastBudgetConfirmedMonth != currentMonthKey;
+
   ThemeMode get themeMode => _themeMode;
   bool get isDarkMode => _themeMode == ThemeMode.dark;
   List<PinotSavingsGoal> get savingsGoals => List.unmodifiable(_savingsGoals);
@@ -651,9 +665,23 @@ class CashFlowStore extends ChangeNotifier {
   }
 
   void markOnboardingCompleted() {
-    if (_onboardingCompleted) return;
     _onboardingCompleted = true;
-    _syncPreferencesPatch({'onboarding_completed': true});
+    _lastBudgetConfirmedMonth = currentMonthKey;
+    _syncPreferencesPatch({
+      'onboarding_completed': true,
+      'last_budget_confirmed_month': _lastBudgetConfirmedMonth,
+    });
+    notifyListeners();
+  }
+
+  void confirmMonthlyBudgetForCurrentMonth({int? customLimitRp}) {
+    if (customLimitRp != null && customLimitRp >= 0) {
+      setMonthlyBudget(customLimitRp);
+    }
+    _lastBudgetConfirmedMonth = currentMonthKey;
+    _syncPreferencesPatch({
+      'last_budget_confirmed_month': _lastBudgetConfirmedMonth,
+    });
     notifyListeners();
   }
 
@@ -837,6 +865,9 @@ class CashFlowStore extends ChangeNotifier {
         if (pyPrefs['onboarding_completed'] is bool) {
           _onboardingCompleted = pyPrefs['onboarding_completed'] as bool;
         }
+        final confirmedMonth =
+            pyPrefs['last_budget_confirmed_month']?.toString() ?? '';
+        _lastBudgetConfirmedMonth = confirmedMonth;
         final rawGoals = pyPrefs['savings_goals'] as List<dynamic>?;
         if (rawGoals != null) {
           _savingsGoals

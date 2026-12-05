@@ -608,6 +608,7 @@ class CashFlowRepository:
             "sound_enabled": True,
             "hide_balance": False,
             "onboarding_completed": False,
+            "last_budget_confirmed_month": "",
             "savings_goals": [],
         }
         with self._connect() as conn:
@@ -636,6 +637,10 @@ class CashFlowRepository:
             current["hide_balance"] = bool(patch["hide_balance"])
         if "onboarding_completed" in patch:
             current["onboarding_completed"] = bool(patch["onboarding_completed"])
+        if "last_budget_confirmed_month" in patch:
+            raw_m = str(patch["last_budget_confirmed_month"] or "").strip()
+            if len(raw_m) <= 7:
+                current["last_budget_confirmed_month"] = raw_m
         if "savings_goals" in patch and isinstance(patch["savings_goals"], list):
             sanitized_goals = []
             for g in patch["savings_goals"]:
