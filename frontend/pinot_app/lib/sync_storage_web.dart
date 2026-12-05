@@ -15,6 +15,9 @@ external JSObject get _jsDocument;
 @JS('navigator')
 external JSObject get _jsNavigator;
 
+@JS('window.location.hostname')
+external JSString? get _jsHostname;
+
 @JS('FileReader')
 extension type _JSFileReader._(JSObject _) implements JSObject {
   external factory _JSFileReader();
@@ -32,9 +35,17 @@ class PythonApiException implements Exception {
 }
 
 /// Browser Web adapter: communicates with the PINOT Python Engine over `fetch`
-/// (`http://127.0.0.1:8050`) and holds the active session token in memory.
+/// and automatically adapts to LAN/Wi-Fi IP when opened from a phone browser.
 class PinotPersistenceAdapter {
-  static const String baseUrl = 'http://127.0.0.1:8050';
+  static String get baseUrl {
+    try {
+      final host = _jsHostname?.toDart.trim() ?? '';
+      if (host.isNotEmpty && host != 'localhost') {
+        return 'http://$host:8050';
+      }
+    } catch (_) {}
+    return 'http://127.0.0.1:8050';
+  }
   static const String _storageKey = 'pinot_kelompok2_cashflow_v1';
   String? _sessionToken;
 
