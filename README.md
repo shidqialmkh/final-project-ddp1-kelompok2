@@ -134,7 +134,6 @@ cd frontend/pinot_app
 flutter pub get
 flutter run -d chrome
 ```
-*(Saat terhubung ke server Python, indikator hijau **"Python Core Engine Connected · SQLite & Analytics Active"** akan menyala di bagian atas halaman Home).*
 
 ---
 

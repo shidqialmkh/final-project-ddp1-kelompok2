@@ -62,9 +62,7 @@ class _HomePageState extends State<HomePage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 _buildHeader(store),
-                const SizedBox(height: 10),
-                _buildPythonEngineBanner(context, store),
-                const SizedBox(height: 14),
+                const SizedBox(height: 16),
 
                 if (store.isBudgetWarning || store.isOverBudget) ...[
                   _buildBudgetAlertBanner(store),
@@ -222,68 +220,6 @@ class _HomePageState extends State<HomePage> {
         const SizedBox(width: 8),
         _MonthSwitcherPill(store: store),
       ],
-    );
-  }
-
-  Widget _buildPythonEngineBanner(BuildContext context, CashFlowStore store) {
-    final active = store.isPythonEngineConnected;
-    return InkWell(
-      onTap: () => showPythonReportSheet(context, store: store),
-      borderRadius: BorderRadius.circular(11),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
-        decoration: BoxDecoration(
-          color: active
-              ? PinotColors.incomeBg.withValues(alpha: 0.45)
-              : Colors.white,
-          borderRadius: BorderRadius.circular(11),
-          border: Border.all(
-            color: active
-                ? PinotColors.incomeGreen.withValues(alpha: 0.35)
-                : PinotColors.cardBorder,
-          ),
-        ),
-        child: Row(
-          children: [
-            Container(
-              width: 8,
-              height: 8,
-              decoration: BoxDecoration(
-                color: active
-                    ? PinotColors.incomeGreen
-                    : PinotColors.warningAmber,
-                shape: BoxShape.circle,
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                active
-                    ? 'Python Core Engine Connected · SQLite & Analytics Active'
-                    : 'Local Mode · Tap to inspect or sync Python Engine (port 8050)',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: GoogleFonts.instrumentSans(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                  color: active
-                      ? PinotColors.incomeDark
-                      : PinotColors.slateText,
-                ),
-              ),
-            ),
-            const SizedBox(width: 6),
-            Text(
-              'Report',
-              style: GoogleFonts.plusJakartaSans(
-                fontSize: 10.5,
-                fontWeight: FontWeight.w700,
-                color: active ? PinotColors.incomeDark : PinotColors.primary,
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 
