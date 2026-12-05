@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
@@ -173,6 +175,97 @@ class TrendBarPoint {
       expenseRp: (json['expense_rp'] as num?)?.toInt() ?? 0,
       incomeRp: (json['income_rp'] as num?)?.toInt() ?? 0,
       isCurrent: json['is_current'] == true,
+    );
+  }
+}
+
+class MonthlyRecapPoint {
+  final int year;
+  final int month;
+  final String label;
+  final String fullLabel;
+  final int incomeRp;
+  final int expenseRp;
+  final int netCashFlowRp;
+  final int savingsRatePercent;
+  final int transactionCount;
+  final bool isSelected;
+
+  const MonthlyRecapPoint({
+    required this.year,
+    required this.month,
+    required this.label,
+    required this.fullLabel,
+    required this.incomeRp,
+    required this.expenseRp,
+    required this.netCashFlowRp,
+    required this.savingsRatePercent,
+    required this.transactionCount,
+    this.isSelected = false,
+  });
+
+  factory MonthlyRecapPoint.fromJson(Map<String, dynamic> json) {
+    return MonthlyRecapPoint(
+      year: (json['year'] as num?)?.toInt() ?? DateTime.now().year,
+      month: (json['month'] as num?)?.toInt() ?? DateTime.now().month,
+      label: (json['label'] ?? '').toString(),
+      fullLabel: (json['full_label'] ?? '').toString(),
+      incomeRp: (json['income_rp'] as num?)?.toInt() ?? 0,
+      expenseRp: (json['expense_rp'] as num?)?.toInt() ?? 0,
+      netCashFlowRp: (json['net_cashflow_rp'] as num?)?.toInt() ?? 0,
+      savingsRatePercent: (json['savings_rate_percent'] as num?)?.toInt() ?? 0,
+      transactionCount: (json['transaction_count'] as num?)?.toInt() ?? 0,
+      isSelected: json['is_selected'] == true,
+    );
+  }
+}
+
+class MonthComparisonSummary {
+  final String currentLabel;
+  final String previousLabel;
+  final int currentIncomeRp;
+  final int previousIncomeRp;
+  final int incomeDeltaRp;
+  final double? incomeDeltaPercent;
+  final int currentExpenseRp;
+  final int previousExpenseRp;
+  final int expenseDeltaRp;
+  final double? expenseDeltaPercent;
+  final int currentNetRp;
+  final int previousNetRp;
+  final int netDeltaRp;
+
+  const MonthComparisonSummary({
+    required this.currentLabel,
+    required this.previousLabel,
+    required this.currentIncomeRp,
+    required this.previousIncomeRp,
+    required this.incomeDeltaRp,
+    required this.incomeDeltaPercent,
+    required this.currentExpenseRp,
+    required this.previousExpenseRp,
+    required this.expenseDeltaRp,
+    required this.expenseDeltaPercent,
+    required this.currentNetRp,
+    required this.previousNetRp,
+    required this.netDeltaRp,
+  });
+
+  factory MonthComparisonSummary.fromJson(Map<String, dynamic> json) {
+    return MonthComparisonSummary(
+      currentLabel: (json['current_label'] ?? '').toString(),
+      previousLabel: (json['previous_label'] ?? '').toString(),
+      currentIncomeRp: (json['current_income_rp'] as num?)?.toInt() ?? 0,
+      previousIncomeRp: (json['previous_income_rp'] as num?)?.toInt() ?? 0,
+      incomeDeltaRp: (json['income_delta_rp'] as num?)?.toInt() ?? 0,
+      incomeDeltaPercent: (json['income_delta_percent'] as num?)?.toDouble(),
+      currentExpenseRp: (json['current_expense_rp'] as num?)?.toInt() ?? 0,
+      previousExpenseRp: (json['previous_expense_rp'] as num?)?.toInt() ?? 0,
+      expenseDeltaRp: (json['expense_delta_rp'] as num?)?.toInt() ?? 0,
+      expenseDeltaPercent: (json['expense_delta_percent'] as num?)?.toDouble(),
+      currentNetRp: (json['current_net_rp'] as num?)?.toInt() ?? 0,
+      previousNetRp: (json['previous_net_rp'] as num?)?.toInt() ?? 0,
+      netDeltaRp: (json['net_delta_rp'] as num?)?.toInt() ?? 0,
     );
   }
 }
@@ -643,8 +736,211 @@ class CashFlowStore extends ChangeNotifier {
     );
   }
 
-  Future<String?> fetchPythonCsvExport() async {
-    return _persistence.requestPythonText('/api/export.csv');
+  Future<String?> fetchPythonCsvExport({bool selectedMonthOnly = false}) async {
+    final query = selectedMonthOnly
+        ? '?year=${_selectedMonth.year}&month=${_selectedMonth.month}'
+        : '';
+    return _persistence.requestPythonText('/api/export.csv$query');
+  }
+
+  Future<Uint8List?> fetchPythonXlsxExport({
+    bool selectedMonthOnly = false,
+  }) async {
+    final query = selectedMonthOnly
+        ? '?year=${_selectedMonth.year}&month=${_selectedMonth.month}'
+        : '';
+    return _persistence.requestPythonBytes('/api/export.xlsx$query');
+  }
+
+  String _sanitizeSpreadsheetCell(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isNotEmpty &&
+        (trimmed.startsWith('=') ||
+            trimmed.startsWith('+') ||
+            trimmed.startsWith('-') ||
+            trimmed.startsWith('@'))) {
+      return "'$trimmed";
+    }
+    return trimmed;
+  }
+
+  String _escapeCsvField(String raw) {
+    final safe = _sanitizeSpreadsheetCell(raw);
+    if (safe.contains(',') || safe.contains('"') || safe.contains('\n')) {
+      return '"${safe.replaceAll('"', '""')}"';
+    }
+    return safe;
+  }
+
+  String _escapeXml(String raw) {
+    return raw
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;')
+        .replaceAll("'", '&apos;');
+  }
+
+  /// Generates a sanitized CSV string directly from in-memory transactions as an offline fallback.
+  String buildLocalCsvExport({bool selectedMonthOnly = false}) {
+    final source = selectedMonthOnly ? monthlyTransactions : _transactions;
+    final buf = StringBuffer();
+    buf.writeln(
+      'id,date,type,title,category_id,category_name,amount_rp,payment_method,is_qris_scanned,note',
+    );
+    for (final tx in source) {
+      final cat = getCategoryById(tx.categoryId);
+      final row = [
+        _escapeCsvField(tx.id),
+        _escapeCsvField(tx.date.toIso8601String()),
+        tx.type == TransactionType.income ? 'income' : 'expense',
+        _escapeCsvField(tx.title),
+        _escapeCsvField(tx.categoryId),
+        _escapeCsvField(cat.name),
+        tx.amountRp.toString(),
+        _escapeCsvField(tx.paymentMethod),
+        tx.isAutoScanned ? 'yes' : 'no',
+        _escapeCsvField(tx.note),
+      ];
+      buf.writeln(row.join(','));
+    }
+    return buf.toString();
+  }
+
+  /// Generates an Excel-compatible SpreadsheetML workbook (.xls) if the Python API is offline.
+  String buildLocalExcelXmlExport({bool selectedMonthOnly = false}) {
+    final source = selectedMonthOnly ? monthlyTransactions : _transactions;
+    final recap = crossMonthRecap;
+
+    String strCell(String value, {String? styleId}) {
+      final safe = _escapeXml(_sanitizeSpreadsheetCell(value));
+      final attr = styleId != null ? ' ss:StyleID="$styleId"' : '';
+      return '<Cell$attr><Data ss:Type="String">$safe</Data></Cell>';
+    }
+
+    String numCell(int value, {String? styleId}) {
+      final attr = styleId != null ? ' ss:StyleID="$styleId"' : '';
+      return '<Cell$attr><Data ss:Type="Number">$value</Data></Cell>';
+    }
+
+    final txRows = StringBuffer();
+    txRows.writeln(
+      '<Row>'
+      '${strCell("Date", styleId: "hdr")}'
+      '${strCell("Type", styleId: "hdr")}'
+      '${strCell("Title / Merchant", styleId: "hdr")}'
+      '${strCell("Category", styleId: "hdr")}'
+      '${strCell("Amount (Rp)", styleId: "hdr")}'
+      '${strCell("Payment Method", styleId: "hdr")}'
+      '${strCell("Auto QRIS", styleId: "hdr")}'
+      '${strCell("Note", styleId: "hdr")}'
+      '</Row>',
+    );
+    for (final tx in source) {
+      final cat = getCategoryById(tx.categoryId);
+      final dateStr =
+          '${tx.date.year}-${tx.date.month.toString().padLeft(2, '0')}-${tx.date.day.toString().padLeft(2, '0')} '
+          '${tx.date.hour.toString().padLeft(2, '0')}:${tx.date.minute.toString().padLeft(2, '0')}';
+      txRows.writeln(
+        '<Row>'
+        '${strCell(dateStr)}'
+        '${strCell(tx.type == TransactionType.income ? "Income" : "Expense")}'
+        '${strCell(tx.title)}'
+        '${strCell(cat.name)}'
+        '${numCell(tx.amountRp, styleId: "num")}'
+        '${strCell(tx.paymentMethod)}'
+        '${strCell(tx.isAutoScanned ? "Yes" : "No")}'
+        '${strCell(tx.note)}'
+        '</Row>',
+      );
+    }
+
+    final recapRows = StringBuffer();
+    recapRows.writeln(
+      '<Row>'
+      '${strCell("Month", styleId: "hdr")}'
+      '${strCell("Income (Rp)", styleId: "hdr")}'
+      '${strCell("Expense (Rp)", styleId: "hdr")}'
+      '${strCell("Net Cash Flow (Rp)", styleId: "hdr")}'
+      '${strCell("Savings Rate (%)", styleId: "hdr")}'
+      '${strCell("Transactions", styleId: "hdr")}'
+      '</Row>',
+    );
+    for (final m in recap) {
+      recapRows.writeln(
+        '<Row>'
+        '${strCell(m.fullLabel)}'
+        '${numCell(m.incomeRp, styleId: "num")}'
+        '${numCell(m.expenseRp, styleId: "num")}'
+        '${numCell(m.netCashFlowRp, styleId: "num")}'
+        '${numCell(m.savingsRatePercent, styleId: "num")}'
+        '${numCell(m.transactionCount, styleId: "num")}'
+        '</Row>',
+      );
+    }
+
+    return '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<?mso-application progid="Excel.Sheet"?>\n'
+        '<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" '
+        'xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">\n'
+        '<Styles>\n'
+        '<Style ss:ID="hdr"><Font ss:Bold="1" ss:Color="#FFFFFF"/>'
+        '<Interior ss:Color="#2563EB" ss:Pattern="Solid"/></Style>\n'
+        '<Style ss:ID="num"><NumberFormat ss:Format="#,##0"/></Style>\n'
+        '</Styles>\n'
+        '<Worksheet ss:Name="Transactions"><Table>\n$txRows</Table></Worksheet>\n'
+        '<Worksheet ss:Name="Monthly Recap"><Table>\n$recapRows</Table></Worksheet>\n'
+        '</Workbook>';
+  }
+
+  /// Downloads / saves a CSV file (uses Python API if connected, otherwise local CSV).
+  Future<String?> exportCsvFile({bool selectedMonthOnly = false}) async {
+    final csvText =
+        await fetchPythonCsvExport(selectedMonthOnly: selectedMonthOnly) ??
+        buildLocalCsvExport(selectedMonthOnly: selectedMonthOnly);
+    final suffix = selectedMonthOnly
+        ? '${_selectedMonth.year}_${_selectedMonth.month.toString().padLeft(2, '0')}'
+        : 'all';
+    final filename = 'pinot_cashflow_$suffix.csv';
+    return _persistence.saveExportFile(
+      filename: filename,
+      bytes: Uint8List.fromList(utf8.encode('\uFEFF$csvText')),
+      mimeType: 'text/csv;charset=utf-8',
+    );
+  }
+
+  /// Downloads / saves an Excel workbook (.xlsx from Python API, or .xls fallback offline).
+  Future<String?> exportExcelFile({bool selectedMonthOnly = false}) async {
+    final suffix = selectedMonthOnly
+        ? '${_selectedMonth.year}_${_selectedMonth.month.toString().padLeft(2, '0')}'
+        : 'all';
+    final pyBytes = await fetchPythonXlsxExport(
+      selectedMonthOnly: selectedMonthOnly,
+    );
+    if (pyBytes != null && pyBytes.isNotEmpty) {
+      return _persistence.saveExportFile(
+        filename: 'pinot_cashflow_$suffix.xlsx',
+        bytes: pyBytes,
+        mimeType:
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      );
+    }
+    final xmlFallback = buildLocalExcelXmlExport(
+      selectedMonthOnly: selectedMonthOnly,
+    );
+    return _persistence.saveExportFile(
+      filename: 'pinot_cashflow_$suffix.xls',
+      bytes: Uint8List.fromList(utf8.encode(xmlFallback)),
+      mimeType: 'application/vnd.ms-excel',
+    );
+  }
+
+  void selectMonth(int year, int month) {
+    if (_selectedMonth.year == year && _selectedMonth.month == month) return;
+    _selectedMonth = DateTime(year, month);
+    _pythonAnalytics = null;
+    notifyListeners();
+    unawaited(_refreshPythonAnalyticsOnly());
   }
 
   void setAnalyticsPeriod(AnalyticsPeriod period) {
@@ -1048,6 +1344,109 @@ class CashFlowStore extends ChangeNotifier {
 
     items.sort((a, b) => b.amountRp.compareTo(a.amountRp));
     return items;
+  }
+
+  List<MonthlyRecapPoint> get crossMonthRecap {
+    if (_hasMatchingPythonSummary) {
+      final rawRecap = _pythonAnalytics?['cross_month_recap'] as Map?;
+      final rawMonths = rawRecap?['months'] as List<dynamic>?;
+      if (rawMonths != null && rawMonths.isNotEmpty) {
+        return rawMonths
+            .map(
+              (m) => MonthlyRecapPoint.fromJson(
+                Map<String, dynamic>.from(m as Map),
+              ),
+            )
+            .toList();
+      }
+    }
+
+    const monthShort = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+    final List<MonthlyRecapPoint> result = [];
+    for (int i = 5; i >= 0; i--) {
+      final mDate = DateTime(_selectedMonth.year, _selectedMonth.month - i);
+      int inc = 0;
+      int exp = 0;
+      int txCount = 0;
+      for (final tx in _transactions) {
+        if (tx.date.year == mDate.year && tx.date.month == mDate.month) {
+          txCount++;
+          if (tx.type == TransactionType.income) {
+            inc += tx.amountRp;
+          } else {
+            exp += tx.amountRp;
+          }
+        }
+      }
+      final net = inc - exp;
+      final sr = inc > 0 ? ((net * 100) / inc).round() : 0;
+      final shortName = monthShort[mDate.month - 1];
+      result.add(
+        MonthlyRecapPoint(
+          year: mDate.year,
+          month: mDate.month,
+          label: shortName,
+          fullLabel: '$shortName ${mDate.year}',
+          incomeRp: inc,
+          expenseRp: exp,
+          netCashFlowRp: net,
+          savingsRatePercent: sr,
+          transactionCount: txCount,
+          isSelected: i == 0,
+        ),
+      );
+    }
+    return result;
+  }
+
+  MonthComparisonSummary get monthOverMonthComparison {
+    if (_hasMatchingPythonSummary) {
+      final rawRecap = _pythonAnalytics?['cross_month_recap'] as Map?;
+      final rawComp = rawRecap?['comparison'] as Map?;
+      if (rawComp != null) {
+        return MonthComparisonSummary.fromJson(
+          Map<String, dynamic>.from(rawComp),
+        );
+      }
+    }
+
+    final months = crossMonthRecap;
+    final curr = months.last;
+    final prev = months[months.length - 2];
+
+    double? pctDelta(int c, int p) {
+      if (p <= 0) return null;
+      return double.parse((((c - p) * 100.0) / p).toStringAsFixed(1));
+    }
+
+    return MonthComparisonSummary(
+      currentLabel: curr.fullLabel,
+      previousLabel: prev.fullLabel,
+      currentIncomeRp: curr.incomeRp,
+      previousIncomeRp: prev.incomeRp,
+      incomeDeltaRp: curr.incomeRp - prev.incomeRp,
+      incomeDeltaPercent: pctDelta(curr.incomeRp, prev.incomeRp),
+      currentExpenseRp: curr.expenseRp,
+      previousExpenseRp: prev.expenseRp,
+      expenseDeltaRp: curr.expenseRp - prev.expenseRp,
+      expenseDeltaPercent: pctDelta(curr.expenseRp, prev.expenseRp),
+      currentNetRp: curr.netCashFlowRp,
+      previousNetRp: prev.netCashFlowRp,
+      netDeltaRp: curr.netCashFlowRp - prev.netCashFlowRp,
+    );
   }
 
   List<TrendBarPoint> get trendBars {

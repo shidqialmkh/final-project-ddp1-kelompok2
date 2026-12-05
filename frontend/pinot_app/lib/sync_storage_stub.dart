@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 /// Exception thrown when the Python backend returns a 4xx business/validation error.
 class PythonApiException implements Exception {
   final String message;
@@ -25,6 +27,14 @@ class PinotPersistenceAdapter {
   }) async => null;
 
   Future<String?> requestPythonText(String path) async => null;
+
+  Future<Uint8List?> requestPythonBytes(String path) async => null;
+
+  Future<String?> saveExportFile({
+    required String filename,
+    required Uint8List bytes,
+    required String mimeType,
+  }) async => null;
 
   Future<Map<String, String>?> pickReceiptFile() async => null;
 

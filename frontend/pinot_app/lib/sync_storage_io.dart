@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 /// Exception thrown when the Python backend returns a 4xx business/validation error.
 class PythonApiException implements Exception {
@@ -125,6 +126,62 @@ class PinotPersistenceAdapter {
       return null;
     } finally {
       client.close(force: true);
+    }
+  }
+
+  Future<Uint8List?> requestPythonBytes(String path) async {
+    if (_isRunningFlutterTest) return null;
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(milliseconds: 1500);
+    try {
+      final uri = Uri.parse('$baseUrl$path');
+      final req = await client.getUrl(uri);
+      if (_sessionToken != null) {
+        req.headers.set(
+          HttpHeaders.authorizationHeader,
+          'Bearer $_sessionToken',
+        );
+      }
+      final res = await req.close().timeout(const Duration(seconds: 5));
+      if (res.statusCode >= 200 && res.statusCode < 300) {
+        final builder = BytesBuilder(copy: false);
+        await for (final chunk in res) {
+          builder.add(chunk);
+        }
+        return builder.takeBytes();
+      }
+      return null;
+    } catch (_) {
+      return null;
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  Future<String?> saveExportFile({
+    required String filename,
+    required Uint8List bytes,
+    required String mimeType,
+  }) async {
+    if (_isRunningFlutterTest) return filename;
+    try {
+      final home =
+          Platform.environment['HOME'] ?? Platform.environment['USERPROFILE'];
+      Directory targetDir;
+      if (home != null && home.isNotEmpty) {
+        final downloads = Directory('$home${Platform.pathSeparator}Downloads');
+        targetDir = await downloads.exists()
+            ? downloads
+            : Directory.systemTemp;
+      } else {
+        targetDir = Directory.systemTemp;
+      }
+      final outPath = '${targetDir.path}${Platform.pathSeparator}$filename';
+      final file = File(outPath);
+      await file.writeAsBytes(bytes, flush: true);
+      return outPath;
+    } catch (_) {
+      return null;
     }
   }
 

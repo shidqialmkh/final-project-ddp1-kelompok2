@@ -26,6 +26,7 @@ class _HomePageState extends State<HomePage> {
   final ScrollController _scrollController = ScrollController();
   final GlobalKey _analyticsSectionKey = GlobalKey();
   int? _selectedBarIndex;
+  bool _showSixMonthsRecap = false;
 
   @override
   void dispose() {
@@ -55,28 +56,36 @@ class _HomePageState extends State<HomePage> {
         final bars = store.trendBars;
 
         return SafeArea(
-          child: SingleChildScrollView(
-            controller: _scrollController,
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 30),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _buildHeader(store),
-                const SizedBox(height: 16),
+          child: ScrollConfiguration(
+            behavior: ScrollConfiguration.of(
+              context,
+            ).copyWith(overscroll: false),
+            child: SingleChildScrollView(
+              controller: _scrollController,
+              physics: const ClampingScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 30),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _buildHeader(store),
+                  const SizedBox(height: 16),
 
-                if (store.isBudgetWarning || store.isOverBudget) ...[
-                  _buildBudgetAlertBanner(store),
+                  if (store.isBudgetWarning || store.isOverBudget) ...[
+                    _buildBudgetAlertBanner(store),
+                    const SizedBox(height: 14),
+                  ],
+
+                  _buildBalanceHeroCard(store),
                   const SizedBox(height: 14),
-                ],
 
-                _buildBalanceHeroCard(store),
-                const SizedBox(height: 14),
+                  _buildQuickActions(context, store),
+                  const SizedBox(height: 14),
 
-                _buildQuickActions(context, store),
-                const SizedBox(height: 14),
+                  _buildMonthlyBudgetCard(context, store),
+                  const SizedBox(height: 14),
 
-                _buildMonthlyBudgetCard(context, store),
-                const SizedBox(height: 16),
+                  _buildCrossMonthRecapCard(context, store),
+                  const SizedBox(height: 16),
 
                 // Refined Scroll Transition Pill to Analytics
                 Material(
@@ -176,6 +185,7 @@ class _HomePageState extends State<HomePage> {
                 // Recent Transactions Preview linking to Cash Flow
                 _buildRecentActivitySection(context, store, recentTx),
               ],
+            ),
             ),
           ),
         );
@@ -570,6 +580,302 @@ class _HomePageState extends State<HomePage> {
                 color: PinotColors.slateText,
               ),
             ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCrossMonthRecapCard(BuildContext context, CashFlowStore store) {
+    final allRecap = store.crossMonthRecap;
+    final comp = store.monthOverMonthComparison;
+    final visibleCount = _showSixMonthsRecap ? allRecap.length : 3;
+    final visibleMonths = allRecap
+        .sublist(math.max(0, allRecap.length - visibleCount))
+        .reversed
+        .toList();
+
+    final maxFlow = visibleMonths.fold<int>(
+      1,
+      (prev, m) => math.max(prev, math.max(m.incomeRp, m.expenseRp)),
+    );
+
+    String formatDeltaBadge(int deltaRp, double? deltaPct) {
+      if (deltaPct != null) {
+        final sign = deltaPct > 0 ? '+' : '';
+        return '$sign${deltaPct.toStringAsFixed(1)}%';
+      }
+      if (deltaRp == 0) return '0%';
+      final sign = deltaRp > 0 ? '+' : '-';
+      return '$sign${formatCompactRupiah(deltaRp.abs()).replaceFirst('Rp ', '')}';
+    }
+
+    final expenseLower = comp.expenseDeltaRp <= 0;
+    final incomeHigher = comp.incomeDeltaRp >= 0;
+    final netHigher = comp.netDeltaRp >= 0;
+
+    return _SurfaceCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const PinotIconBadge(
+                icon: PinotVectorIcon.trendChart,
+                iconColor: PinotColors.primary,
+                backgroundColor: PinotColors.lightBlue,
+                boxSize: 34,
+                iconSize: 16,
+                radius: 10,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Cross-Month Recap',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w800,
+                        color: PinotColors.darkNavy,
+                      ),
+                    ),
+                    Text(
+                      '${comp.currentLabel} vs ${comp.previousLabel}',
+                      style: GoogleFonts.instrumentSans(
+                        fontSize: 11,
+                        color: PinotColors.slateText,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.all(2),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF1F5F9),
+                  borderRadius: BorderRadius.circular(9),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _RecapRangeChip(
+                      label: '3M',
+                      selected: !_showSixMonthsRecap,
+                      onTap: () => setState(() => _showSixMonthsRecap = false),
+                    ),
+                    _RecapRangeChip(
+                      label: '6M',
+                      selected: _showSixMonthsRecap,
+                      onTap: () => setState(() => _showSixMonthsRecap = true),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 6),
+              InkWell(
+                onTap: () => showPythonReportSheet(context, store: store),
+                borderRadius: BorderRadius.circular(9),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: PinotColors.lightBlue,
+                    borderRadius: BorderRadius.circular(9),
+                  ),
+                  child: Text(
+                    'Export',
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w700,
+                      color: PinotColors.primary,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+
+          // Month-over-Month delta comparison strip
+          Row(
+            children: [
+              Expanded(
+                child: _MoMComparisonTile(
+                  label: 'Income',
+                  value: formatCompactRupiah(comp.currentIncomeRp),
+                  deltaText: formatDeltaBadge(
+                    comp.incomeDeltaRp,
+                    comp.incomeDeltaPercent,
+                  ),
+                  isPositive: incomeHigher,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _MoMComparisonTile(
+                  label: 'Expense',
+                  value: formatCompactRupiah(comp.currentExpenseRp),
+                  deltaText: formatDeltaBadge(
+                    comp.expenseDeltaRp,
+                    comp.expenseDeltaPercent,
+                  ),
+                  isPositive: expenseLower,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _MoMComparisonTile(
+                  label: 'Net Flow',
+                  value:
+                      '${comp.currentNetRp >= 0 ? '+' : '-'}${formatCompactRupiah(comp.currentNetRp.abs())}',
+                  deltaText:
+                      '${comp.netDeltaRp >= 0 ? '+' : '-'}${formatCompactRupiah(comp.netDeltaRp.abs()).replaceFirst('Rp ', '')}',
+                  isPositive: netHigher,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          const Divider(height: 1, color: PinotColors.cardBorder),
+          const SizedBox(height: 10),
+
+          // Monthly rows (tap any month to switch view)
+          ...visibleMonths.map((item) {
+            final incRatio = (item.incomeRp / maxFlow).clamp(0.0, 1.0);
+            final expRatio = (item.expenseRp / maxFlow).clamp(0.0, 1.0);
+            final isPosNet = item.netCashFlowRp >= 0;
+
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: InkWell(
+                onTap: () => store.selectMonth(item.year, item.month),
+                borderRadius: BorderRadius.circular(12),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 9,
+                  ),
+                  decoration: BoxDecoration(
+                    color: item.isSelected
+                        ? PinotColors.lightBlue.withValues(alpha: 0.55)
+                        : const Color(0xFFF8FAFC),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: item.isSelected
+                          ? PinotColors.primary.withValues(alpha: 0.35)
+                          : PinotColors.cardBorder,
+                    ),
+                  ),
+                  child: Column(
+                    children: [
+                      Row(
+                        children: [
+                          SizedBox(
+                            width: 70,
+                            child: Row(
+                              children: [
+                                Text(
+                                  item.fullLabel,
+                                  style: GoogleFonts.plusJakartaSans(
+                                    fontSize: 11.5,
+                                    fontWeight: item.isSelected
+                                        ? FontWeight.w800
+                                        : FontWeight.w700,
+                                    color: item.isSelected
+                                        ? PinotColors.primary
+                                        : PinotColors.darkNavy,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Expanded(
+                            child: Row(
+                              children: [
+                                Text(
+                                  'In ${formatCompactRupiah(item.incomeRp).replaceFirst('Rp ', '')}',
+                                  style: GoogleFonts.sourceCodePro(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w600,
+                                    color: PinotColors.incomeDark,
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Text(
+                                  'Out ${formatCompactRupiah(item.expenseRp).replaceFirst('Rp ', '')}',
+                                  style: GoogleFonts.sourceCodePro(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w600,
+                                    color: PinotColors.expenseDark,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Text(
+                            '${isPosNet ? '+' : '-'}${formatCompactRupiah(item.netCashFlowRp.abs())}',
+                            style: GoogleFonts.sourceCodePro(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                              color: isPosNet
+                                  ? PinotColors.incomeGreen
+                                  : PinotColors.expenseRed,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(99),
+                              child: LinearProgressIndicator(
+                                value: item.incomeRp > 0
+                                    ? math.max(0.04, incRatio)
+                                    : 0.0,
+                                minHeight: 4.5,
+                                backgroundColor: const Color(0xFFE2E8F0),
+                                valueColor: const AlwaysStoppedAnimation<Color>(
+                                  PinotColors.incomeGreen,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(99),
+                              child: LinearProgressIndicator(
+                                value: item.expenseRp > 0
+                                    ? math.max(0.04, expRatio)
+                                    : 0.0,
+                                minHeight: 4.5,
+                                backgroundColor: const Color(0xFFE2E8F0),
+                                valueColor: const AlwaysStoppedAnimation<Color>(
+                                  PinotColors.expenseRed,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          }),
+          Text(
+            'Tap any month row to inspect its detailed cash flow & analytics.',
+            style: GoogleFonts.instrumentSans(
+              fontSize: 10.5,
+              color: PinotColors.slateText,
+            ),
+          ),
         ],
       ),
     );
@@ -1716,5 +2022,112 @@ class _DonutChartPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _DonutChartPainter oldDelegate) {
     return oldDelegate.items != items;
+  }
+}
+
+class _RecapRangeChip extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _RecapRangeChip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        decoration: BoxDecoration(
+          color: selected ? PinotColors.primary : Colors.transparent,
+          borderRadius: BorderRadius.circular(7),
+        ),
+        child: Text(
+          label,
+          style: GoogleFonts.plusJakartaSans(
+            fontSize: 10,
+            fontWeight: FontWeight.w700,
+            color: selected ? Colors.white : PinotColors.slateText,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MoMComparisonTile extends StatelessWidget {
+  final String label;
+  final String value;
+  final String deltaText;
+  final bool isPositive;
+
+  const _MoMComparisonTile({
+    required this.label,
+    required this.value,
+    required this.deltaText,
+    required this.isPositive,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final badgeBg = isPositive ? PinotColors.incomeBg : PinotColors.expenseBg;
+    final badgeFg = isPositive
+        ? PinotColors.incomeDark
+        : PinotColors.expenseDark;
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 9),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF8FAFC),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: PinotColors.cardBorder),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: GoogleFonts.instrumentSans(
+              fontSize: 10,
+              fontWeight: FontWeight.w600,
+              color: PinotColors.slateText,
+            ),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: GoogleFonts.sourceCodePro(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w800,
+              color: PinotColors.darkNavy,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            decoration: BoxDecoration(
+              color: badgeBg,
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Text(
+              deltaText,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: GoogleFonts.sourceCodePro(
+                fontSize: 9.5,
+                fontWeight: FontWeight.w700,
+                color: badgeFg,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }

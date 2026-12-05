@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
+import 'dart:typed_data';
 
 @JS('window.localStorage.removeItem')
 external void _jsRemoveItem(JSString key);
@@ -22,6 +23,17 @@ external JSString? get _jsHostname;
 extension type _JSFileReader._(JSObject _) implements JSObject {
   external factory _JSFileReader();
 }
+
+@JS('Blob')
+extension type _JSBlob._(JSObject _) implements JSObject {
+  external factory _JSBlob(JSArray<JSAny> parts, [JSObject? options]);
+}
+
+@JS('URL.createObjectURL')
+external JSString _jsCreateObjectURL(JSObject blob);
+
+@JS('URL.revokeObjectURL')
+external void _jsRevokeObjectURL(JSString url);
 
 /// Exception thrown when the Python backend returns a 4xx business/validation error.
 class PythonApiException implements Exception {
@@ -143,6 +155,59 @@ class PinotPersistenceAdapter {
         return (await textPromise.toDart).toDart;
       }
       return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<Uint8List?> requestPythonBytes(String path) async {
+    try {
+      final opts = JSObject();
+      if (_sessionToken != null) {
+        final headers = JSObject();
+        headers['Authorization'] = 'Bearer $_sessionToken'.toJS;
+        opts['headers'] = headers;
+      }
+      final res = await _jsFetch(
+        '$baseUrl$path'.toJS,
+        opts,
+      ).toDart.timeout(const Duration(seconds: 5));
+      final status = (res['status'] as JSNumber).toDartInt;
+      if (status >= 200 && status < 300) {
+        final bufPromise =
+            res.callMethod<JSPromise<JSArrayBuffer>>('arrayBuffer'.toJS);
+        final arrayBuf = await bufPromise.toDart;
+        return arrayBuf.toDart.asUint8List();
+      }
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<String?> saveExportFile({
+    required String filename,
+    required Uint8List bytes,
+    required String mimeType,
+  }) async {
+    try {
+      final blobOpts = JSObject()..['type'] = mimeType.toJS;
+      final parts = <JSAny>[bytes.toJS].toJS;
+      final blob = _JSBlob(parts, blobOpts);
+      final url = _jsCreateObjectURL(blob);
+
+      final anchor = _jsDocument.callMethod<JSObject>(
+        'createElement'.toJS,
+        'a'.toJS,
+      );
+      anchor['href'] = url;
+      anchor['download'] = filename.toJS;
+      final body = _jsDocument['body'] as JSObject;
+      body.callMethod<JSAny?>('appendChild'.toJS, anchor);
+      anchor.callMethod<JSAny?>('click'.toJS);
+      anchor.callMethod<JSAny?>('remove'.toJS);
+      _jsRevokeObjectURL(url);
+      return filename;
     } catch (_) {
       return null;
     }

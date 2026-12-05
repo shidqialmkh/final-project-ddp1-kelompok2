@@ -1773,163 +1773,338 @@ Future<void> showPythonReportSheet(
   required CashFlowStore store,
 }) async {
   final reportText = await store.fetchPythonReportText();
-  final csvText = await store.fetchPythonCsvExport();
   if (!context.mounted) return;
+
+  bool selectedMonthOnly = false;
+  bool isExporting = false;
 
   await showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
     builder: (ctx) {
-      final connected = reportText != null;
-      final displayReport =
-          reportText ??
-          'Python Core Engine is currently offline.\n\n'
-              'Run in terminal:\n'
-              '  python3 backend/cashflow_api.py\n\n'
-              'Or run the pure-Python CLI directly:\n'
-              '  python3 -m backend.cli report';
+      return StatefulBuilder(
+        builder: (ctx, setSheetState) {
+          final connected = reportText != null;
+          final displayReport =
+              reportText ??
+              'Python Core Engine is currently offline.\n'
+                  'Offline Excel (.xls) & CSV (.csv) export are still available!\n\n'
+                  'Start Python Engine for styled .xlsx workbooks:\n'
+                  '  python3 backend/cashflow_api.py';
 
-      return Container(
-        padding: const EdgeInsets.fromLTRB(20, 14, 20, 26),
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Center(
-              child: Container(
-                width: 42,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: PinotColors.outline.withValues(alpha: 0.6),
-                  borderRadius: BorderRadius.circular(4),
-                ),
-              ),
+          return Container(
+            padding: const EdgeInsets.fromLTRB(20, 14, 20, 26),
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
             ),
-            const SizedBox(height: 16),
-            Row(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                Center(
+                  child: Container(
+                    width: 42,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: PinotColors.outline.withValues(alpha: 0.6),
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Export Excel / CSV & Report',
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w800,
+                              color: PinotColors.darkNavy,
+                            ),
+                          ),
+                          Text(
+                            connected
+                                ? 'Live Python SQLite Engine · Multi-sheet .xlsx & .csv ready'
+                                : 'Offline mode · Local Excel & CSV export ready',
+                            style: GoogleFonts.instrumentSans(
+                              fontSize: 11.5,
+                              color: PinotColors.slateText,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: () => Navigator.pop(ctx),
+                      icon: const PinotIcon(
+                        PinotVectorIcon.close,
+                        size: 18,
+                        color: PinotColors.slateText,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+
+                // Export Scope Toggle (All vs Selected Month)
+                Container(
+                  padding: const EdgeInsets.all(4),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF1F5F9),
+                    borderRadius: BorderRadius.circular(11),
+                  ),
+                  child: Row(
                     children: [
-                      Text(
-                        'Python Financial Engine Report',
-                        style: GoogleFonts.plusJakartaSans(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w800,
-                          color: PinotColors.darkNavy,
+                      Expanded(
+                        child: GestureDetector(
+                          onTap: () =>
+                              setSheetState(() => selectedMonthOnly = false),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(vertical: 8),
+                            decoration: BoxDecoration(
+                              color: !selectedMonthOnly
+                                  ? Colors.white
+                                  : Colors.transparent,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Center(
+                              child: Text(
+                                'All Transactions',
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: !selectedMonthOnly
+                                      ? PinotColors.primary
+                                      : PinotColors.slateText,
+                                ),
+                              ),
+                            ),
+                          ),
                         ),
                       ),
-                      Text(
-                        connected
-                            ? 'Live output from backend/analytics_engine.py & SQLite'
-                            : 'Start backend/cashflow_api.py to enable live SQLite & CSV export',
-                        style: GoogleFonts.instrumentSans(
-                          fontSize: 11.5,
-                          color: PinotColors.slateText,
+                      Expanded(
+                        child: GestureDetector(
+                          onTap: () =>
+                              setSheetState(() => selectedMonthOnly = true),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(vertical: 8),
+                            decoration: BoxDecoration(
+                              color: selectedMonthOnly
+                                  ? Colors.white
+                                  : Colors.transparent,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Center(
+                              child: Text(
+                                '${store.selectedMonthLabel} Only',
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: selectedMonthOnly
+                                      ? PinotColors.primary
+                                      : PinotColors.slateText,
+                                ),
+                              ),
+                            ),
+                          ),
                         ),
                       ),
                     ],
                   ),
                 ),
-                IconButton(
-                  onPressed: () => Navigator.pop(ctx),
-                  icon: const PinotIcon(
-                    PinotVectorIcon.close,
-                    size: 18,
-                    color: PinotColors.slateText,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Container(
-              width: double.infinity,
-              constraints: const BoxConstraints(maxHeight: 280),
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: PinotColors.darkNavy,
-                borderRadius: BorderRadius.circular(13),
-              ),
-              child: SingleChildScrollView(
-                child: Text(
-                  displayReport,
-                  style: GoogleFonts.sourceCodePro(
-                    fontSize: 10.5,
-                    height: 1.45,
-                    color: const Color(0xFFE2E8F0),
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 14),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton(
-                    onPressed: () async {
-                      await store.refreshFromPythonEngine();
-                      if (!ctx.mounted) return;
-                      Navigator.pop(ctx);
-                    },
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: PinotColors.primary,
-                      side: const BorderSide(color: PinotColors.outline),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(11),
-                      ),
-                    ),
-                    child: Text(
-                      'Sync Python Engine',
-                      style: GoogleFonts.plusJakartaSans(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                ),
-                if (csvText != null) ...[
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: ElevatedButton(
-                      onPressed: () async {
-                        await Clipboard.setData(ClipboardData(text: csvText));
-                        if (!ctx.mounted) return;
-                        Navigator.pop(ctx);
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text(
-                              'Copied sanitized CSV export from Python API to clipboard!',
-                            ),
+                const SizedBox(height: 12),
+
+                // Primary Export Buttons: Excel (.xlsx) & CSV (.csv)
+                Row(
+                  children: [
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        onPressed: isExporting
+                            ? null
+                            : () async {
+                                setSheetState(() => isExporting = true);
+                                final saved = await store.exportExcelFile(
+                                  selectedMonthOnly: selectedMonthOnly,
+                                );
+                                if (!ctx.mounted) return;
+                                setSheetState(() => isExporting = false);
+                                Navigator.pop(ctx);
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      saved != null
+                                          ? 'Excel exported: $saved'
+                                          : 'Could not save Excel file on this platform.',
+                                    ),
+                                  ),
+                                );
+                              },
+                        icon: const Icon(
+                          Icons.table_view_rounded,
+                          size: 16,
+                        ),
+                        label: Text(
+                          'Export Excel',
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
                           ),
-                        );
-                      },
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: PinotColors.primary,
-                        foregroundColor: Colors.white,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(11),
                         ),
-                      ),
-                      child: Text(
-                        'Copy CSV Export',
-                        style: GoogleFonts.plusJakartaSans(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: PinotColors.incomeGreen,
+                          foregroundColor: Colors.white,
+                          elevation: 0,
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(11),
+                          ),
                         ),
                       ),
                     ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        onPressed: isExporting
+                            ? null
+                            : () async {
+                                setSheetState(() => isExporting = true);
+                                final saved = await store.exportCsvFile(
+                                  selectedMonthOnly: selectedMonthOnly,
+                                );
+                                if (!ctx.mounted) return;
+                                setSheetState(() => isExporting = false);
+                                Navigator.pop(ctx);
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      saved != null
+                                          ? 'CSV exported: $saved'
+                                          : 'Could not save CSV file on this platform.',
+                                    ),
+                                  ),
+                                );
+                              },
+                        icon: const Icon(
+                          Icons.download_rounded,
+                          size: 16,
+                        ),
+                        label: Text(
+                          'Export CSV',
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: PinotColors.primary,
+                          foregroundColor: Colors.white,
+                          elevation: 0,
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(11),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+
+                Container(
+                  width: double.infinity,
+                  constraints: const BoxConstraints(maxHeight: 220),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: PinotColors.darkNavy,
+                    borderRadius: BorderRadius.circular(13),
                   ),
-                ],
+                  child: SingleChildScrollView(
+                    child: Text(
+                      displayReport,
+                      style: GoogleFonts.sourceCodePro(
+                        fontSize: 10.5,
+                        height: 1.45,
+                        color: const Color(0xFFE2E8F0),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () async {
+                          await store.refreshFromPythonEngine();
+                          if (!ctx.mounted) return;
+                          Navigator.pop(ctx);
+                        },
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: PinotColors.primary,
+                          side: const BorderSide(color: PinotColors.outline),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(11),
+                          ),
+                        ),
+                        child: Text(
+                          'Sync Engine',
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () async {
+                          final csvText =
+                              await store.fetchPythonCsvExport(
+                                selectedMonthOnly: selectedMonthOnly,
+                              ) ??
+                              store.buildLocalCsvExport(
+                                selectedMonthOnly: selectedMonthOnly,
+                              );
+                          await Clipboard.setData(ClipboardData(text: csvText));
+                          if (!ctx.mounted) return;
+                          Navigator.pop(ctx);
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text(
+                                'Copied sanitized CSV to clipboard!',
+                              ),
+                            ),
+                          );
+                        },
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: PinotColors.darkNavy,
+                          side: const BorderSide(color: PinotColors.outline),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(11),
+                          ),
+                        ),
+                        child: Text(
+                          'Copy CSV',
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ],
             ),
-          ],
-        ),
+          );
+        },
       );
     },
   );

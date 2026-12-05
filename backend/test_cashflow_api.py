@@ -793,6 +793,81 @@ class PinotCashFlowBackendTest(unittest.TestCase):
             server.shutdown()
             server.server_close()
 
+    def test_cross_month_recap_and_xlsx_export(self) -> None:
+        import io
+        import zipfile
+
+        self.repo.upsert_transaction(
+            {
+                "id": "tx_nov_inc",
+                "title": "Nov Salary",
+                "amount_rp": 3_000_000,
+                "type": "income",
+                "category_id": "allowance",
+                "date": "2026-11-02T09:00:00",
+                "payment_method": "Bank Transfer",
+            }
+        )
+        self.repo.upsert_transaction(
+            {
+                "id": "tx_nov_exp",
+                "title": "Nov Dining",
+                "amount_rp": 1_000_000,
+                "type": "expense",
+                "category_id": "dining",
+                "date": "2026-11-15T12:00:00",
+                "payment_method": "QRIS",
+            }
+        )
+        self.repo.upsert_transaction(
+            {
+                "id": "tx_dec_inc",
+                "title": "Dec Salary",
+                "amount_rp": 4_500_000,
+                "type": "income",
+                "category_id": "allowance",
+                "date": "2026-12-01T09:00:00",
+                "payment_method": "Bank Transfer",
+            }
+        )
+        self.repo.upsert_transaction(
+            {
+                "id": "tx_dec_exp",
+                "title": "=SUM(A1:A2)",
+                "amount_rp": 500_000,
+                "type": "expense",
+                "category_id": "dining",
+                "date": "2026-12-04T12:00:00",
+                "payment_method": "QRIS",
+            }
+        )
+
+        bundle = self.repo.compute_analytics_bundle(2026, 12, period="weekly")
+        recap = bundle["cross_month_recap"]
+        self.assertEqual(len(recap["months"]), 6)
+        self.assertEqual(recap["months"][-1]["full_label"], "Dec 2026")
+        self.assertEqual(recap["months"][-2]["full_label"], "Nov 2026")
+        comp = recap["comparison"]
+        self.assertEqual(comp["income_delta_rp"], 1_500_000)
+        self.assertEqual(comp["income_delta_percent"], 50.0)
+        self.assertEqual(comp["expense_delta_rp"], -500_000)
+        self.assertEqual(comp["expense_delta_percent"], -50.0)
+
+        xlsx_bytes = self.repo.export_xlsx(year=2026, month=12)
+        self.assertTrue(xlsx_bytes.startswith(b"PK"))
+        with zipfile.ZipFile(io.BytesIO(xlsx_bytes), "r") as zf:
+            names = set(zf.namelist())
+            self.assertIn("xl/workbook.xml", names)
+            self.assertIn("xl/worksheets/sheet1.xml", names)
+            self.assertIn("xl/worksheets/sheet2.xml", names)
+            sheet1_xml = zf.read("xl/worksheets/sheet1.xml").decode("utf-8")
+            # Formula injection must be neutralized with leading apostrophe
+            self.assertIn("'=SUM(A1:A2)", sheet1_xml)
+            self.assertIn("500000", sheet1_xml)
+            sheet2_xml = zf.read("xl/worksheets/sheet2.xml").decode("utf-8")
+            self.assertIn("Dec 2026", sheet2_xml)
+            self.assertIn("Nov 2026", sheet2_xml)
+
 
 if __name__ == "__main__":
     unittest.main()

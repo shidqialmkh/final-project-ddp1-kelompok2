@@ -124,8 +124,13 @@ class _CashFlowPageState extends State<CashFlowPage> {
               Expanded(
                 child: filtered.isEmpty
                     ? _buildEmptyState(context, store)
-                    : ListView.builder(
-                        padding: const EdgeInsets.fromLTRB(20, 4, 20, 28),
+                    : ScrollConfiguration(
+                        behavior: ScrollConfiguration.of(
+                          context,
+                        ).copyWith(overscroll: false),
+                        child: ListView.builder(
+                          physics: const ClampingScrollPhysics(),
+                          padding: const EdgeInsets.fromLTRB(20, 4, 20, 28),
                         itemCount: grouped.length,
                         itemBuilder: (context, sectionIdx) {
                           final dateLabel = grouped.keys.elementAt(sectionIdx);
@@ -232,6 +237,7 @@ class _CashFlowPageState extends State<CashFlowPage> {
                           );
                         },
                       ),
+                    ),
               ),
             ],
           ),

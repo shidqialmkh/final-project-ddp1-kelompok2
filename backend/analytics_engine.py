@@ -245,6 +245,84 @@ def compute_trend_bars(
     return bars
 
 
+def compute_cross_month_recap(
+    transactions: list[dict[str, Any]],
+    year: int,
+    month: int,
+    months_count: int = 6,
+) -> dict[str, Any]:
+    """
+    Compute cross-month cash flow recap (last `months_count` months ending at year/month)
+    plus month-over-month (MoM) comparison against the previous month.
+    """
+    count = max(2, min(12, int(months_count)))
+    parsed_items = [(tx, parse_tx_datetime(tx["date"])) for tx in transactions]
+
+    months: list[dict[str, Any]] = []
+    for offset in range(count - 1, -1, -1):
+        m_year, m_month = shift_year_month(year, month, -offset)
+        inc = 0
+        exp = 0
+        tx_count = 0
+        for tx, dt in parsed_items:
+            if dt.year == m_year and dt.month == m_month:
+                tx_count += 1
+                if tx["type"] == "income":
+                    inc += int(tx["amount_rp"])
+                else:
+                    exp += int(tx["amount_rp"])
+        net = inc - exp
+        savings_pct = round(((inc - exp) * 100) / inc) if inc > 0 else 0
+        m_short = MONTH_NAMES_SHORT[m_month - 1]
+        months.append(
+            {
+                "year": m_year,
+                "month": m_month,
+                "label": m_short,
+                "full_label": f"{m_short} {m_year}",
+                "income_rp": inc,
+                "expense_rp": exp,
+                "net_cashflow_rp": net,
+                "savings_rate_percent": savings_pct,
+                "transaction_count": tx_count,
+                "is_selected": offset == 0,
+            }
+        )
+
+    current = months[-1]
+    previous = months[-2]
+
+    def _pct_delta(curr_val: int, prev_val: int) -> float | None:
+        if prev_val <= 0:
+            return None
+        return round(((curr_val - prev_val) * 100.0) / prev_val, 1)
+
+    comparison = {
+        "current_label": current["full_label"],
+        "previous_label": previous["full_label"],
+        "current_income_rp": current["income_rp"],
+        "previous_income_rp": previous["income_rp"],
+        "income_delta_rp": current["income_rp"] - previous["income_rp"],
+        "income_delta_percent": _pct_delta(
+            current["income_rp"], previous["income_rp"]
+        ),
+        "current_expense_rp": current["expense_rp"],
+        "previous_expense_rp": previous["expense_rp"],
+        "expense_delta_rp": current["expense_rp"] - previous["expense_rp"],
+        "expense_delta_percent": _pct_delta(
+            current["expense_rp"], previous["expense_rp"]
+        ),
+        "current_net_rp": current["net_cashflow_rp"],
+        "previous_net_rp": previous["net_cashflow_rp"],
+        "net_delta_rp": current["net_cashflow_rp"] - previous["net_cashflow_rp"],
+    }
+
+    return {
+        "months": months,
+        "comparison": comparison,
+    }
+
+
 def compute_spending_forecast(
     monthly_expense_rp: int,
     monthly_income_rp: int,

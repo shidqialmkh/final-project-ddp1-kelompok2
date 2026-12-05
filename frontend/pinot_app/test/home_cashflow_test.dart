@@ -42,4 +42,24 @@ void main() {
     expect(store.financialHealthScore, inInclusiveRange(0, 100));
     expect(store.projectedMonthlyExpenseRp, greaterThanOrEqualTo(0));
   });
+
+  test('CashFlowStore computes cross-month recap and local CSV/Excel exports', () {
+    final store = CashFlowStore.instance;
+    final recap = store.crossMonthRecap;
+    expect(recap.length, 6);
+    expect(recap.last.isSelected, isTrue);
+
+    final comp = store.monthOverMonthComparison;
+    expect(comp.currentLabel, isNotEmpty);
+    expect(comp.previousLabel, isNotEmpty);
+    expect(comp.currentExpenseRp, store.monthlyExpenseRp);
+
+    final csv = store.buildLocalCsvExport();
+    expect(csv, contains('category_name'));
+    expect(csv, contains('Kopi Kenangan'));
+
+    final xmlExcel = store.buildLocalExcelXmlExport();
+    expect(xmlExcel, contains('Worksheet ss:Name="Transactions"'));
+    expect(xmlExcel, contains('Worksheet ss:Name="Monthly Recap"'));
+  });
 }

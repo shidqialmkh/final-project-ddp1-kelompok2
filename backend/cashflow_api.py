@@ -24,10 +24,13 @@ import sqlite3
 import threading
 from typing import Any
 from urllib.parse import parse_qs, urlparse
+from xml.sax.saxutils import escape as xml_escape
+import zipfile
 
 try:
     from backend.analytics_engine import (
         DEFAULT_CATEGORIES,
+        compute_cross_month_recap,
         compute_spending_forecast,
         compute_trend_bars,
         filter_and_group_ledger,
@@ -56,6 +59,7 @@ try:
 except ImportError:
     from analytics_engine import (  # type: ignore[no-redef]
         DEFAULT_CATEGORIES,
+        compute_cross_month_recap,
         compute_spending_forecast,
         compute_trend_bars,
         filter_and_group_ledger,
@@ -107,6 +111,166 @@ def sanitize_csv_cell(value: Any) -> str:
     if text and text[0] in ("=", "+", "-", "@"):
         return f"'{text}"
     return text
+
+
+def _xlsx_col_letter(col_idx: int) -> str:
+    """Convert 1-based column index to Excel column letters (1->A, 27->AA)."""
+    result = ""
+    n = col_idx
+    while n > 0:
+        n, rem = divmod(n - 1, 26)
+        result = chr(65 + rem) + result
+    return result
+
+
+def _build_xlsx_sheet_xml(
+    rows: list[list[Any]],
+    *,
+    col_widths: list[int] | None = None,
+    bold_last_row: bool = False,
+) -> str:
+    """Render a minimal OpenXML worksheet XML with styled header and integer formatting."""
+    parts = [
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
+        '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">',
+    ]
+    if col_widths:
+        parts.append("<cols>")
+        for idx, width in enumerate(col_widths, start=1):
+            parts.append(
+                f'<col min="{idx}" max="{idx}" width="{width}" customWidth="1"/>'
+            )
+        parts.append("</cols>")
+
+    parts.append("<sheetData>")
+    total_rows = len(rows)
+    for r_idx, row in enumerate(rows, start=1):
+        is_header = r_idx == 1
+        is_total = bold_last_row and r_idx == total_rows and total_rows > 1
+        parts.append(f'<row r="{r_idx}">')
+        for c_idx, val in enumerate(row, start=1):
+            ref = f"{_xlsx_col_letter(c_idx)}{r_idx}"
+            if isinstance(val, bool):
+                text = "Yes" if val else "No"
+                style = ' s="1"' if is_header else (' s="4"' if is_total else "")
+                parts.append(
+                    f'<c r="{ref}" t="inlineStr"{style}><is><t>{xml_escape(text)}</t></is></c>'
+                )
+            elif isinstance(val, (int, float)) and not is_header:
+                style = ' s="3"' if is_total else ' s="2"'
+                parts.append(f'<c r="{ref}"{style}><v>{val}</v></c>')
+            else:
+                safe_text = sanitize_csv_cell(val) if not is_header else str(val)
+                style = ' s="1"' if is_header else (' s="4"' if is_total else "")
+                parts.append(
+                    f'<c r="{ref}" t="inlineStr"{style}><is><t>{xml_escape(safe_text)}</t></is></c>'
+                )
+        parts.append("</row>")
+    parts.append("</sheetData>")
+    parts.append("</worksheet>")
+    return "".join(parts)
+
+
+def build_xlsx_workbook(
+    sheets: list[tuple[str, list[list[Any]], list[int] | None, bool]],
+) -> bytes:
+    """Build a valid multi-sheet Excel (.xlsx) workbook using only the Python stdlib."""
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        sheet_overrides = "".join(
+            f'<Override PartName="/xl/worksheets/sheet{i}.xml" '
+            'ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
+            for i in range(1, len(sheets) + 1)
+        )
+        zf.writestr(
+            "[Content_Types].xml",
+            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+            '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+            '<Default Extension="xml" ContentType="application/xml"/>'
+            '<Override PartName="/xl/workbook.xml" '
+            'ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
+            '<Override PartName="/xl/styles.xml" '
+            'ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'
+            f"{sheet_overrides}"
+            "</Types>",
+        )
+        zf.writestr(
+            "_rels/.rels",
+            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            '<Relationship Id="rId1" '
+            'Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" '
+            'Target="xl/workbook.xml"/>'
+            "</Relationships>",
+        )
+
+        wb_sheets = "".join(
+            f'<sheet name="{xml_escape(name[:31])}" sheetId="{i}" r:id="rId{i}"/>'
+            for i, (name, _, _, _) in enumerate(sheets, start=1)
+        )
+        zf.writestr(
+            "xl/workbook.xml",
+            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
+            'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+            f"<sheets>{wb_sheets}</sheets>"
+            "</workbook>",
+        )
+
+        wb_rels = "".join(
+            f'<Relationship Id="rId{i}" '
+            'Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" '
+            f'Target="worksheets/sheet{i}.xml"/>'
+            for i in range(1, len(sheets) + 1)
+        )
+        styles_rid = len(sheets) + 1
+        zf.writestr(
+            "xl/_rels/workbook.xml.rels",
+            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            f"{wb_rels}"
+            f'<Relationship Id="rId{styles_rid}" '
+            'Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" '
+            'Target="styles.xml"/>'
+            "</Relationships>",
+        )
+
+        # Style 0: Normal | 1: Blue bold header | 2: Number #,##0 | 3: Bold #,##0 | 4: Bold text
+        zf.writestr(
+            "xl/styles.xml",
+            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+            '<fonts count="3">'
+            '<font><sz val="11"/><name val="Calibri"/></font>'
+            '<font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>'
+            '<font><b/><sz val="11"/><color rgb="FF0F172A"/><name val="Calibri"/></font>'
+            "</fonts>"
+            '<fills count="3">'
+            '<fill><patternFill patternType="none"/></fill>'
+            '<fill><patternFill patternType="gray125"/></fill>'
+            '<fill><patternFill patternType="solid"><fgColor rgb="FF2563EB"/><bgColor indexed="64"/></patternFill></fill>'
+            "</fills>"
+            '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>'
+            '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
+            '<cellXfs count="5">'
+            '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
+            '<xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/>'
+            '<xf numFmtId="3" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>'
+            '<xf numFmtId="3" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1" applyNumberFormat="1"/>'
+            '<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/>'
+            "</cellXfs>"
+            "</styleSheet>",
+        )
+
+        for i, (_, rows, widths, bold_last) in enumerate(sheets, start=1):
+            zf.writestr(
+                f"xl/worksheets/sheet{i}.xml",
+                _build_xlsx_sheet_xml(
+                    rows, col_widths=widths, bold_last_row=bold_last
+                ),
+            )
+    return buf.getvalue()
 
 
 def build_synthetic_seed_transactions(now: datetime | None = None) -> list[dict[str, Any]]:
@@ -702,12 +866,19 @@ class CashFlowRepository:
             period=period,
             reference_now=reference_now,
         )
+        cross_month = compute_cross_month_recap(
+            all_txs,
+            year=year,
+            month=month,
+            months_count=6,
+        )
         return {
             "year": year,
             "month": month,
             "period": period,
             "summary": summary,
             "trend_bars": bars,
+            "cross_month_recap": cross_month,
             "forecast": summary["forecast"],
             "insight": summary["insight"],
         }
@@ -752,8 +923,14 @@ class CashFlowRepository:
             "analytics": analytics,
         }
 
-    def export_csv(self) -> str:
-        txs = self.list_transactions()
+    def export_csv(
+        self,
+        *,
+        year: int | None = None,
+        month: int | None = None,
+    ) -> str:
+        txs = self.list_transactions(year=year, month=month)
+        cat_names = self._category_name_map()
         output = io.StringIO()
         writer = csv.writer(output)
         writer.writerow(
@@ -763,6 +940,7 @@ class CashFlowRepository:
                 "type",
                 "title",
                 "category_id",
+                "category_name",
                 "amount_rp",
                 "payment_method",
                 "is_qris_scanned",
@@ -777,6 +955,7 @@ class CashFlowRepository:
                     sanitize_csv_cell(t["type"]),
                     sanitize_csv_cell(t["title"]),
                     sanitize_csv_cell(t["category_id"]),
+                    sanitize_csv_cell(cat_names.get(t["category_id"], t["category_id"])),
                     t["amount_rp"],
                     sanitize_csv_cell(t["payment_method"]),
                     "yes" if t["is_auto_scanned"] else "no",
@@ -784,6 +963,104 @@ class CashFlowRepository:
                 ]
             )
         return output.getvalue()
+
+    def export_xlsx(
+        self,
+        *,
+        year: int | None = None,
+        month: int | None = None,
+    ) -> bytes:
+        """Export transactions + 6-month cross-month recap as a styled Excel (.xlsx) workbook."""
+        now = datetime.now()
+        target_year = year or now.year
+        target_month = month or now.month
+
+        all_txs = self.list_transactions()
+        txs = (
+            self.list_transactions(year=year, month=month)
+            if (year is not None and month is not None)
+            else all_txs
+        )
+        cat_names = self._category_name_map()
+
+        tx_rows: list[list[Any]] = [
+            [
+                "Date",
+                "Type",
+                "Title / Merchant",
+                "Category",
+                "Amount (Rp)",
+                "Payment Method",
+                "Auto QRIS",
+                "Note",
+            ]
+        ]
+        for t in txs:
+            tx_rows.append(
+                [
+                    t["date"][:16].replace("T", " "),
+                    "Income" if t["type"] == "income" else "Expense",
+                    t["title"],
+                    cat_names.get(t["category_id"], t["category_id"].title()),
+                    int(t["amount_rp"]),
+                    t["payment_method"],
+                    bool(t["is_auto_scanned"]),
+                    t["note"],
+                ]
+            )
+
+        recap = compute_cross_month_recap(
+            all_txs, year=target_year, month=target_month, months_count=6
+        )
+        recap_rows: list[list[Any]] = [
+            [
+                "Month",
+                "Income (Rp)",
+                "Expense (Rp)",
+                "Net Cash Flow (Rp)",
+                "Savings Rate (%)",
+                "Transactions",
+            ]
+        ]
+        total_inc = 0
+        total_exp = 0
+        total_tx = 0
+        for m in recap["months"]:
+            total_inc += int(m["income_rp"])
+            total_exp += int(m["expense_rp"])
+            total_tx += int(m["transaction_count"])
+            recap_rows.append(
+                [
+                    m["full_label"],
+                    int(m["income_rp"]),
+                    int(m["expense_rp"]),
+                    int(m["net_cashflow_rp"]),
+                    int(m["savings_rate_percent"]),
+                    int(m["transaction_count"]),
+                ]
+            )
+        total_net = total_inc - total_exp
+        total_sr = round((total_net * 100) / total_inc) if total_inc > 0 else 0
+        recap_rows.append(
+            ["Total (6 Months)", total_inc, total_exp, total_net, total_sr, total_tx]
+        )
+
+        return build_xlsx_workbook(
+            [
+                (
+                    "Transactions",
+                    tx_rows,
+                    [18, 10, 28, 18, 16, 16, 12, 32],
+                    False,
+                ),
+                (
+                    "Monthly Recap",
+                    recap_rows,
+                    [18, 18, 18, 20, 16, 14],
+                    True,
+                ),
+            ]
+        )
 
     def export_monthly_report_text(self, year: int, month: int) -> str:
         summary = self.compute_monthly_summary(year, month)
@@ -853,6 +1130,25 @@ def make_handler(repo: CashFlowRepository) -> type[BaseHTTPRequestHandler]:
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
+
+        def _send_bytes(
+            self,
+            status: int,
+            raw: bytes,
+            content_type: str,
+            attachment_name: str | None = None,
+        ) -> None:
+            self.send_response(status)
+            self._send_cors()
+            self.send_header("Content-Type", content_type)
+            if attachment_name:
+                self.send_header(
+                    "Content-Disposition",
+                    f'attachment; filename="{attachment_name}"',
+                )
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
 
         def _send_text(
             self,
@@ -981,11 +1277,37 @@ def make_handler(repo: CashFlowRepository) -> type[BaseHTTPRequestHandler]:
                 return
 
             if parsed.path == "/api/export.csv":
+                year = int(qs["year"][0]) if "year" in qs else None
+                month = int(qs["month"][0]) if "month" in qs else None
+                fname = (
+                    f"pinot_transactions_{year}_{month:02d}.csv"
+                    if (year is not None and month is not None)
+                    else "pinot_transactions.csv"
+                )
                 self._send_text(
                     HTTPStatus.OK,
-                    data_repo.export_csv(),
+                    data_repo.export_csv(year=year, month=month),
                     content_type="text/csv; charset=utf-8",
-                    attachment_name="pinot_transactions.csv",
+                    attachment_name=fname,
+                )
+                return
+
+            if parsed.path == "/api/export.xlsx":
+                year = int(qs["year"][0]) if "year" in qs else None
+                month = int(qs["month"][0]) if "month" in qs else None
+                fname = (
+                    f"pinot_cashflow_{year}_{month:02d}.xlsx"
+                    if (year is not None and month is not None)
+                    else "pinot_cashflow_report.xlsx"
+                )
+                self._send_bytes(
+                    HTTPStatus.OK,
+                    data_repo.export_xlsx(year=year, month=month),
+                    content_type=(
+                        "application/vnd.openxmlformats-officedocument"
+                        ".spreadsheetml.sheet"
+                    ),
+                    attachment_name=fname,
                 )
                 return
 
