@@ -317,14 +317,15 @@ class _TransactionFormSheetState extends State<_TransactionFormSheet> {
   Widget build(BuildContext context) {
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
     final categories = widget.store.categoriesByType(_type);
+    final p = PinotPalette.of(context);
     final dateLabel =
         '${_selectedDate.day.toString().padLeft(2, '0')}/${_selectedDate.month.toString().padLeft(2, '0')}/${_selectedDate.year}';
 
     return Container(
       padding: EdgeInsets.fromLTRB(20, 14, 20, bottomInset + 22),
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      decoration: BoxDecoration(
+        color: p.modalBg,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
       ),
       child: SingleChildScrollView(
         child: Form(
@@ -338,7 +339,7 @@ class _TransactionFormSheetState extends State<_TransactionFormSheet> {
                   width: 42,
                   height: 4,
                   decoration: BoxDecoration(
-                    color: PinotColors.outline.withValues(alpha: 0.6),
+                    color: p.border,
                     borderRadius: BorderRadius.circular(4),
                   ),
                 ),
@@ -348,21 +349,21 @@ class _TransactionFormSheetState extends State<_TransactionFormSheet> {
                 children: [
                   Text(
                     widget.existing != null
-                        ? 'Edit Transaction'
-                        : 'Add Transaction',
+                        ? tr('Edit Transaction', 'Ubah Transaksi')
+                        : tr('Add Transaction', 'Tambah Transaksi'),
                     style: GoogleFonts.plusJakartaSans(
                       fontSize: 18,
                       fontWeight: FontWeight.w800,
-                      color: PinotColors.darkNavy,
+                      color: p.textPrimary,
                     ),
                   ),
                   const Spacer(),
                   IconButton(
                     onPressed: () => Navigator.pop(context),
-                    icon: const PinotIcon(
+                    icon: PinotIcon(
                       PinotVectorIcon.close,
                       size: 18,
-                      color: PinotColors.slateText,
+                      color: p.textSecondary,
                     ),
                   ),
                 ],
@@ -376,27 +377,30 @@ class _TransactionFormSheetState extends State<_TransactionFormSheet> {
                     vertical: 10,
                   ),
                   decoration: BoxDecoration(
-                    color: PinotColors.lightBlue,
+                    color: p.accentSoftBg,
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(
-                      color: PinotColors.secondaryBlue.withValues(alpha: 0.5),
+                      color: p.accent.withValues(alpha: 0.4),
                     ),
                   ),
                   child: Row(
                     children: [
-                      const PinotIcon(
+                      PinotIcon(
                         PinotVectorIcon.qrisScan,
                         size: 18,
-                        color: PinotColors.primary,
+                        color: p.accent,
                       ),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          'QRIS receipt draft detected. Review details before saving.',
+                          tr(
+                            'QRIS receipt draft detected. Review details before saving.',
+                            'Draft struk QRIS terdeteksi. Periksa detail sebelum menyimpan.',
+                          ),
                           style: GoogleFonts.instrumentSans(
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
-                            color: PinotColors.secondary,
+                            color: p.textPrimary,
                           ),
                         ),
                       ),
@@ -408,9 +412,9 @@ class _TransactionFormSheetState extends State<_TransactionFormSheet> {
               Container(
                 padding: const EdgeInsets.all(4),
                 decoration: BoxDecoration(
-                  color: PinotColors.background,
+                  color: p.nestedBg,
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: PinotColors.cardBorder),
+                  border: Border.all(color: p.border),
                 ),
                 child: Row(
                   children: [
@@ -968,12 +972,15 @@ Future<void> showQrisScannerSheet(
               final expenseCategories = store.categoriesByType(
                 TransactionType.expense,
               );
+              final p = PinotPalette.of(ctx);
               final inset = MediaQuery.of(ctx).viewInsets.bottom;
               return Container(
                 padding: EdgeInsets.fromLTRB(20, 14, 20, inset + 22),
-                decoration: const BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+                decoration: BoxDecoration(
+                  color: p.modalBg,
+                  borderRadius: const BorderRadius.vertical(
+                    top: Radius.circular(24),
+                  ),
                 ),
                 child: SingleChildScrollView(
                   child: Column(
@@ -985,7 +992,7 @@ Future<void> showQrisScannerSheet(
                           width: 42,
                           height: 4,
                           decoration: BoxDecoration(
-                            color: PinotColors.outline.withValues(alpha: 0.6),
+                            color: p.border,
                             borderRadius: BorderRadius.circular(4),
                           ),
                         ),
@@ -993,10 +1000,10 @@ Future<void> showQrisScannerSheet(
                       const SizedBox(height: 16),
                       Row(
                         children: [
-                          const PinotIconBadge(
+                          PinotIconBadge(
                             icon: PinotVectorIcon.qrisScan,
-                            iconColor: PinotColors.primary,
-                            backgroundColor: PinotColors.lightBlue,
+                            iconColor: p.accent,
+                            backgroundColor: p.accentSoftBg,
                             boxSize: 38,
                             iconSize: 18,
                           ),
@@ -1013,7 +1020,7 @@ Future<void> showQrisScannerSheet(
                                   style: GoogleFonts.plusJakartaSans(
                                     fontSize: 16,
                                     fontWeight: FontWeight.w800,
-                                    color: PinotColors.darkNavy,
+                                    color: p.textPrimary,
                                   ),
                                 ),
                                 Text(
@@ -1023,7 +1030,7 @@ Future<void> showQrisScannerSheet(
                                   ),
                                   style: GoogleFonts.instrumentSans(
                                     fontSize: 11,
-                                    color: PinotColors.slateText,
+                                    color: p.textSecondary,
                                   ),
                                 ),
                               ],
@@ -1038,10 +1045,10 @@ Future<void> showQrisScannerSheet(
                         width: double.infinity,
                         padding: const EdgeInsets.all(14),
                         decoration: BoxDecoration(
-                          color: PinotColors.lightBlue.withValues(alpha: 0.45),
+                          color: p.accentSoftBg,
                           borderRadius: BorderRadius.circular(15),
                           border: Border.all(
-                            color: PinotColors.primary.withValues(alpha: 0.3),
+                            color: p.accent.withValues(alpha: 0.35),
                           ),
                         ),
                         child: Column(
@@ -1677,15 +1684,16 @@ Future<void> showBudgetLimitDialog(
   await showDialog<void>(
     context: context,
     builder: (ctx) {
+      final p = PinotPalette.of(ctx);
       return AlertDialog(
-        backgroundColor: Colors.white,
+        backgroundColor: p.modalBg,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
         title: Text(
-          'Monthly Budget Limit',
+          tr('Monthly Budget Limit', 'Batas Budget Bulanan'),
           style: GoogleFonts.plusJakartaSans(
             fontSize: 17,
             fontWeight: FontWeight.w800,
-            color: PinotColors.darkNavy,
+            color: p.textPrimary,
           ),
         ),
         content: Column(
@@ -1693,10 +1701,13 @@ Future<void> showBudgetLimitDialog(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'PINOT will alert you on Home when monthly spending reaches 80% of this limit.',
+              tr(
+                'PINOT will alert you whenever monthly spending crosses your active alert thresholds.',
+                'PINOT akan memberi peringatan setiap pengeluaran bulanan melewati batas persentase aktifmu.',
+              ),
               style: GoogleFonts.instrumentSans(
                 fontSize: 12,
-                color: PinotColors.slateText,
+                color: p.textSecondary,
               ),
             ),
             const SizedBox(height: 14),
@@ -1707,11 +1718,13 @@ Future<void> showBudgetLimitDialog(
               style: GoogleFonts.sourceCodePro(
                 fontSize: 15,
                 fontWeight: FontWeight.w700,
-                color: PinotColors.darkNavy,
+                color: p.textPrimary,
               ),
               decoration: InputDecoration(
                 prefixText: 'Rp ',
                 hintText: '2500000',
+                filled: true,
+                fillColor: p.nestedBg,
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(11),
                 ),
@@ -1722,7 +1735,7 @@ Future<void> showBudgetLimitDialog(
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
+            child: Text(tr('Cancel', 'Batal')),
           ),
           ElevatedButton(
             onPressed: () {
@@ -1731,10 +1744,12 @@ Future<void> showBudgetLimitDialog(
               Navigator.pop(ctx);
             },
             style: ElevatedButton.styleFrom(
-              backgroundColor: PinotColors.primary,
-              foregroundColor: Colors.white,
+              backgroundColor: p.accent,
+              foregroundColor: p.isDark
+                  ? const Color(0xFF121212)
+                  : Colors.white,
             ),
-            child: const Text('Save Limit'),
+            child: Text(tr('Save Limit', 'Simpan Batas')),
           ),
         ],
       );
@@ -1749,39 +1764,47 @@ Future<void> confirmDeleteTransaction(
 }) async {
   final confirmed = await showDialog<bool>(
     context: context,
-    builder: (ctx) => AlertDialog(
-      backgroundColor: Colors.white,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-      title: Text(
-        'Delete Transaction?',
-        style: GoogleFonts.plusJakartaSans(
-          fontSize: 16,
-          fontWeight: FontWeight.w800,
-          color: PinotColors.darkNavy,
-        ),
-      ),
-      content: Text(
-        'Remove "${tx.title}" (${formatRupiah(tx.amountRp, type: tx.type)}) from your cash flow?',
-        style: GoogleFonts.instrumentSans(
-          fontSize: 13,
-          color: PinotColors.slateText,
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(ctx, false),
-          child: const Text('Cancel'),
-        ),
-        ElevatedButton(
-          onPressed: () => Navigator.pop(ctx, true),
-          style: ElevatedButton.styleFrom(
-            backgroundColor: PinotColors.expenseRed,
-            foregroundColor: Colors.white,
+    builder: (ctx) {
+      final p = PinotPalette.of(ctx);
+      return AlertDialog(
+        backgroundColor: p.modalBg,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        title: Text(
+          tr('Delete Transaction?', 'Hapus Transaksi?'),
+          style: GoogleFonts.plusJakartaSans(
+            fontSize: 16,
+            fontWeight: FontWeight.w800,
+            color: p.textPrimary,
           ),
-          child: const Text('Delete'),
         ),
-      ],
-    ),
+        content: Text(
+          tr(
+            'Remove "${tx.title}" (${formatRupiah(tx.amountRp, type: tx.type)}) from your cash flow?',
+            'Hapus "${tx.title}" (${formatRupiah(tx.amountRp, type: tx.type)}) dari arus kas kamu?',
+          ),
+          style: GoogleFonts.instrumentSans(
+            fontSize: 13,
+            color: p.textSecondary,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(tr('Cancel', 'Batal')),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: p.expense,
+              foregroundColor: p.isDark
+                  ? const Color(0xFF121212)
+                  : Colors.white,
+            ),
+            child: Text(tr('Delete', 'Hapus')),
+          ),
+        ],
+      );
+    },
   );
 
   if (confirmed == true && context.mounted) {
@@ -1824,11 +1847,14 @@ Future<void> showPythonReportSheet(
                   'Start Python Engine for styled .xlsx workbooks:\n'
                   '  python3 backend/cashflow_api.py';
 
+          final p = PinotPalette.of(ctx);
           return Container(
             padding: const EdgeInsets.fromLTRB(20, 14, 20, 26),
-            decoration: const BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+            decoration: BoxDecoration(
+              color: p.modalBg,
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(24),
+              ),
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -1839,7 +1865,7 @@ Future<void> showPythonReportSheet(
                     width: 42,
                     height: 4,
                     decoration: BoxDecoration(
-                      color: PinotColors.outline.withValues(alpha: 0.6),
+                      color: p.border,
                       borderRadius: BorderRadius.circular(4),
                     ),
                   ),
@@ -1859,7 +1885,7 @@ Future<void> showPythonReportSheet(
                             style: GoogleFonts.plusJakartaSans(
                               fontSize: 16,
                               fontWeight: FontWeight.w800,
-                              color: PinotColors.darkNavy,
+                              color: p.textPrimary,
                             ),
                           ),
                           Text(
@@ -1874,7 +1900,7 @@ Future<void> showPythonReportSheet(
                                   ),
                             style: GoogleFonts.instrumentSans(
                               fontSize: 11.5,
-                              color: PinotColors.slateText,
+                              color: p.textSecondary,
                             ),
                           ),
                         ],
@@ -1882,10 +1908,10 @@ Future<void> showPythonReportSheet(
                     ),
                     IconButton(
                       onPressed: () => Navigator.pop(ctx),
-                      icon: const PinotIcon(
+                      icon: PinotIcon(
                         PinotVectorIcon.close,
                         size: 18,
-                        color: PinotColors.slateText,
+                        color: p.textSecondary,
                       ),
                     ),
                   ],
@@ -1896,7 +1922,7 @@ Future<void> showPythonReportSheet(
                 Container(
                   padding: const EdgeInsets.all(4),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFF1F5F9),
+                    color: p.nestedBg,
                     borderRadius: BorderRadius.circular(11),
                   ),
                   child: Row(
@@ -1909,7 +1935,7 @@ Future<void> showPythonReportSheet(
                             padding: const EdgeInsets.symmetric(vertical: 8),
                             decoration: BoxDecoration(
                               color: !selectedMonthOnly
-                                  ? Colors.white
+                                  ? p.cardBg
                                   : Colors.transparent,
                               borderRadius: BorderRadius.circular(8),
                             ),
@@ -1920,8 +1946,8 @@ Future<void> showPythonReportSheet(
                                   fontSize: 11.5,
                                   fontWeight: FontWeight.w700,
                                   color: !selectedMonthOnly
-                                      ? PinotColors.primary
-                                      : PinotColors.slateText,
+                                      ? p.accent
+                                      : p.textSecondary,
                                 ),
                               ),
                             ),
@@ -1936,7 +1962,7 @@ Future<void> showPythonReportSheet(
                             padding: const EdgeInsets.symmetric(vertical: 8),
                             decoration: BoxDecoration(
                               color: selectedMonthOnly
-                                  ? Colors.white
+                                  ? p.cardBg
                                   : Colors.transparent,
                               borderRadius: BorderRadius.circular(8),
                             ),
@@ -1950,8 +1976,8 @@ Future<void> showPythonReportSheet(
                                   fontSize: 11.5,
                                   fontWeight: FontWeight.w700,
                                   color: selectedMonthOnly
-                                      ? PinotColors.primary
-                                      : PinotColors.slateText,
+                                      ? p.accent
+                                      : p.textSecondary,
                                 ),
                               ),
                             ),

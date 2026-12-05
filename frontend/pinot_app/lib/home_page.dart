@@ -302,7 +302,7 @@ class _HomePageState extends State<HomePage> {
         ),
         const SizedBox(width: 6),
         InkWell(
-          onTap: AppLocale.instance.toggleLanguage,
+          onTap: store.toggleLanguage,
           borderRadius: BorderRadius.circular(18),
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
@@ -340,14 +340,17 @@ class _HomePageState extends State<HomePage> {
         return ListenableBuilder(
           listenable: Listenable.merge([store, AppLocale.instance]),
           builder: (ctx, _) {
+            final p = PinotPalette.of(ctx);
             final items = store.notifications;
             final activeThresholds = store.alertThresholds;
             return Container(
               constraints: const BoxConstraints(maxHeight: 500),
               padding: const EdgeInsets.fromLTRB(20, 14, 20, 22),
-              decoration: const BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+              decoration: BoxDecoration(
+                color: p.modalBg,
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(24),
+                ),
               ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -1386,12 +1389,13 @@ class _HomePageState extends State<HomePage> {
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
       builder: (ctx) {
+        final p = PinotPalette.of(ctx);
         return Container(
           constraints: const BoxConstraints(maxHeight: 460),
           padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
-          decoration: const BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+          decoration: BoxDecoration(
+            color: p.modalBg,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -2981,22 +2985,40 @@ class _HomePageState extends State<HomePage> {
     final pyAdvice = store.pythonInsightRecommendation;
 
     String insightText;
-    if (pyHeadline != null && pyHeadline.isNotEmpty) {
+    if (!AppLocale.instance.isIndonesian &&
+        pyHeadline != null &&
+        pyHeadline.isNotEmpty) {
       insightText = pyAdvice != null && pyAdvice.isNotEmpty
           ? '$pyHeadline\n$pyAdvice'
           : pyHeadline;
     } else if (topCat == null && store.monthlyIncomeRp == 0) {
-      insightText =
-          'Add income or scan QRIS receipts to generate automated monthly insights.';
+      insightText = tr(
+        'Add income or scan QRIS receipts to generate automated monthly insights.',
+        'Tambahkan pemasukan atau scan struk QRIS untuk membuat insight bulanan otomatis.',
+      );
     } else if (net >= 0 && topCat != null) {
-      insightText =
-          'Positive surplus of ${formatRupiah(net)}! Largest category is ${topCat.category.name} (${topCat.percentage.round()}% · ${formatRupiah(topCat.amountRp)}).';
+      final catName = AppLocale.instance.categoryLabel(
+        topCat.category.id,
+        topCat.category.name,
+      );
+      insightText = tr(
+        'Positive surplus of ${formatRupiah(net)}! Largest category is $catName (${topCat.percentage.round()}% · ${formatRupiah(topCat.amountRp)}).',
+        'Surplus positif sebesar ${formatRupiah(net)}! Kategori terbesar adalah $catName (${topCat.percentage.round()}% · ${formatRupiah(topCat.amountRp)}).',
+      );
     } else if (net < 0 && topCat != null) {
-      insightText =
-          'Expenses exceed income by ${formatRupiah(net.abs())}, driven primarily by ${topCat.category.name} (${topCat.percentage.round()}%).';
+      final catName = AppLocale.instance.categoryLabel(
+        topCat.category.id,
+        topCat.category.name,
+      );
+      insightText = tr(
+        'Expenses exceed income by ${formatRupiah(net.abs())}, driven primarily by $catName (${topCat.percentage.round()}%).',
+        'Pengeluaran melebihi pemasukan sebesar ${formatRupiah(net.abs())}, didominasi oleh $catName (${topCat.percentage.round()}%).',
+      );
     } else {
-      insightText =
-          'Healthy balance with ${formatRupiah(net)} net surplus recorded for ${store.selectedMonthLabel}.';
+      insightText = tr(
+        'Healthy balance with ${formatRupiah(net)} net surplus recorded for ${store.selectedMonthLabel}.',
+        'Saldo sehat dengan surplus bersih ${formatRupiah(net)} di ${store.selectedMonthLabel}.',
+      );
     }
 
     final p = PinotPalette.of(context);

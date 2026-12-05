@@ -104,13 +104,14 @@ class _CashFlowPageState extends State<CashFlowPage> {
 
     for (final tx in list) {
       final txDay = DateTime(tx.date.year, tx.date.month, tx.date.day);
+      final mShort = AppLocale.instance.monthShort(tx.date.month);
       String key;
       if (txDay == today) {
-        key = 'Today · ${tx.date.day} ${months[tx.date.month - 1]}';
+        key = '${tr('Today', 'Hari Ini')} · ${tx.date.day} $mShort';
       } else if (txDay == yesterday) {
-        key = 'Yesterday · ${tx.date.day} ${months[tx.date.month - 1]}';
+        key = '${tr('Yesterday', 'Kemarin')} · ${tx.date.day} $mShort';
       } else {
-        key = '${tx.date.day} ${months[tx.date.month - 1]} ${tx.date.year}';
+        key = '${tx.date.day} $mShort ${tx.date.year}';
       }
       grouped.putIfAbsent(key, () => []).add(tx);
     }
@@ -699,7 +700,7 @@ class _CashFlowPageState extends State<CashFlowPage> {
       child: Row(
         children: [
           _FilterChipPill(
-            label: 'All',
+            label: tr('All', 'Semua'),
             selected:
                 _typeFilter == _CashFlowTypeFilter.all &&
                 _selectedCategoryId == null,
@@ -710,7 +711,7 @@ class _CashFlowPageState extends State<CashFlowPage> {
           ),
           const SizedBox(width: 7),
           _FilterChipPill(
-            label: 'Expenses',
+            label: tr('Expenses', 'Pengeluaran'),
             vIcon: PinotVectorIcon.arrowUpRight,
             selected: _typeFilter == _CashFlowTypeFilter.expense,
             onTap: () => setState(() {
@@ -721,7 +722,7 @@ class _CashFlowPageState extends State<CashFlowPage> {
           ),
           const SizedBox(width: 7),
           _FilterChipPill(
-            label: 'Income',
+            label: tr('Income', 'Pemasukan'),
             vIcon: PinotVectorIcon.arrowDownLeft,
             selected: _typeFilter == _CashFlowTypeFilter.income,
             onTap: () => setState(() {
@@ -731,14 +732,18 @@ class _CashFlowPageState extends State<CashFlowPage> {
             }),
           ),
           const SizedBox(width: 10),
-          Container(width: 1, height: 18, color: PinotColors.outline),
+          Container(
+            width: 1,
+            height: 18,
+            color: PinotPalette.of(context).border,
+          ),
           const SizedBox(width: 10),
           ...store.categories.map((cat) {
             final isSelected = _selectedCategoryId == cat.id;
             return Padding(
               padding: const EdgeInsets.only(right: 7),
               child: _FilterChipPill(
-                label: cat.name,
+                label: AppLocale.instance.categoryLabel(cat.id, cat.name),
                 vIcon: categoryVectorIcon(cat.id),
                 selected: isSelected,
                 onTap: () => setState(() {
@@ -753,6 +758,7 @@ class _CashFlowPageState extends State<CashFlowPage> {
   }
 
   Widget _buildEmptyState(BuildContext context, CashFlowStore store) {
+    final p = PinotPalette.of(context);
     final hasActiveFilter =
         _searchCtrl.text.isNotEmpty ||
         _typeFilter != _CashFlowTypeFilter.all ||
@@ -764,10 +770,10 @@ class _CashFlowPageState extends State<CashFlowPage> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const PinotIconBadge(
+            PinotIconBadge(
               icon: PinotVectorIcon.cashFlow,
-              iconColor: PinotColors.primary,
-              backgroundColor: PinotColors.lightBlue,
+              iconColor: p.accent,
+              backgroundColor: p.accentSoftBg,
               boxSize: 56,
               iconSize: 26,
               radius: 16,
@@ -775,23 +781,32 @@ class _CashFlowPageState extends State<CashFlowPage> {
             const SizedBox(height: 14),
             Text(
               hasActiveFilter
-                  ? 'No matching transactions'
-                  : 'No cash flow in ${store.selectedMonthLabel}',
+                  ? tr('No matching transactions', 'Tidak ada transaksi cocok')
+                  : tr(
+                      'No cash flow in ${store.selectedMonthLabel}',
+                      'Belum ada arus kas di ${store.selectedMonthLabel}',
+                    ),
               style: GoogleFonts.plusJakartaSans(
                 fontSize: 15,
                 fontWeight: FontWeight.w800,
-                color: PinotColors.darkNavy,
+                color: p.textPrimary,
               ),
             ),
             const SizedBox(height: 6),
             Text(
               hasActiveFilter
-                  ? 'Try clearing your search keyword or active category filter.'
-                  : 'Add an income/expense or scan a QRIS receipt to start tracking.',
+                  ? tr(
+                      'Try clearing your search keyword or active category filter.',
+                      'Coba hapus kata kunci pencarian atau filter kategori yang aktif.',
+                    )
+                  : tr(
+                      'Add an income/expense or scan a QRIS receipt to start tracking.',
+                      'Tambahkan pemasukan/pengeluaran atau scan struk QRIS untuk mulai mencatat.',
+                    ),
               textAlign: TextAlign.center,
               style: GoogleFonts.instrumentSans(
                 fontSize: 12,
-                color: PinotColors.slateText,
+                color: p.textSecondary,
               ),
             ),
             const SizedBox(height: 16),
@@ -808,14 +823,16 @@ class _CashFlowPageState extends State<CashFlowPage> {
                 }
               },
               style: OutlinedButton.styleFrom(
-                foregroundColor: PinotColors.primary,
-                side: const BorderSide(color: PinotColors.primary),
+                foregroundColor: p.accent,
+                side: BorderSide(color: p.accent),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(11),
                 ),
               ),
               child: Text(
-                hasActiveFilter ? 'Reset Filters' : 'Add First Transaction',
+                hasActiveFilter
+                    ? tr('Reset Filters', 'Reset Filter')
+                    : tr('Add First Transaction', 'Tambah Transaksi Pertama'),
                 style: GoogleFonts.plusJakartaSans(
                   fontSize: 12,
                   fontWeight: FontWeight.w700,

@@ -601,6 +601,70 @@ class CashFlowRepository:
             conn.commit()
         return cleaned
 
+    def get_preferences(self) -> dict[str, Any]:
+        defaults: dict[str, Any] = {
+            "theme_mode": "system",
+            "language": "en",
+            "sound_enabled": True,
+            "hide_balance": False,
+            "onboarding_completed": False,
+            "savings_goals": [],
+        }
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT value FROM settings WHERE key = 'user_preferences'"
+            ).fetchone()
+            if not row:
+                return defaults
+            try:
+                parsed = json.loads(row["value"])
+                if isinstance(parsed, dict):
+                    defaults.update(parsed)
+            except (ValueError, TypeError):
+                pass
+            return defaults
+
+    def update_preferences(self, patch: dict[str, Any]) -> dict[str, Any]:
+        current = self.get_preferences()
+        if "theme_mode" in patch and patch["theme_mode"] in ("system", "light", "dark"):
+            current["theme_mode"] = patch["theme_mode"]
+        if "language" in patch and patch["language"] in ("en", "id"):
+            current["language"] = patch["language"]
+        if "sound_enabled" in patch:
+            current["sound_enabled"] = bool(patch["sound_enabled"])
+        if "hide_balance" in patch:
+            current["hide_balance"] = bool(patch["hide_balance"])
+        if "onboarding_completed" in patch:
+            current["onboarding_completed"] = bool(patch["onboarding_completed"])
+        if "savings_goals" in patch and isinstance(patch["savings_goals"], list):
+            sanitized_goals = []
+            for g in patch["savings_goals"]:
+                if not isinstance(g, dict):
+                    continue
+                title = str(g.get("title", "")).strip()
+                target = int(g.get("target_rp", 0) or 0)
+                saved = max(0, int(g.get("saved_rp", 0) or 0))
+                if title and target > 0:
+                    sanitized_goals.append(
+                        {
+                            "id": str(g.get("id", "")),
+                            "title": title,
+                            "target_rp": target,
+                            "saved_rp": saved,
+                            "color_hex": str(g.get("color_hex", "#2563EB")),
+                        }
+                    )
+            current["savings_goals"] = sanitized_goals
+
+        with self._connect() as conn:
+            conn.execute(
+                "INSERT INTO settings (key, value) VALUES ('user_preferences', ?) "
+                "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                (json.dumps(current, ensure_ascii=False),),
+            )
+            conn.commit()
+        return current
+
     # ------------------------------------------------------------------
     # Authentication (delegated to auth_engine)
     # ------------------------------------------------------------------
@@ -958,6 +1022,7 @@ class CashFlowRepository:
             "user_name": self.get_user_name(),
             "monthly_budget_rp": self.get_monthly_budget(),
             "alert_thresholds": self.get_alert_thresholds(),
+            "preferences": self.get_preferences(),
             "categories": self.list_categories(),
             "transactions": self.list_transactions(),
             "analytics": analytics,
@@ -1257,6 +1322,7 @@ def make_handler(repo: CashFlowRepository) -> type[BaseHTTPRequestHandler]:
                         "user_name": data_repo.get_user_name(),
                         "monthly_budget_rp": data_repo.get_monthly_budget(),
                         "alert_thresholds": data_repo.get_alert_thresholds(),
+                        "preferences": data_repo.get_preferences(),
                     },
                 )
                 return
@@ -1442,12 +1508,15 @@ def make_handler(repo: CashFlowRepository) -> type[BaseHTTPRequestHandler]:
                         body["alert_thresholds"], list
                     ):
                         data_repo.set_alert_thresholds(body["alert_thresholds"])
+                    if "preferences" in body and isinstance(body["preferences"], dict):
+                        data_repo.update_preferences(body["preferences"])
                     self._send_json(
                         HTTPStatus.OK,
                         {
                             "user_name": data_repo.get_user_name(),
                             "monthly_budget_rp": data_repo.get_monthly_budget(),
                             "alert_thresholds": data_repo.get_alert_thresholds(),
+                            "preferences": data_repo.get_preferences(),
                         },
                     )
                     return

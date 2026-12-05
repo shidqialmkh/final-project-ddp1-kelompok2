@@ -9,6 +9,7 @@ import 'cashflow_store.dart';
 import 'home_page.dart';
 import 'pinot_icons.dart';
 import 'pinot_logo.dart';
+import 'transaction_sheets.dart';
 
 class MainShell extends StatefulWidget {
   final int initialIndex;
@@ -26,11 +27,20 @@ class _MainShellState extends State<MainShell> {
   OverlayEntry? _alertOverlayEntry;
   Timer? _alertOverlayTimer;
 
+  bool _onboardingPrompted = false;
+
   @override
   void initState() {
     super.initState();
     _currentIndex = widget.initialIndex;
     _store.addListener(_onStoreChanged);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (!_onboardingPrompted && !_store.onboardingCompleted) {
+        _onboardingPrompted = true;
+        showPinotOnboardingSheet(context, store: _store);
+      }
+    });
   }
 
   @override
@@ -628,7 +638,7 @@ class _SettingPlaceholderView extends StatelessWidget {
                       children: [
                         Expanded(
                           child: GestureDetector(
-                            onTap: () => locale.setLanguage(PinotLanguage.id),
+                            onTap: () => store.setLanguage(PinotLanguage.id),
                             child: AnimatedContainer(
                               duration: const Duration(milliseconds: 160),
                               padding: const EdgeInsets.symmetric(vertical: 10),
@@ -657,7 +667,7 @@ class _SettingPlaceholderView extends StatelessWidget {
                         ),
                         Expanded(
                           child: GestureDetector(
-                            onTap: () => locale.setLanguage(PinotLanguage.en),
+                            onTap: () => store.setLanguage(PinotLanguage.en),
                             child: AnimatedContainer(
                               duration: const Duration(milliseconds: 160),
                               padding: const EdgeInsets.symmetric(vertical: 10),
@@ -727,6 +737,34 @@ class _SettingPlaceholderView extends StatelessWidget {
                   SizedBox(
                     width: double.infinity,
                     height: 44,
+                    child: OutlinedButton.icon(
+                      onPressed: () =>
+                          showPinotOnboardingSheet(context, store: store),
+                      icon: Icon(
+                        Icons.auto_awesome_rounded,
+                        size: 16,
+                        color: p.accent,
+                      ),
+                      label: Text(
+                        tr('Quick Setup Guide', 'Panduan Pengaturan Awal'),
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: p.accent,
+                        side: BorderSide(color: p.border),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(11),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 44,
                     child: OutlinedButton(
                       onPressed: () async {
                         await store.logoutFromPython();
@@ -770,4 +808,487 @@ class _SettingPlaceholderView extends StatelessWidget {
       },
     );
   }
+}
+
+/// Interactive 3-step onboarding sheet for first-time users:
+/// Step 1: Language (ID/EN) & Theme (Auto/Light/Dark)
+/// Step 2: Monthly Budget & Alert Thresholds
+/// Step 3: Try Scan QRIS or Start Tracking
+Future<void> showPinotOnboardingSheet(
+  BuildContext context, {
+  required CashFlowStore store,
+}) async {
+  int step = 0;
+  final budgetCtrl = TextEditingController(
+    text: store.monthlyBudgetRp > 0
+        ? store.monthlyBudgetRp.toString()
+        : '2500000',
+  );
+
+  await showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: Colors.transparent,
+    builder: (ctx) {
+      return StatefulBuilder(
+        builder: (ctx, setSheetState) {
+          return ListenableBuilder(
+            listenable: Listenable.merge([store, AppLocale.instance]),
+            builder: (ctx, _) {
+              final p = PinotPalette.of(ctx);
+              final locale = AppLocale.instance;
+              final inset = MediaQuery.of(ctx).viewInsets.bottom;
+
+              return Container(
+                padding: EdgeInsets.fromLTRB(20, 14, 20, inset + 24),
+                decoration: BoxDecoration(
+                  color: p.modalBg,
+                  borderRadius: const BorderRadius.vertical(
+                    top: Radius.circular(24),
+                  ),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 42,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: p.border,
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+
+                    // Progress indicator + Skip
+                    Row(
+                      children: [
+                        for (int i = 0; i < 3; i++)
+                          Expanded(
+                            child: Container(
+                              height: 4,
+                              margin: EdgeInsets.only(right: i < 2 ? 6 : 0),
+                              decoration: BoxDecoration(
+                                color: i <= step ? p.accent : p.border,
+                                borderRadius: BorderRadius.circular(99),
+                              ),
+                            ),
+                          ),
+                        const SizedBox(width: 12),
+                        TextButton(
+                          onPressed: () {
+                            store.markOnboardingCompleted();
+                            Navigator.pop(ctx);
+                          },
+                          style: TextButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(horizontal: 6),
+                            minimumSize: const Size(0, 28),
+                          ),
+                          child: Text(
+                            tr('Skip', 'Lewati'),
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                              color: p.textSecondary,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+
+                    if (step == 0) ...[
+                      Text(
+                        tr('Welcome to PINOT!', 'Selamat Datang di PINOT!'),
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800,
+                          color: p.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        tr(
+                          'Step 1 of 3 · Pick your preferred language and theme.',
+                          'Langkah 1 dari 3 · Pilih bahasa dan tema tampilan favoritmu.',
+                        ),
+                        style: GoogleFonts.instrumentSans(
+                          fontSize: 12,
+                          color: p.textSecondary,
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      Text(
+                        tr('Language', 'Bahasa'),
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: p.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Container(
+                        padding: const EdgeInsets.all(4),
+                        decoration: BoxDecoration(
+                          color: p.nestedBg,
+                          borderRadius: BorderRadius.circular(11),
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: GestureDetector(
+                                onTap: () => store.setLanguage(PinotLanguage.id),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 9,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: locale.isIndonesian
+                                        ? p.accent
+                                        : Colors.transparent,
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: Center(
+                                    child: Text(
+                                      'Bahasa Indonesia',
+                                      style: GoogleFonts.plusJakartaSans(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                        color: locale.isIndonesian
+                                            ? (p.isDark
+                                                  ? const Color(0xFF121212)
+                                                  : Colors.white)
+                                            : p.textSecondary,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            Expanded(
+                              child: GestureDetector(
+                                onTap: () => store.setLanguage(PinotLanguage.en),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 9,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: locale.isEnglish
+                                        ? p.accent
+                                        : Colors.transparent,
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: Center(
+                                    child: Text(
+                                      'English',
+                                      style: GoogleFonts.plusJakartaSans(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                        color: locale.isEnglish
+                                            ? (p.isDark
+                                                  ? const Color(0xFF121212)
+                                                  : Colors.white)
+                                            : p.textSecondary,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      Text(
+                        tr('Appearance', 'Tema Tampilan'),
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: p.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Container(
+                        padding: const EdgeInsets.all(4),
+                        decoration: BoxDecoration(
+                          color: p.nestedBg,
+                          borderRadius: BorderRadius.circular(11),
+                        ),
+                        child: Row(
+                          children: [
+                            for (final entry in [
+                              (ThemeMode.system, tr('Auto', 'Otomatis')),
+                              (ThemeMode.light, tr('Light', 'Terang')),
+                              (ThemeMode.dark, tr('Dark', 'Gelap')),
+                            ])
+                              Expanded(
+                                child: GestureDetector(
+                                  onTap: () => store.setThemeMode(entry.$1),
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 9,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: store.themeMode == entry.$1
+                                          ? p.accent
+                                          : Colors.transparent,
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    child: Center(
+                                      child: Text(
+                                        entry.$2,
+                                        style: GoogleFonts.plusJakartaSans(
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: store.themeMode == entry.$1
+                                              ? (p.isDark
+                                                    ? const Color(0xFF121212)
+                                                    : Colors.white)
+                                              : p.textSecondary,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ] else if (step == 1) ...[
+                      Text(
+                        tr('Set Monthly Budget', 'Atur Budget Bulanan'),
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800,
+                          color: p.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        tr(
+                          'Step 2 of 3 · Set your spending limit and alert percentages.',
+                          'Langkah 2 dari 3 · Tentukan batas pengeluaran & persentase peringatan.',
+                        ),
+                        style: GoogleFonts.instrumentSans(
+                          fontSize: 12,
+                          color: p.textSecondary,
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      TextField(
+                        controller: budgetCtrl,
+                        keyboardType: TextInputType.number,
+                        style: GoogleFonts.sourceCodePro(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          color: p.textPrimary,
+                        ),
+                        decoration: InputDecoration(
+                          prefixText: 'Rp ',
+                          filled: true,
+                          fillColor: p.nestedBg,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 8,
+                        children: [
+                          for (final preset in const [1500000, 2500000, 5000000])
+                            ActionChip(
+                              backgroundColor: p.nestedBg,
+                              side: BorderSide(color: p.border),
+                              label: Text(
+                                formatCompactRupiah(preset),
+                                style: GoogleFonts.sourceCodePro(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: p.accent,
+                                ),
+                              ),
+                              onPressed: () {
+                                budgetCtrl.text = preset.toString();
+                              },
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: CashFlowStore.availableAlertThresholds.map((
+                          pct,
+                        ) {
+                          final enabled = store.alertThresholds.contains(pct);
+                          return InkWell(
+                            onTap: () => store.toggleAlertThreshold(pct),
+                            borderRadius: BorderRadius.circular(20),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 7,
+                              ),
+                              decoration: BoxDecoration(
+                                color: enabled ? p.accentSoftBg : p.nestedBg,
+                                borderRadius: BorderRadius.circular(20),
+                                border: Border.all(
+                                  color: enabled ? p.accent : p.border,
+                                ),
+                              ),
+                              child: Text(
+                                '${enabled ? '✓ ' : ''}$pct%',
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: enabled ? p.accent : p.textSecondary,
+                                ),
+                              ),
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                    ] else ...[
+                      Center(
+                        child: PinotIconBadge(
+                          icon: PinotVectorIcon.qrisScan,
+                          iconColor: p.accent,
+                          backgroundColor: p.accentSoftBg,
+                          boxSize: 56,
+                          iconSize: 26,
+                          radius: 16,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Center(
+                        child: Text(
+                          tr("You're All Set!", 'Semua Siap Digunakan!'),
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                            color: p.textPrimary,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Center(
+                        child: Text(
+                          tr(
+                            'Try scanning your first QRIS receipt or start tracking manually right away.',
+                            'Coba scan struk QRIS pertamamu atau langsung mulai mencatat transaksi.',
+                          ),
+                          textAlign: TextAlign.center,
+                          style: GoogleFonts.instrumentSans(
+                            fontSize: 12,
+                            color: p.textSecondary,
+                          ),
+                        ),
+                      ),
+                    ],
+
+                    const SizedBox(height: 18),
+                    Row(
+                      children: [
+                        if (step > 0) ...[
+                          OutlinedButton(
+                            onPressed: () => setSheetState(() => step--),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: p.textPrimary,
+                              side: BorderSide(color: p.border),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(11),
+                              ),
+                            ),
+                            child: Text(tr('Back', 'Kembali')),
+                          ),
+                          const SizedBox(width: 10),
+                        ],
+                        Expanded(
+                          child: ElevatedButton(
+                            onPressed: () {
+                              if (step == 1) {
+                                final parsed =
+                                    int.tryParse(
+                                      budgetCtrl.text.replaceAll(
+                                        RegExp(r'[^0-9]'),
+                                        '',
+                                      ),
+                                    ) ??
+                                    0;
+                                if (parsed > 0) {
+                                  store.setMonthlyBudget(parsed);
+                                }
+                              }
+                              if (step < 2) {
+                                setSheetState(() => step++);
+                              } else {
+                                store.markOnboardingCompleted();
+                                Navigator.pop(ctx);
+                                showQrisScannerSheet(context, store: store);
+                              }
+                            },
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: p.accent,
+                              foregroundColor: p.isDark
+                                  ? const Color(0xFF121212)
+                                  : Colors.white,
+                              elevation: 0,
+                              padding: const EdgeInsets.symmetric(vertical: 12),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(11),
+                              ),
+                            ),
+                            child: Text(
+                              step < 2
+                                  ? tr('Next →', 'Lanjut →')
+                                  : tr('Try Scan QRIS', 'Coba Scan Struk'),
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ),
+                        if (step == 2) ...[
+                          const SizedBox(width: 8),
+                          OutlinedButton(
+                            onPressed: () {
+                              store.markOnboardingCompleted();
+                              Navigator.pop(ctx);
+                            },
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: p.textPrimary,
+                              side: BorderSide(color: p.border),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 12,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(11),
+                              ),
+                            ),
+                            child: Text(
+                              tr('Start', 'Mulai'),
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ],
+                ),
+              );
+            },
+          );
+        },
+      );
+    },
+  );
 }

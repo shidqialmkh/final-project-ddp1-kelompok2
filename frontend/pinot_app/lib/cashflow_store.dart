@@ -521,6 +521,7 @@ class CashFlowStore extends ChangeNotifier {
   BudgetAlertNotification? _pendingPopupAlert;
   bool _soundEnabled = true;
   bool _hideBalance = false;
+  bool _onboardingCompleted = false;
   ThemeMode _themeMode = ThemeMode.system;
   final List<PinotSavingsGoal> _savingsGoals = [];
   String _userName = 'Nadia Kusuma';
@@ -607,19 +608,70 @@ class CashFlowStore extends ChangeNotifier {
   bool get hasPendingPopupAlert => _pendingPopupAlert != null;
   bool get soundEnabled => _soundEnabled;
   bool get hideBalance => _hideBalance;
+  bool get onboardingCompleted => _onboardingCompleted;
   ThemeMode get themeMode => _themeMode;
   bool get isDarkMode => _themeMode == ThemeMode.dark;
   List<PinotSavingsGoal> get savingsGoals => List.unmodifiable(_savingsGoals);
   String get userName => _userName;
 
+  void _syncPreferencesPatch(Map<String, dynamic> patch) {
+    unawaited(
+      _persistence.requestPythonJson(
+        'POST',
+        '/api/profile',
+        body: {'preferences': patch},
+      ),
+    );
+  }
+
+  List<Map<String, dynamic>> _serializeSavingsGoals() {
+    return _savingsGoals
+        .map(
+          (g) => {
+            'id': g.id,
+            'title': g.title,
+            'target_rp': g.targetRp,
+            'saved_rp': g.savedRp,
+            'color_hex': _colorToHex(g.color),
+          },
+        )
+        .toList();
+  }
+
+  void setLanguage(PinotLanguage lang) {
+    AppLocale.instance.setLanguage(lang);
+    _syncPreferencesPatch({'language': lang == PinotLanguage.id ? 'id' : 'en'});
+  }
+
+  void toggleLanguage() {
+    final next = AppLocale.instance.isIndonesian
+        ? PinotLanguage.en
+        : PinotLanguage.id;
+    setLanguage(next);
+  }
+
+  void markOnboardingCompleted() {
+    if (_onboardingCompleted) return;
+    _onboardingCompleted = true;
+    _syncPreferencesPatch({'onboarding_completed': true});
+    notifyListeners();
+  }
+
   void toggleHideBalance() {
     _hideBalance = !_hideBalance;
+    _syncPreferencesPatch({'hide_balance': _hideBalance});
     notifyListeners();
   }
 
   void setThemeMode(ThemeMode mode) {
     if (_themeMode == mode) return;
     _themeMode = mode;
+    final modeStr = switch (mode) {
+      ThemeMode.light => 'light',
+      ThemeMode.dark => 'dark',
+      ThemeMode.system => 'system',
+    };
+    _syncPreferencesPatch({'theme_mode': modeStr});
     notifyListeners();
   }
 
@@ -650,6 +702,7 @@ class CashFlowStore extends ChangeNotifier {
       ),
     );
     playSound('success');
+    _syncPreferencesPatch({'savings_goals': _serializeSavingsGoals()});
     notifyListeners();
   }
 
@@ -660,11 +713,13 @@ class CashFlowStore extends ChangeNotifier {
     final current = _savingsGoals[idx];
     _savingsGoals[idx] = current.copyWith(savedRp: current.savedRp + amountRp);
     playSound('success');
+    _syncPreferencesPatch({'savings_goals': _serializeSavingsGoals()});
     notifyListeners();
   }
 
   void deleteSavingsGoal(String goalId) {
     _savingsGoals.removeWhere((g) => g.id == goalId);
+    _syncPreferencesPatch({'savings_goals': _serializeSavingsGoals()});
     notifyListeners();
   }
 
@@ -674,6 +729,7 @@ class CashFlowStore extends ChangeNotifier {
     if (enabled) {
       _persistence.playFeedbackSound('success');
     }
+    _syncPreferencesPatch({'sound_enabled': enabled});
     notifyListeners();
   }
 
@@ -754,6 +810,53 @@ class CashFlowStore extends ChangeNotifier {
                 .whereType<int>()
                 .where((v) => v >= 1 && v <= 200),
           );
+      }
+
+      final pyPrefs = data['preferences'] as Map?;
+      if (pyPrefs != null) {
+        final mode = pyPrefs['theme_mode']?.toString();
+        if (mode == 'light') {
+          _themeMode = ThemeMode.light;
+        } else if (mode == 'dark') {
+          _themeMode = ThemeMode.dark;
+        } else if (mode == 'system') {
+          _themeMode = ThemeMode.system;
+        }
+        final lang = pyPrefs['language']?.toString();
+        if (lang == 'id') {
+          AppLocale.instance.setLanguage(PinotLanguage.id);
+        } else if (lang == 'en') {
+          AppLocale.instance.setLanguage(PinotLanguage.en);
+        }
+        if (pyPrefs['sound_enabled'] is bool) {
+          _soundEnabled = pyPrefs['sound_enabled'] as bool;
+        }
+        if (pyPrefs['hide_balance'] is bool) {
+          _hideBalance = pyPrefs['hide_balance'] as bool;
+        }
+        if (pyPrefs['onboarding_completed'] is bool) {
+          _onboardingCompleted = pyPrefs['onboarding_completed'] as bool;
+        }
+        final rawGoals = pyPrefs['savings_goals'] as List<dynamic>?;
+        if (rawGoals != null) {
+          _savingsGoals
+            ..clear()
+            ..addAll(
+              rawGoals.whereType<Map>().map((g) {
+                final m = Map<String, dynamic>.from(g);
+                return PinotSavingsGoal(
+                  id: (m['id'] ?? '').toString(),
+                  title: (m['title'] ?? '').toString(),
+                  targetRp: (m['target_rp'] as num?)?.toInt() ?? 0,
+                  savedRp: (m['saved_rp'] as num?)?.toInt() ?? 0,
+                  color: _parseHexColor(
+                    (m['color_hex'] ?? '#2563EB').toString(),
+                  ),
+                  icon: Icons.savings_rounded,
+                );
+              }).where((g) => g.title.isNotEmpty && g.targetRp > 0),
+            );
+        }
       }
 
       final pyCats = data['categories'] as List<dynamic>?;
