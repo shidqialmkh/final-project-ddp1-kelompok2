@@ -315,8 +315,7 @@ class WelcomePage extends StatelessWidget {
                     Navigator.push(
                       context,
                       MaterialPageRoute(
-                        builder: (context) =>
-                            const LoginPage(showRegister: true),
+                        builder: (context) => const RegisterPage(),
                       ),
                     );
                   },

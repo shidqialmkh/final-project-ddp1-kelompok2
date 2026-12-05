@@ -21,18 +21,16 @@ class LoginPage extends StatefulWidget {
   State<LoginPage> createState() => _LoginPageState();
 }
 
+class RegisterPage extends LoginPage {
+  const RegisterPage({super.key}) : super(showRegister: true);
+}
+
 class _LoginPageState extends State<LoginPage> {
   bool obscurePassword = true;
   bool _isSubmitting = false;
-  late bool isLogin;
+  bool get isLogin => !widget.showRegister;
 
   final _formKey = GlobalKey<FormState>();
-
-  @override
-  void initState() {
-    super.initState();
-    isLogin = !widget.showRegister;
-  }
 
   final fullNameController = TextEditingController();
   final emailController = TextEditingController();
@@ -120,21 +118,6 @@ class _LoginPageState extends State<LoginPage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Container(
-                          padding: const EdgeInsets.all(4),
-                          decoration: BoxDecoration(
-                            color: background,
-                            borderRadius: BorderRadius.circular(11),
-                          ),
-                          child: Row(
-                            children: [
-                              _buildTab('Sign In', true),
-                              _buildTab('Create Account', false),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 20),
-
                         if (!isLogin) ...[
                           _buildLabel('Full name'),
                           _buildInput(
@@ -373,41 +356,6 @@ class _LoginPageState extends State<LoginPage> {
                   ),
                 ),
               ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildTab(String label, bool loginTab) {
-    final selected = isLogin == loginTab;
-
-    return Expanded(
-      child: GestureDetector(
-        onTap: () {
-          setState(() {
-            isLogin = loginTab;
-            fullNameController.clear();
-            emailController.clear();
-            passwordController.clear();
-            confirmPasswordController.clear();
-          });
-        },
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 11),
-          decoration: BoxDecoration(
-            color: selected ? Colors.white : Colors.transparent,
-            borderRadius: BorderRadius.circular(9),
-          ),
-          child: Center(
-            child: Text(
-              label,
-              style: GoogleFonts.plusJakartaSans(
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-                color: selected ? darkNavy : const Color(0xFF6F778E),
-              ),
             ),
           ),
         ),
