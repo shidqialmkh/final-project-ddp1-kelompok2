@@ -936,9 +936,26 @@ class CashFlowStore extends ChangeNotifier {
     );
   }
 
+  DateTime get currentCalendarMonth {
+    final now = DateTime.now();
+    return DateTime(now.year, now.month);
+  }
+
+  /// True only when the selected month is strictly before the current calendar month.
+  /// Future months (e.g. next month before it actually begins) cannot be opened.
+  bool get canGoToNextMonth => _selectedMonth.isBefore(currentCalendarMonth);
+
   void selectMonth(int year, int month) {
-    if (_selectedMonth.year == year && _selectedMonth.month == month) return;
-    _selectedMonth = DateTime(year, month);
+    final maxMonth = currentCalendarMonth;
+    var target = DateTime(year, month);
+    if (target.isAfter(maxMonth)) {
+      target = maxMonth;
+    }
+    if (_selectedMonth.year == target.year &&
+        _selectedMonth.month == target.month) {
+      return;
+    }
+    _selectedMonth = target;
     _pythonAnalytics = null;
     notifyListeners();
     unawaited(_refreshPythonAnalyticsOnly());
@@ -954,10 +971,19 @@ class CashFlowStore extends ChangeNotifier {
   }
 
   void shiftMonth(int deltaMonths) {
-    _selectedMonth = DateTime(
+    final maxMonth = currentCalendarMonth;
+    var target = DateTime(
       _selectedMonth.year,
       _selectedMonth.month + deltaMonths,
     );
+    if (target.isAfter(maxMonth)) {
+      target = maxMonth;
+    }
+    if (_selectedMonth.year == target.year &&
+        _selectedMonth.month == target.month) {
+      return;
+    }
+    _selectedMonth = target;
     _pythonAnalytics = null;
     notifyListeners();
     unawaited(_refreshPythonAnalyticsOnly());
@@ -1334,14 +1360,12 @@ class CashFlowStore extends ChangeNotifier {
 
   List<MonthlyRecapPoint> get crossMonthRecap => getCrossMonthRecap(monthsCount: 6);
 
-  /// Returns a 12-month (or [monthsCount]-month) recap anchored at the latest
-  /// of `DateTime.now()` and `_selectedMonth`, so newer months like the current
-  /// month never disappear when the user inspects an earlier month.
+  /// Returns a 12-month (or [monthsCount]-month) recap ending at the current
+  /// calendar month (`DateTime.now()`), so future months that have not started
+  /// yet are never shown until the calendar actually reaches them.
   List<MonthlyRecapPoint> getAvailableMonthsRecap({int monthsCount = 12}) {
     final clampedCount = monthsCount.clamp(2, 12);
-    final now = DateTime.now();
-    final nowMonth = DateTime(now.year, now.month);
-    final anchor = _selectedMonth.isAfter(nowMonth) ? _selectedMonth : nowMonth;
+    final anchor = currentCalendarMonth;
 
     const monthShort = [
       'Jan',

@@ -2351,13 +2351,15 @@ class _MonthSwitcherPill extends StatelessWidget {
           ),
           InkWell(
             borderRadius: BorderRadius.circular(14),
-            onTap: () => store.shiftMonth(1),
-            child: const Padding(
-              padding: EdgeInsets.all(4),
+            onTap: store.canGoToNextMonth ? () => store.shiftMonth(1) : null,
+            child: Padding(
+              padding: const EdgeInsets.all(4),
               child: PinotIcon(
                 PinotVectorIcon.chevronRight,
                 size: 14,
-                color: PinotColors.darkNavy,
+                color: store.canGoToNextMonth
+                    ? PinotColors.darkNavy
+                    : PinotColors.outline,
               ),
             ),
           ),

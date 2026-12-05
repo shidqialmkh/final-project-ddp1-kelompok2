@@ -61,5 +61,14 @@ void main() {
     final xmlExcel = store.buildLocalExcelXmlExport();
     expect(xmlExcel, contains('Worksheet ss:Name="Transactions"'));
     expect(xmlExcel, contains('Worksheet ss:Name="Monthly Recap"'));
+
+    // Cannot navigate past the current calendar month
+    final curr = store.currentCalendarMonth;
+    store.selectMonth(curr.year, curr.month);
+    expect(store.canGoToNextMonth, isFalse);
+    store.shiftMonth(1);
+    expect(store.selectedMonth, curr);
+    store.selectMonth(curr.year + 1, 1);
+    expect(store.selectedMonth, curr);
   });
 }

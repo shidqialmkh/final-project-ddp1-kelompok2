@@ -323,14 +323,18 @@ class _CashFlowPageState extends State<CashFlowPage> {
                 ),
               ),
               InkWell(
-                onTap: () => store.shiftMonth(1),
+                onTap: store.canGoToNextMonth
+                    ? () => store.shiftMonth(1)
+                    : null,
                 borderRadius: BorderRadius.circular(14),
-                child: const Padding(
-                  padding: EdgeInsets.all(4),
+                child: Padding(
+                  padding: const EdgeInsets.all(4),
                   child: PinotIcon(
                     PinotVectorIcon.chevronRight,
                     size: 14,
-                    color: PinotColors.darkNavy,
+                    color: store.canGoToNextMonth
+                        ? PinotColors.darkNavy
+                        : PinotColors.outline,
                   ),
                 ),
               ),
