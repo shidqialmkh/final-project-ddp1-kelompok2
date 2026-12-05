@@ -485,7 +485,20 @@ class CashFlowRepository:
                 )
                 """
             )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS savings_goals (
+                    id TEXT PRIMARY KEY,
+                    title TEXT NOT NULL,
+                    target_rp INTEGER NOT NULL CHECK (target_rp > 0),
+                    saved_rp INTEGER NOT NULL DEFAULT 0 CHECK (saved_rp >= 0),
+                    color_hex TEXT NOT NULL DEFAULT '#2563EB',
+                    created_at TEXT NOT NULL
+                )
+                """
+            )
             init_auth_tables(conn)
+            self._migrate_legacy_savings_goals(conn)
             conn.execute(
                 "INSERT OR IGNORE INTO settings (key, value) VALUES ('monthly_budget_rp', '2500000')"
             )
@@ -501,6 +514,49 @@ class CashFlowRepository:
                     (cat["id"], cat["name"], cat["type"], cat["color_hex"]),
                 )
             conn.commit()
+
+    @staticmethod
+    def _migrate_legacy_savings_goals(conn: sqlite3.Connection) -> None:
+        """One-time migration of legacy savings_goals stored in settings.user_preferences."""
+        existing_cnt = conn.execute(
+            "SELECT COUNT(*) AS cnt FROM savings_goals"
+        ).fetchone()["cnt"]
+        if int(existing_cnt) > 0:
+            return
+        row = conn.execute(
+            "SELECT value FROM settings WHERE key = 'user_preferences'"
+        ).fetchone()
+        if not row:
+            return
+        try:
+            prefs = json.loads(row["value"])
+        except (ValueError, TypeError):
+            return
+        if not isinstance(prefs, dict):
+            return
+        legacy_goals = prefs.get("savings_goals")
+        if not isinstance(legacy_goals, list) or not legacy_goals:
+            return
+        now_iso = datetime.now().isoformat()
+        for idx, g in enumerate(legacy_goals):
+            if not isinstance(g, dict):
+                continue
+            title = str(g.get("title", "")).strip()
+            target_rp = int(g.get("target_rp", 0) or 0)
+            saved_rp = max(0, int(g.get("saved_rp", 0) or 0))
+            if not title or target_rp <= 0:
+                continue
+            goal_id = str(
+                g.get("id") or f"goal_migrated_{idx}_{int(datetime.now().timestamp() * 1000000)}"
+            ).strip()
+            color_hex = str(g.get("color_hex") or "#2563EB").strip() or "#2563EB"
+            conn.execute(
+                """
+                INSERT OR IGNORE INTO savings_goals (id, title, target_rp, saved_rp, color_hex, created_at)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (goal_id, title, target_rp, saved_rp, color_hex, now_iso),
+            )
 
     def seed_demo_data_if_empty(self) -> bool:
         """Populate synthetic transactions in SQLite once if database has never been seeded."""
@@ -873,6 +929,104 @@ class CashFlowRepository:
             return cur.rowcount > 0
 
     # ------------------------------------------------------------------
+    # Savings Goals CRUD (dedicated SQLite table)
+    # ------------------------------------------------------------------
+    def list_savings_goals(self) -> list[dict[str, Any]]:
+        with self._connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT id, title, target_rp, saved_rp, color_hex, created_at
+                FROM savings_goals
+                ORDER BY created_at DESC, rowid DESC
+                """
+            ).fetchall()
+            return [
+                {
+                    "id": r["id"],
+                    "title": r["title"],
+                    "target_rp": int(r["target_rp"]),
+                    "saved_rp": int(r["saved_rp"]),
+                    "color_hex": r["color_hex"],
+                    "created_at": r["created_at"],
+                }
+                for r in rows
+            ]
+
+    def upsert_savings_goal(self, payload: dict[str, Any]) -> dict[str, Any]:
+        goal_id = str(
+            payload.get("id") or f"goal_{int(datetime.now().timestamp() * 1000000)}"
+        ).strip()
+        title = str(payload.get("title") or "").strip()
+        if not title:
+            raise ValueError("Savings goal title cannot be empty.")
+        target_rp = int(payload.get("target_rp", 0))
+        if target_rp <= 0:
+            raise ValueError("Savings goal target_rp must be a positive integer.")
+        saved_rp = int(payload.get("saved_rp", 0))
+        if saved_rp < 0:
+            raise ValueError("Savings goal saved_rp cannot be negative.")
+        color_hex = str(payload.get("color_hex") or "#2563EB").strip() or "#2563EB"
+        created_at = str(payload.get("created_at") or datetime.now().isoformat())
+
+        with self._connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO savings_goals (id, title, target_rp, saved_rp, color_hex, created_at)
+                VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT(id) DO UPDATE SET
+                    title = excluded.title,
+                    target_rp = excluded.target_rp,
+                    saved_rp = excluded.saved_rp,
+                    color_hex = excluded.color_hex
+                """,
+                (goal_id, title, target_rp, saved_rp, color_hex, created_at),
+            )
+            conn.commit()
+            row = conn.execute(
+                "SELECT id, title, target_rp, saved_rp, color_hex, created_at FROM savings_goals WHERE id = ?",
+                (goal_id,),
+            ).fetchone()
+            return {
+                "id": row["id"],
+                "title": row["title"],
+                "target_rp": int(row["target_rp"]),
+                "saved_rp": int(row["saved_rp"]),
+                "color_hex": row["color_hex"],
+                "created_at": row["created_at"],
+            }
+
+    def contribute_savings_goal(self, goal_id: str, amount_rp: int) -> dict[str, Any] | None:
+        amount = int(amount_rp)
+        if amount <= 0:
+            raise ValueError("Contribution amount_rp must be a positive integer.")
+        with self._connect() as conn:
+            cur = conn.execute(
+                "UPDATE savings_goals SET saved_rp = saved_rp + ? WHERE id = ?",
+                (amount, goal_id),
+            )
+            conn.commit()
+            if cur.rowcount == 0:
+                return None
+            row = conn.execute(
+                "SELECT id, title, target_rp, saved_rp, color_hex, created_at FROM savings_goals WHERE id = ?",
+                (goal_id,),
+            ).fetchone()
+            return {
+                "id": row["id"],
+                "title": row["title"],
+                "target_rp": int(row["target_rp"]),
+                "saved_rp": int(row["saved_rp"]),
+                "color_hex": row["color_hex"],
+                "created_at": row["created_at"],
+            }
+
+    def delete_savings_goal(self, goal_id: str) -> bool:
+        with self._connect() as conn:
+            cur = conn.execute("DELETE FROM savings_goals WHERE id = ?", (goal_id,))
+            conn.commit()
+            return cur.rowcount > 0
+
+    # ------------------------------------------------------------------
     # Analytics, Forecasting & Reporting (computed in Python)
     # ------------------------------------------------------------------
     def compute_monthly_summary(
@@ -1028,6 +1182,7 @@ class CashFlowRepository:
             "monthly_budget_rp": self.get_monthly_budget(),
             "alert_thresholds": self.get_alert_thresholds(),
             "preferences": self.get_preferences(),
+            "savings_goals": self.list_savings_goals(),
             "categories": self.list_categories(),
             "transactions": self.list_transactions(),
             "analytics": analytics,
@@ -1336,6 +1491,10 @@ def make_handler(repo: CashFlowRepository) -> type[BaseHTTPRequestHandler]:
                 self._send_json(HTTPStatus.OK, {"items": data_repo.list_categories()})
                 return
 
+            if parsed.path == "/api/savings-goals":
+                self._send_json(HTTPStatus.OK, {"items": data_repo.list_savings_goals()})
+                return
+
             if parsed.path == "/api/transactions":
                 year = int(qs["year"][0]) if "year" in qs else None
                 month = int(qs["month"][0]) if "month" in qs else None
@@ -1531,6 +1690,23 @@ def make_handler(repo: CashFlowRepository) -> type[BaseHTTPRequestHandler]:
                     self._send_json(HTTPStatus.CREATED, created)
                     return
 
+                if parsed.path == "/api/savings-goals":
+                    saved_goal = data_repo.upsert_savings_goal(body)
+                    self._send_json(HTTPStatus.CREATED, saved_goal)
+                    return
+
+                if parsed.path.startswith("/api/savings-goals/") and parsed.path.endswith("/contribute"):
+                    goal_id = parsed.path[len("/api/savings-goals/"):-len("/contribute")].strip("/")
+                    updated_goal = data_repo.contribute_savings_goal(
+                        goal_id,
+                        int(body.get("amount_rp", 0)),
+                    )
+                    if updated_goal is None:
+                        self._send_json(HTTPStatus.NOT_FOUND, {"error": "Savings goal not found"})
+                        return
+                    self._send_json(HTTPStatus.OK, updated_goal)
+                    return
+
                 if parsed.path == "/api/transactions":
                     saved = data_repo.upsert_transaction(body)
                     self._send_json(HTTPStatus.CREATED, saved)
@@ -1596,6 +1772,16 @@ def make_handler(repo: CashFlowRepository) -> type[BaseHTTPRequestHandler]:
                 except ValueError as exc:
                     self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
                 return
+            if parsed.path.startswith("/api/savings-goals/"):
+                goal_id = parsed.path.rsplit("/", 1)[-1]
+                try:
+                    body = self._read_json()
+                    body["id"] = goal_id
+                    saved_goal = data_repo.upsert_savings_goal(body)
+                    self._send_json(HTTPStatus.OK, saved_goal)
+                except ValueError as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                return
             self._send_json(HTTPStatus.NOT_FOUND, {"error": "Endpoint not found"})
 
         def do_DELETE(self) -> None:  # noqa: N802
@@ -1607,6 +1793,11 @@ def make_handler(repo: CashFlowRepository) -> type[BaseHTTPRequestHandler]:
                 tx_id = parsed.path.rsplit("/", 1)[-1]
                 deleted = data_repo.delete_transaction(tx_id)
                 self._send_json(HTTPStatus.OK, {"deleted": deleted, "id": tx_id})
+                return
+            if parsed.path.startswith("/api/savings-goals/"):
+                goal_id = parsed.path.rsplit("/", 1)[-1]
+                deleted = data_repo.delete_savings_goal(goal_id)
+                self._send_json(HTTPStatus.OK, {"deleted": deleted, "id": goal_id})
                 return
             self._send_json(HTTPStatus.NOT_FOUND, {"error": "Endpoint not found"})
 

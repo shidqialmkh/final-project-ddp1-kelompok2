@@ -868,6 +868,54 @@ class PinotCashFlowBackendTest(unittest.TestCase):
             self.assertIn("Dec 2026", sheet2_xml)
             self.assertIn("Nov 2026", sheet2_xml)
 
+    def test_savings_goals_table_crud_and_legacy_migration(self) -> None:
+        created = self.repo.upsert_savings_goal(
+            {
+                "id": "goal_laptop",
+                "title": "Laptop Baru",
+                "target_rp": 10_000_000,
+                "saved_rp": 1_500_000,
+                "color_hex": "#2563EB",
+            }
+        )
+        self.assertEqual(created["id"], "goal_laptop")
+        self.assertEqual(created["saved_rp"], 1_500_000)
+
+        contributed = self.repo.contribute_savings_goal("goal_laptop", 500_000)
+        self.assertIsNotNone(contributed)
+        self.assertEqual(contributed["saved_rp"], 2_000_000)
+        self.assertIsNone(self.repo.contribute_savings_goal("missing_goal", 100_000))
+
+        boot = self.repo.build_bootstrap_payload(2026, 12)
+        self.assertEqual(len(boot["savings_goals"]), 1)
+        self.assertEqual(boot["savings_goals"][0]["saved_rp"], 2_000_000)
+
+        self.assertTrue(self.repo.delete_savings_goal("goal_laptop"))
+        self.assertEqual(self.repo.list_savings_goals(), [])
+
+        # Verify automatic migration from legacy settings.user_preferences JSON
+        legacy_db = Path(self.tmp_dir.name) / "legacy_goals.sqlite3"
+        legacy_repo = CashFlowRepository(legacy_db)
+        legacy_repo.update_preferences(
+            {
+                "savings_goals": [
+                    {
+                        "id": "goal_old_1",
+                        "title": "Dana Darurat",
+                        "target_rp": 5_000_000,
+                        "saved_rp": 750_000,
+                        "color_hex": "#16A34A",
+                    }
+                ]
+            }
+        )
+        reopened = CashFlowRepository(legacy_db)
+        migrated = reopened.list_savings_goals()
+        self.assertEqual(len(migrated), 1)
+        self.assertEqual(migrated[0]["id"], "goal_old_1")
+        self.assertEqual(migrated[0]["title"], "Dana Darurat")
+        self.assertEqual(migrated[0]["saved_rp"], 750_000)
+
 
 if __name__ == "__main__":
     unittest.main()

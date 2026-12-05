@@ -501,6 +501,20 @@ String _colorToHex(Color color) {
   return '#${(r + g + b).toUpperCase()}';
 }
 
+class _PendingSyncOp {
+  final String method;
+  final String path;
+  final Map<String, dynamic>? body;
+  final bool refreshAnalytics;
+
+  const _PendingSyncOp({
+    required this.method,
+    required this.path,
+    this.body,
+    this.refreshAnalytics = false,
+  });
+}
+
 class CashFlowStore extends ChangeNotifier {
   CashFlowStore._internal() {
     _seedInitialData();
@@ -528,6 +542,10 @@ class CashFlowStore extends ChangeNotifier {
   String _userName = 'Nadia Kusuma';
   bool _isPythonEngineConnected = false;
   Map<String, dynamic>? _pythonAnalytics;
+  final List<_PendingSyncOp> _pendingSyncOps = [];
+  bool _isFlushingSync = false;
+  bool _isSyncing = false;
+  String? _lastSyncError;
 
   final List<PinotCategory> _categories = [
     const PinotCategory(
@@ -628,28 +646,115 @@ class CashFlowStore extends ChangeNotifier {
   List<PinotSavingsGoal> get savingsGoals => List.unmodifiable(_savingsGoals);
   String get userName => _userName;
 
-  void _syncPreferencesPatch(Map<String, dynamic> patch) {
-    unawaited(
-      _persistence.requestPythonJson(
-        'POST',
-        '/api/profile',
-        body: {'preferences': patch},
-      ),
-    );
+  int get pendingSyncCount => _pendingSyncOps.length;
+  bool get isSyncing => _isSyncing;
+  String? get lastSyncError => _lastSyncError;
+  bool get hasSyncIssue => _lastSyncError != null || _pendingSyncOps.isNotEmpty;
+
+  void clearSyncError() {
+    if (_lastSyncError == null) return;
+    _lastSyncError = null;
+    notifyListeners();
   }
 
-  List<Map<String, dynamic>> _serializeSavingsGoals() {
-    return _savingsGoals
-        .map(
-          (g) => {
-            'id': g.id,
-            'title': g.title,
-            'target_rp': g.targetRp,
-            'saved_rp': g.savedRp,
-            'color_hex': _colorToHex(g.color),
-          },
-        )
-        .toList();
+  void _enqueueAndSync(
+    String method,
+    String path, {
+    Map<String, dynamic>? body,
+    bool refreshAnalytics = false,
+  }) {
+    _pendingSyncOps.add(
+      _PendingSyncOp(
+        method: method,
+        path: path,
+        body: body,
+        refreshAnalytics: refreshAnalytics,
+      ),
+    );
+    unawaited(_flushPendingSync());
+  }
+
+  Future<bool> _flushPendingSync() async {
+    if (_isFlushingSync) return false;
+    if (_pendingSyncOps.isEmpty) return true;
+    _isFlushingSync = true;
+    _isSyncing = true;
+    notifyListeners();
+
+    bool needAnalyticsRefresh = false;
+    bool needFullResync = false;
+    bool allSucceeded = true;
+
+    try {
+      while (_pendingSyncOps.isNotEmpty) {
+        final op = _pendingSyncOps.first;
+        try {
+          final res = await _persistence.requestPythonJson(
+            op.method,
+            op.path,
+            body: op.body,
+          );
+          if (res == null) {
+            _isPythonEngineConnected = false;
+            _lastSyncError = tr(
+              'Changes not saved to server. Start backend/cashflow_api.py and tap Retry.',
+              'Perubahan belum tersimpan ke server. Pastikan backend/cashflow_api.py aktif lalu ketuk Coba Lagi.',
+            );
+            allSucceeded = false;
+            break;
+          }
+          _isPythonEngineConnected = true;
+          _pendingSyncOps.removeAt(0);
+          if (op.refreshAnalytics) {
+            needAnalyticsRefresh = true;
+          }
+        } on PythonApiException catch (e) {
+          _pendingSyncOps.removeAt(0);
+          _lastSyncError = e.message;
+          needFullResync = true;
+          allSucceeded = false;
+          break;
+        } catch (_) {
+          _isPythonEngineConnected = false;
+          _lastSyncError = tr(
+            'Connection lost while saving changes. Tap Retry to sync.',
+            'Koneksi terputus saat menyimpan perubahan. Ketuk Coba Lagi untuk sinkronisasi.',
+          );
+          allSucceeded = false;
+          break;
+        }
+      }
+
+      if (_pendingSyncOps.isEmpty && allSucceeded) {
+        _lastSyncError = null;
+      }
+    } finally {
+      _isFlushingSync = false;
+      _isSyncing = false;
+      notifyListeners();
+    }
+
+    if (needFullResync) {
+      await refreshFromPythonEngine();
+    } else if (needAnalyticsRefresh) {
+      await _refreshPythonAnalyticsOnly();
+    }
+    return allSucceeded;
+  }
+
+  /// Retries all queued unsynced operations and refreshes data from SQLite.
+  Future<bool> retryPendingSync() async {
+    final flushed = await _flushPendingSync();
+    if (!flushed) return false;
+    return refreshFromPythonEngine();
+  }
+
+  void _syncPreferencesPatch(Map<String, dynamic> patch) {
+    _enqueueAndSync(
+      'POST',
+      '/api/profile',
+      body: {'preferences': patch},
+    );
   }
 
   void setLanguage(PinotLanguage lang) {
@@ -718,19 +823,27 @@ class CashFlowStore extends ChangeNotifier {
   }) {
     final cleaned = title.trim();
     if (cleaned.isEmpty || targetRp <= 0) return;
-    _savingsGoals.insert(
-      0,
-      PinotSavingsGoal(
-        id: 'goal_${DateTime.now().microsecondsSinceEpoch}',
-        title: cleaned,
-        targetRp: targetRp,
-        savedRp: initialSavedRp.clamp(0, targetRp),
-        color: color,
-        icon: icon,
-      ),
+    final goal = PinotSavingsGoal(
+      id: 'goal_${DateTime.now().microsecondsSinceEpoch}',
+      title: cleaned,
+      targetRp: targetRp,
+      savedRp: initialSavedRp.clamp(0, targetRp),
+      color: color,
+      icon: icon,
     );
+    _savingsGoals.insert(0, goal);
     playSound('success');
-    _syncPreferencesPatch({'savings_goals': _serializeSavingsGoals()});
+    _enqueueAndSync(
+      'POST',
+      '/api/savings-goals',
+      body: {
+        'id': goal.id,
+        'title': goal.title,
+        'target_rp': goal.targetRp,
+        'saved_rp': goal.savedRp,
+        'color_hex': _colorToHex(goal.color),
+      },
+    );
     notifyListeners();
   }
 
@@ -741,13 +854,17 @@ class CashFlowStore extends ChangeNotifier {
     final current = _savingsGoals[idx];
     _savingsGoals[idx] = current.copyWith(savedRp: current.savedRp + amountRp);
     playSound('success');
-    _syncPreferencesPatch({'savings_goals': _serializeSavingsGoals()});
+    _enqueueAndSync(
+      'POST',
+      '/api/savings-goals/$goalId/contribute',
+      body: {'amount_rp': amountRp},
+    );
     notifyListeners();
   }
 
   void deleteSavingsGoal(String goalId) {
     _savingsGoals.removeWhere((g) => g.id == goalId);
-    _syncPreferencesPatch({'savings_goals': _serializeSavingsGoals()});
+    _enqueueAndSync('DELETE', '/api/savings-goals/$goalId');
     notifyListeners();
   }
 
@@ -799,6 +916,9 @@ class CashFlowStore extends ChangeNotifier {
     _userName = 'Nadia Kusuma';
     _isPythonEngineConnected = false;
     _pythonAnalytics = null;
+    _pendingSyncOps.clear();
+    _isSyncing = false;
+    _lastSyncError = null;
     notifyListeners();
   }
 
@@ -868,26 +988,29 @@ class CashFlowStore extends ChangeNotifier {
         final confirmedMonth =
             pyPrefs['last_budget_confirmed_month']?.toString() ?? '';
         _lastBudgetConfirmedMonth = confirmedMonth;
-        final rawGoals = pyPrefs['savings_goals'] as List<dynamic>?;
-        if (rawGoals != null) {
-          _savingsGoals
-            ..clear()
-            ..addAll(
-              rawGoals.whereType<Map>().map((g) {
-                final m = Map<String, dynamic>.from(g);
-                return PinotSavingsGoal(
-                  id: (m['id'] ?? '').toString(),
-                  title: (m['title'] ?? '').toString(),
-                  targetRp: (m['target_rp'] as num?)?.toInt() ?? 0,
-                  savedRp: (m['saved_rp'] as num?)?.toInt() ?? 0,
-                  color: _parseHexColor(
-                    (m['color_hex'] ?? '#2563EB').toString(),
-                  ),
-                  icon: Icons.savings_rounded,
-                );
-              }).where((g) => g.title.isNotEmpty && g.targetRp > 0),
-            );
-        }
+      }
+
+      final rawGoals =
+          (data['savings_goals'] as List<dynamic>?) ??
+          (pyPrefs?['savings_goals'] as List<dynamic>?);
+      if (rawGoals != null) {
+        _savingsGoals
+          ..clear()
+          ..addAll(
+            rawGoals.whereType<Map>().map((g) {
+              final m = Map<String, dynamic>.from(g);
+              return PinotSavingsGoal(
+                id: (m['id'] ?? '').toString(),
+                title: (m['title'] ?? '').toString(),
+                targetRp: (m['target_rp'] as num?)?.toInt() ?? 0,
+                savedRp: (m['saved_rp'] as num?)?.toInt() ?? 0,
+                color: _parseHexColor(
+                  (m['color_hex'] ?? '#2563EB').toString(),
+                ),
+                icon: Icons.savings_rounded,
+              );
+            }).where((g) => g.title.isNotEmpty && g.targetRp > 0),
+          );
       }
 
       final pyCats = data['categories'] as List<dynamic>?;
@@ -964,12 +1087,10 @@ class CashFlowStore extends ChangeNotifier {
     final trimmed = name.trim();
     if (trimmed.isNotEmpty) {
       _userName = trimmed;
-      unawaited(
-        _persistence.requestPythonJson(
-          'POST',
-          '/api/profile',
-          body: {'user_name': trimmed},
-        ),
+      _enqueueAndSync(
+        'POST',
+        '/api/profile',
+        body: {'user_name': trimmed},
       );
       notifyListeners();
     }
@@ -1423,21 +1544,13 @@ class CashFlowStore extends ChangeNotifier {
         previousPercent: prevPct,
       );
       notifyListeners();
-      unawaited(_syncBudgetAndRefresh(newLimitRp));
-    }
-  }
-
-  Future<void> _syncBudgetAndRefresh(int limitRp) async {
-    try {
-      final res = await _persistence.requestPythonJson(
+      _enqueueAndSync(
         'POST',
         '/api/budget',
-        body: {'limit_rp': limitRp},
+        body: {'limit_rp': newLimitRp},
+        refreshAnalytics: true,
       );
-      if (res != null) {
-        await _refreshPythonAnalyticsOnly();
-      }
-    } catch (_) {}
+    }
   }
 
   PinotCategory addCustomCategory({
@@ -1457,17 +1570,15 @@ class CashFlowStore extends ChangeNotifier {
       isCustom: true,
     );
     _categories.add(newCat);
-    unawaited(
-      _persistence.requestPythonJson(
-        'POST',
-        '/api/categories',
-        body: {
-          'id': id,
-          'name': newCat.name,
-          'type': type == TransactionType.income ? 'income' : 'expense',
-          'color_hex': _colorToHex(color),
-        },
-      ),
+    _enqueueAndSync(
+      'POST',
+      '/api/categories',
+      body: {
+        'id': id,
+        'name': newCat.name,
+        'type': type == TransactionType.income ? 'income' : 'expense',
+        'color_hex': _colorToHex(color),
+      },
     );
     notifyListeners();
     return newCat;
@@ -1480,12 +1591,10 @@ class CashFlowStore extends ChangeNotifier {
       _alertThresholds.add(percent);
     }
     final sorted = _alertThresholds.toList()..sort();
-    unawaited(
-      _persistence.requestPythonJson(
-        'POST',
-        '/api/profile',
-        body: {'alert_thresholds': sorted},
-      ),
+    _enqueueAndSync(
+      'POST',
+      '/api/profile',
+      body: {'alert_thresholds': sorted},
     );
     notifyListeners();
   }
@@ -1602,7 +1711,12 @@ class CashFlowStore extends ChangeNotifier {
       playSound('success');
     }
     notifyListeners();
-    unawaited(_syncTxAndRefresh(tx.toJson(), isUpdate: false));
+    _enqueueAndSync(
+      'POST',
+      '/api/transactions',
+      body: tx.toJson(),
+      refreshAnalytics: true,
+    );
   }
 
   void updateTransaction(PinotTransaction updated) {
@@ -1622,7 +1736,12 @@ class CashFlowStore extends ChangeNotifier {
         );
       }
       notifyListeners();
-      unawaited(_syncTxAndRefresh(updated.toJson(), isUpdate: true));
+      _enqueueAndSync(
+        'PUT',
+        '/api/transactions/${updated.id}',
+        body: updated.toJson(),
+        refreshAnalytics: true,
+      );
     }
   }
 
@@ -1630,37 +1749,11 @@ class CashFlowStore extends ChangeNotifier {
     _transactions.removeWhere((t) => t.id == id);
     _pythonAnalytics = null;
     notifyListeners();
-    unawaited(_deleteTxAndRefresh(id));
-  }
-
-  Future<void> _syncTxAndRefresh(
-    Map<String, dynamic> payload, {
-    required bool isUpdate,
-  }) async {
-    try {
-      final id = payload['id'];
-      final path = isUpdate ? '/api/transactions/$id' : '/api/transactions';
-      final res = await _persistence.requestPythonJson(
-        isUpdate ? 'PUT' : 'POST',
-        path,
-        body: payload,
-      );
-      if (res != null) {
-        await _refreshPythonAnalyticsOnly();
-      }
-    } catch (_) {}
-  }
-
-  Future<void> _deleteTxAndRefresh(String id) async {
-    try {
-      final res = await _persistence.requestPythonJson(
-        'DELETE',
-        '/api/transactions/$id',
-      );
-      if (res != null) {
-        await _refreshPythonAnalyticsOnly();
-      }
-    } catch (_) {}
+    _enqueueAndSync(
+      'DELETE',
+      '/api/transactions/$id',
+      refreshAnalytics: true,
+    );
   }
 
   void _sortTransactions() {

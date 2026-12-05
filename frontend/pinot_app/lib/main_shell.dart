@@ -190,6 +190,90 @@ class _MainShellState extends State<MainShell> {
     _alertOverlayTimer = Timer(const Duration(seconds: 5), _dismissTopAlert);
   }
 
+  Widget _buildSyncStatusBanner(BuildContext context, PinotPalette p) {
+    final pending = _store.pendingSyncCount;
+    final message =
+        _store.lastSyncError ??
+        tr(
+          '$pending change(s) waiting to sync with Python server.',
+          '$pending perubahan menunggu sinkronisasi ke server Python.',
+        );
+
+    return SafeArea(
+      bottom: false,
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+        decoration: BoxDecoration(
+          color: p.warningSoftBg,
+          border: Border(
+            bottom: BorderSide(color: p.warning.withValues(alpha: 0.45)),
+          ),
+        ),
+        child: Row(
+          children: [
+            Icon(
+              Icons.cloud_off_rounded,
+              size: 17,
+              color: p.warning,
+            ),
+            const SizedBox(width: 9),
+            Expanded(
+              child: Text(
+                pending > 0 ? '($pending) $message' : message,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: GoogleFonts.instrumentSans(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  color: p.textPrimary,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            TextButton(
+              onPressed: _store.isSyncing
+                  ? null
+                  : () => unawaited(_store.retryPendingSync()),
+              style: TextButton.styleFrom(
+                foregroundColor: p.accent,
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                minimumSize: const Size(0, 28),
+              ),
+              child: _store.isSyncing
+                  ? SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: p.accent,
+                      ),
+                    )
+                  : Text(
+                      tr('Retry', 'Coba Lagi'),
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+            ),
+            if (pending == 0)
+              IconButton(
+                onPressed: _store.clearSyncError,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 24, minHeight: 24),
+                icon: Icon(
+                  Icons.close_rounded,
+                  size: 16,
+                  color: p.textSecondary,
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
@@ -214,7 +298,14 @@ class _MainShellState extends State<MainShell> {
 
         return Scaffold(
           backgroundColor: p.scaffoldBg,
-          body: IndexedStack(index: _currentIndex, children: pages),
+          body: Column(
+            children: [
+              if (_store.hasSyncIssue) _buildSyncStatusBanner(context, p),
+              Expanded(
+                child: IndexedStack(index: _currentIndex, children: pages),
+              ),
+            ],
+          ),
           bottomNavigationBar: Container(
             decoration: BoxDecoration(
               color: p.cardBg,
