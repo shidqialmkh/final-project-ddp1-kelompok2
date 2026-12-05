@@ -874,6 +874,7 @@ Future<void> showQrisScannerSheet(
   String? uploadedFileName;
   Uint8List? previewImageBytes;
   Map<String, dynamic>? scannedDraft;
+  String selectedDraftCategoryId = 'transfer';
 
   final chosen =
       await showModalBottomSheet<
@@ -885,8 +886,9 @@ Future<void> showQrisScannerSheet(
         builder: (ctx) {
           return StatefulBuilder(
             builder: (ctx, setSheetState) {
-              Future<void> handleUploadReceipt() async {
-                final picked = await store.pickReceiptFile();
+              Future<void> processPickedReceipt(
+                Map<String, String>? picked,
+              ) async {
                 if (picked == null) return;
                 final fileName = picked['filename'] ?? 'receipt.png';
                 final b64 = picked['base64'] ?? '';
@@ -911,27 +913,29 @@ Future<void> showQrisScannerSheet(
                     filename: fileName,
                     fileBase64: b64,
                     autoSave: autoSaveToExpense,
+                    autoSaveMinConfidence: 0.58,
                   );
                   final draft =
                       (res['draft'] as Map?)?.cast<String, dynamic>() ??
                       <String, dynamic>{};
+                  final detectedCatId =
+                      (draft['category_id'] ?? 'transfer').toString();
 
                   if (!ctx.mounted) return;
 
-                  if (autoSaveToExpense) {
+                  if (res['saved_transaction'] != null) {
                     final savedTitle =
-                        (draft['title'] ?? 'Bukti Transfer').toString();
+                        (draft['title'] ?? 'Bukti Transaksi').toString();
                     final savedAmount =
                         (draft['amount_rp'] as num?)?.toInt() ?? 0;
-                    final savedMethod =
-                        (draft['payment_method'] ?? 'QRIS').toString();
+                    final catName = store.getCategoryById(detectedCatId).name;
                     Navigator.pop(ctx);
                     if (context.mounted) {
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
                           backgroundColor: PinotColors.incomeDark,
                           content: Text(
-                            'Otomatis masuk Pengeluaran: $savedTitle · -${formatRupiah(savedAmount)} ($savedMethod)',
+                            'Otomatis masuk $catName: $savedTitle · -${formatRupiah(savedAmount)}',
                           ),
                         ),
                       );
@@ -942,6 +946,7 @@ Future<void> showQrisScannerSheet(
                   setSheetState(() {
                     isScanningFile = false;
                     scannedDraft = draft;
+                    selectedDraftCategoryId = detectedCatId;
                   });
                 } on PythonApiException catch (e) {
                   if (!ctx.mounted) return;
@@ -954,11 +959,14 @@ Future<void> showQrisScannerSheet(
                   setSheetState(() {
                     isScanningFile = false;
                     scanError =
-                        'Gagal membaca file bukti transaksi. Coba gambar yang lebih jelas.';
+                        'Gagal membaca struk/bukti transaksi. Pastikan teks pada gambar terlihat jelas.';
                   });
                 }
               }
 
+              final expenseCategories = store.categoriesByType(
+                TransactionType.expense,
+              );
               final inset = MediaQuery.of(ctx).viewInsets.bottom;
               return Container(
                 padding: EdgeInsets.fromLTRB(20, 14, 20, inset + 22),
@@ -997,7 +1005,7 @@ Future<void> showQrisScannerSheet(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  'Auto Scan QRIS & Bukti Transfer',
+                                  'Scan Struk, QRIS & Bukti Transfer',
                                   style: GoogleFonts.plusJakartaSans(
                                     fontSize: 16,
                                     fontWeight: FontWeight.w800,
@@ -1005,7 +1013,7 @@ Future<void> showQrisScannerSheet(
                                   ),
                                 ),
                                 Text(
-                                  'Upload screenshot struk/m-banking untuk dicatat otomatis ke pengeluaran',
+                                  'Foto struk belanja kasir atau upload screenshot transfer & QRIS',
                                   style: GoogleFonts.instrumentSans(
                                     fontSize: 11,
                                     color: PinotColors.slateText,
@@ -1018,7 +1026,7 @@ Future<void> showQrisScannerSheet(
                       ),
                       const SizedBox(height: 16),
 
-                      // UPLOAD SCREENSHOT / BUKTI TRANSFER CARD
+                      // SCAN CAMERA + UPLOAD CARD
                       Container(
                         width: double.infinity,
                         padding: const EdgeInsets.all(14),
@@ -1049,8 +1057,8 @@ Future<void> showQrisScannerSheet(
                                       ),
                                       Text(
                                         autoSaveToExpense
-                                            ? 'Begitu di-upload langsung mengurangi saldo'
-                                            : 'Tampilkan hasil bacaan dulu sebelum disimpan',
+                                            ? 'Otomatis simpan jika toko/kategori dikenali'
+                                            : 'Tampilkan pratinjau & pilih kategori dulu',
                                         style: GoogleFonts.instrumentSans(
                                           fontSize: 10.5,
                                           color: PinotColors.slateText,
@@ -1073,44 +1081,121 @@ Future<void> showQrisScannerSheet(
                               ],
                             ),
                             const SizedBox(height: 10),
-                            SizedBox(
-                              width: double.infinity,
-                              height: 46,
-                              child: ElevatedButton.icon(
-                                onPressed:
-                                    isScanningFile ? null : handleUploadReceipt,
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: PinotColors.primary,
-                                  foregroundColor: Colors.white,
-                                  elevation: 0,
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(11),
+                            if (isScanningFile)
+                              Container(
+                                width: double.infinity,
+                                height: 46,
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  color: PinotColors.primary.withValues(
+                                    alpha: 0.12,
                                   ),
+                                  borderRadius: BorderRadius.circular(11),
                                 ),
-                                icon: isScanningFile
-                                    ? const SizedBox(
-                                        width: 16,
-                                        height: 16,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                          color: Colors.white,
-                                        ),
-                                      )
-                                    : const Icon(
-                                        Icons.upload_file_rounded,
-                                        size: 18,
+                                child: Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    const SizedBox(
+                                      width: 16,
+                                      height: 16,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: PinotColors.primary,
                                       ),
-                                label: Text(
-                                  isScanningFile
-                                      ? 'Membaca Bukti Transaksi...'
-                                      : 'Upload Screenshot / PDF Bukti',
-                                  style: GoogleFonts.plusJakartaSans(
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w700,
-                                  ),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Text(
+                                      'Membaca Struk / Bukti Transaksi...',
+                                      style: GoogleFonts.plusJakartaSans(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                        color: PinotColors.primary,
+                                      ),
+                                    ),
+                                  ],
                                 ),
+                              )
+                            else
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: SizedBox(
+                                      height: 46,
+                                      child: ElevatedButton.icon(
+                                        onPressed: () async {
+                                          final captured =
+                                              await store
+                                                  .captureReceiptCamera();
+                                          await processPickedReceipt(captured);
+                                        },
+                                        style: ElevatedButton.styleFrom(
+                                          backgroundColor: PinotColors.primary,
+                                          foregroundColor: Colors.white,
+                                          elevation: 0,
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 10,
+                                          ),
+                                          shape: RoundedRectangleBorder(
+                                            borderRadius: BorderRadius.circular(
+                                              11,
+                                            ),
+                                          ),
+                                        ),
+                                        icon: const Icon(
+                                          Icons.camera_alt_rounded,
+                                          size: 17,
+                                        ),
+                                        label: Text(
+                                          'Scan Struk',
+                                          style: GoogleFonts.plusJakartaSans(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: SizedBox(
+                                      height: 46,
+                                      child: OutlinedButton.icon(
+                                        onPressed: () async {
+                                          final picked =
+                                              await store.pickReceiptFile();
+                                          await processPickedReceipt(picked);
+                                        },
+                                        style: OutlinedButton.styleFrom(
+                                          backgroundColor: Colors.white,
+                                          foregroundColor: PinotColors.primary,
+                                          side: const BorderSide(
+                                            color: PinotColors.primary,
+                                          ),
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 10,
+                                          ),
+                                          shape: RoundedRectangleBorder(
+                                            borderRadius: BorderRadius.circular(
+                                              11,
+                                            ),
+                                          ),
+                                        ),
+                                        icon: const Icon(
+                                          Icons.upload_file_rounded,
+                                          size: 17,
+                                        ),
+                                        label: Text(
+                                          'Upload Bukti',
+                                          style: GoogleFonts.plusJakartaSans(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
-                            ),
                             if (scanError != null) ...[
                               const SizedBox(height: 10),
                               Text(
@@ -1159,7 +1244,7 @@ Future<void> showQrisScannerSheet(
                                             children: [
                                               Text(
                                                 (scannedDraft!['title'] ??
-                                                        'Bukti Transfer')
+                                                        'Bukti Transaksi')
                                                     .toString(),
                                                 maxLines: 1,
                                                 overflow: TextOverflow.ellipsis,
@@ -1201,6 +1286,68 @@ Future<void> showQrisScannerSheet(
                                       ],
                                     ),
                                     const SizedBox(height: 10),
+                                    Text(
+                                      'Kategori (klik jika ingin ubah):',
+                                      style: GoogleFonts.plusJakartaSans(
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: PinotColors.slateText,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 6),
+                                    Wrap(
+                                      spacing: 6,
+                                      runSpacing: 6,
+                                      children: expenseCategories.map((cat) {
+                                        final selected =
+                                            cat.id == selectedDraftCategoryId;
+                                        return InkWell(
+                                          onTap: () {
+                                            setSheetState(() {
+                                              selectedDraftCategoryId = cat.id;
+                                            });
+                                          },
+                                          borderRadius: BorderRadius.circular(
+                                            18,
+                                          ),
+                                          child: Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 9,
+                                              vertical: 5,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: selected
+                                                  ? cat.color.withValues(
+                                                      alpha: 0.14,
+                                                    )
+                                                  : PinotColors.background,
+                                              borderRadius:
+                                                  BorderRadius.circular(18),
+                                              border: Border.all(
+                                                color: selected
+                                                    ? cat.color
+                                                    : PinotColors.cardBorder,
+                                                width: selected ? 1.4 : 1,
+                                              ),
+                                            ),
+                                            child: Text(
+                                              cat.name,
+                                              style:
+                                                  GoogleFonts.plusJakartaSans(
+                                                    fontSize: 10.5,
+                                                    fontWeight: selected
+                                                        ? FontWeight.w800
+                                                        : FontWeight.w600,
+                                                    color: selected
+                                                        ? cat.color
+                                                        : PinotColors.darkNavy,
+                                                  ),
+                                            ),
+                                          ),
+                                        );
+                                      }).toList(),
+                                    ),
+                                    const SizedBox(height: 12),
                                     Row(
                                       children: [
                                         Expanded(
@@ -1209,7 +1356,7 @@ Future<void> showQrisScannerSheet(
                                               Navigator.pop(ctx, (
                                                 title:
                                                     (scannedDraft!['title'] ??
-                                                            'Bukti Transfer')
+                                                            'Bukti Transaksi')
                                                         .toString(),
                                                 amount:
                                                     (scannedDraft!['amount_rp']
@@ -1217,9 +1364,7 @@ Future<void> showQrisScannerSheet(
                                                         ?.toInt() ??
                                                     25000,
                                                 category:
-                                                    (scannedDraft!['category_id'] ??
-                                                            'dining')
-                                                        .toString(),
+                                                    selectedDraftCategoryId,
                                                 method:
                                                     (scannedDraft!['payment_method'] ??
                                                             'QRIS')
@@ -1238,7 +1383,7 @@ Future<void> showQrisScannerSheet(
                                               ),
                                             ),
                                             child: Text(
-                                              'Edit Dulu',
+                                              'Edit Detail',
                                               style:
                                                   GoogleFonts.plusJakartaSans(
                                                     fontSize: 11.5,
@@ -1253,35 +1398,42 @@ Future<void> showQrisScannerSheet(
                                             onPressed: () {
                                               final title =
                                                   (scannedDraft!['title'] ??
-                                                          'Bukti Transfer')
+                                                          'Bukti Transaksi')
                                                       .toString();
                                               final amount =
                                                   (scannedDraft!['amount_rp']
                                                           as num?)
                                                       ?.toInt() ??
                                                   25000;
-                                              final catId =
-                                                  (scannedDraft!['category_id'] ??
-                                                          'dining')
-                                                      .toString();
                                               final method =
                                                   (scannedDraft!['payment_method'] ??
                                                           'QRIS')
                                                       .toString();
+                                              final noteVal =
+                                                  (scannedDraft!['note'] ?? '')
+                                                      .toString()
+                                                      .trim();
                                               store.addTransaction(
                                                 PinotTransaction(
                                                   id: 'tx_${DateTime.now().microsecondsSinceEpoch}',
                                                   title: title,
                                                   amountRp: amount,
                                                   type: TransactionType.expense,
-                                                  categoryId: catId,
+                                                  categoryId:
+                                                      selectedDraftCategoryId,
                                                   date: DateTime.now(),
                                                   paymentMethod: method,
-                                                  note:
-                                                      'Auto-imported from ${uploadedFileName ?? 'receipt'}',
+                                                  note: noteVal.isNotEmpty
+                                                      ? noteVal
+                                                      : 'Auto-imported from ${uploadedFileName ?? 'receipt'}',
                                                   isAutoScanned: true,
                                                 ),
                                               );
+                                              final catName = store
+                                                  .getCategoryById(
+                                                    selectedDraftCategoryId,
+                                                  )
+                                                  .name;
                                               Navigator.pop(ctx);
                                               if (context.mounted) {
                                                 ScaffoldMessenger.of(
@@ -1291,7 +1443,7 @@ Future<void> showQrisScannerSheet(
                                                     backgroundColor:
                                                         PinotColors.incomeDark,
                                                     content: Text(
-                                                      'Tercatat ke Pengeluaran: $title · -${formatRupiah(amount)}',
+                                                      'Tercatat ke $catName: $title · -${formatRupiah(amount)}',
                                                     ),
                                                   ),
                                                 );

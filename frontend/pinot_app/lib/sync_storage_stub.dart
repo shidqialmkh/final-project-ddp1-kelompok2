@@ -27,4 +27,6 @@ class PinotPersistenceAdapter {
   Future<String?> requestPythonText(String path) async => null;
 
   Future<Map<String, String>?> pickReceiptFile() async => null;
+
+  Future<Map<String, String>?> captureReceiptCamera() async => null;
 }

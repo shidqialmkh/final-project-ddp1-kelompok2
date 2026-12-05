@@ -12,6 +12,9 @@ external JSPromise<JSObject> _jsFetch(JSString url, [JSObject? options]);
 @JS('document')
 external JSObject get _jsDocument;
 
+@JS('navigator')
+external JSObject get _jsNavigator;
+
 @JS('FileReader')
 extension type _JSFileReader._(JSObject _) implements JSObject {
   external factory _JSFileReader();
@@ -178,6 +181,240 @@ class PinotPersistenceAdapter {
       input.callMethod<JSAny?>('click'.toJS);
       return await completer.future;
     } catch (_) {
+      return null;
+    }
+  }
+
+  Future<Map<String, String>?> _pickMobileCameraInputFallback() async {
+    final completer = Completer<Map<String, String>?>();
+    try {
+      final input = _jsDocument.callMethod<JSObject>(
+        'createElement'.toJS,
+        'input'.toJS,
+      );
+      input['type'] = 'file'.toJS;
+      input['accept'] = 'image/*'.toJS;
+      input['capture'] = 'environment'.toJS;
+
+      input['onchange'] = ((JSAny? _) {
+        if (completer.isCompleted) return;
+        final files = input['files'] as JSObject?;
+        final length = (files?['length'] as JSNumber?)?.toDartInt ?? 0;
+        if (files == null || length == 0) {
+          completer.complete(null);
+          return;
+        }
+        final file = files.callMethod<JSObject>('item'.toJS, 0.toJS);
+        final reader = _JSFileReader();
+        reader['onload'] = ((JSAny? _) {
+          if (completer.isCompleted) return;
+          final dataUrl = (reader['result'] as JSString?)?.toDart ?? '';
+          final b64 = dataUrl.contains(',')
+              ? dataUrl.split(',').last
+              : dataUrl;
+          completer.complete({
+            'filename': 'camera_struk_${DateTime.now().millisecondsSinceEpoch}.png',
+            'base64': b64,
+          });
+        }).toJS;
+        reader['onerror'] = ((JSAny? _) {
+          if (!completer.isCompleted) completer.complete(null);
+        }).toJS;
+        reader.callMethod<JSAny?>('readAsDataURL'.toJS, file);
+      }).toJS;
+
+      input['oncancel'] = ((JSAny? _) {
+        if (!completer.isCompleted) completer.complete(null);
+      }).toJS;
+
+      input.callMethod<JSAny?>('click'.toJS);
+      return await completer.future;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Opens a live webcam / rear-camera viewfinder modal in the browser to snap a physical receipt.
+  Future<Map<String, String>?> captureReceiptCamera() async {
+    final mediaDevices = _jsNavigator['mediaDevices'] as JSObject?;
+    if (mediaDevices == null) {
+      return _pickMobileCameraInputFallback();
+    }
+
+    JSObject? stream;
+    JSObject? overlay;
+
+    void cleanup() {
+      try {
+        if (stream != null) {
+          final tracks = stream.callMethod<JSObject>('getTracks'.toJS);
+          final len = (tracks['length'] as JSNumber?)?.toDartInt ?? 0;
+          for (var i = 0; i < len; i++) {
+            final track = tracks[i.toString()] as JSObject?;
+            track?.callMethod<JSAny?>('stop'.toJS);
+          }
+        }
+      } catch (_) {}
+      try {
+        overlay?.callMethod<JSAny?>('remove'.toJS);
+      } catch (_) {}
+    }
+
+    try {
+      final constraints = JSObject();
+      final videoOpts = JSObject();
+      final facing = JSObject();
+      facing['ideal'] = 'environment'.toJS;
+      videoOpts['facingMode'] = facing;
+      final idealW = JSObject()..['ideal'] = 1600.toJS;
+      videoOpts['width'] = idealW;
+      constraints['video'] = videoOpts;
+      constraints['audio'] = false.toJS;
+
+      final streamPromise = mediaDevices.callMethod<JSPromise<JSObject>>(
+        'getUserMedia'.toJS,
+        constraints,
+      );
+      stream = await streamPromise.toDart;
+    } catch (_) {
+      cleanup();
+      return _pickMobileCameraInputFallback();
+    }
+
+    final completer = Completer<Map<String, String>?>();
+    try {
+      final body = _jsDocument['body'] as JSObject;
+      overlay = _jsDocument.callMethod<JSObject>(
+        'createElement'.toJS,
+        'div'.toJS,
+      );
+      final overlayStyle = overlay['style'] as JSObject;
+      overlayStyle['position'] = 'fixed'.toJS;
+      overlayStyle['inset'] = '0'.toJS;
+      overlayStyle['zIndex'] = '999999'.toJS;
+      overlayStyle['background'] = 'rgba(15, 23, 42, 0.92)'.toJS;
+      overlayStyle['display'] = 'flex'.toJS;
+      overlayStyle['flexDirection'] = 'column'.toJS;
+      overlayStyle['alignItems'] = 'center'.toJS;
+      overlayStyle['justifyContent'] = 'center'.toJS;
+      overlayStyle['padding'] = '20px'.toJS;
+      overlayStyle['fontFamily'] = 'sans-serif'.toJS;
+
+      final titleEl = _jsDocument.callMethod<JSObject>(
+        'createElement'.toJS,
+        'div'.toJS,
+      );
+      titleEl['textContent'] =
+          'Arahkan Struk Belanja / Bukti Pembayaran ke Kamera'.toJS;
+      final titleStyle = titleEl['style'] as JSObject;
+      titleStyle['color'] = '#FFFFFF'.toJS;
+      titleStyle['fontSize'] = '15px'.toJS;
+      titleStyle['fontWeight'] = '700'.toJS;
+      titleStyle['marginBottom'] = '12px'.toJS;
+
+      final video = _jsDocument.callMethod<JSObject>(
+        'createElement'.toJS,
+        'video'.toJS,
+      );
+      video['autoplay'] = true.toJS;
+      video['playsInline'] = true.toJS;
+      video['srcObject'] = stream;
+      final vStyle = video['style'] as JSObject;
+      vStyle['width'] = '100%'.toJS;
+      vStyle['maxWidth'] = '460px'.toJS;
+      vStyle['maxHeight'] = '62vh'.toJS;
+      vStyle['objectFit'] = 'cover'.toJS;
+      vStyle['borderRadius'] = '16px'.toJS;
+      vStyle['border'] = '2px solid rgba(96, 165, 250, 0.7)'.toJS;
+      vStyle['background'] = '#000'.toJS;
+
+      final btnRow = _jsDocument.callMethod<JSObject>(
+        'createElement'.toJS,
+        'div'.toJS,
+      );
+      final rStyle = btnRow['style'] as JSObject;
+      rStyle['display'] = 'flex'.toJS;
+      rStyle['gap'] = '12px'.toJS;
+      rStyle['marginTop'] = '16px'.toJS;
+
+      final cancelBtn = _jsDocument.callMethod<JSObject>(
+        'createElement'.toJS,
+        'button'.toJS,
+      );
+      cancelBtn['textContent'] = 'Batal'.toJS;
+      final cStyle = cancelBtn['style'] as JSObject;
+      cStyle['padding'] = '12px 22px'.toJS;
+      cStyle['borderRadius'] = '11px'.toJS;
+      cStyle['border'] = '1px solid rgba(255,255,255,0.35)'.toJS;
+      cStyle['background'] = 'transparent'.toJS;
+      cStyle['color'] = '#FFFFFF'.toJS;
+      cStyle['fontWeight'] = '700'.toJS;
+      cStyle['cursor'] = 'pointer'.toJS;
+
+      final snapBtn = _jsDocument.callMethod<JSObject>(
+        'createElement'.toJS,
+        'button'.toJS,
+      );
+      snapBtn['textContent'] = 'Jepret Struk'.toJS;
+      final sStyle = snapBtn['style'] as JSObject;
+      sStyle['padding'] = '12px 28px'.toJS;
+      sStyle['borderRadius'] = '11px'.toJS;
+      sStyle['border'] = 'none'.toJS;
+      sStyle['background'] = '#2563EB'.toJS;
+      sStyle['color'] = '#FFFFFF'.toJS;
+      sStyle['fontWeight'] = '700'.toJS;
+      sStyle['cursor'] = 'pointer'.toJS;
+
+      cancelBtn['onclick'] = ((JSAny? _) {
+        cleanup();
+        if (!completer.isCompleted) completer.complete(null);
+      }).toJS;
+
+      snapBtn['onclick'] = ((JSAny? _) {
+        try {
+          final vw = (video['videoWidth'] as JSNumber?)?.toDartInt ?? 1280;
+          final vh = (video['videoHeight'] as JSNumber?)?.toDartInt ?? 720;
+          final canvas = _jsDocument.callMethod<JSObject>(
+            'createElement'.toJS,
+            'canvas'.toJS,
+          );
+          canvas['width'] = (vw > 0 ? vw : 1280).toJS;
+          canvas['height'] = (vh > 0 ? vh : 720).toJS;
+          final ctx2d = canvas.callMethod<JSObject>(
+            'getContext'.toJS,
+            '2d'.toJS,
+          );
+          ctx2d.callMethod<JSAny?>('drawImage'.toJS, video, 0.toJS, 0.toJS);
+          final dataUrl = canvas
+              .callMethod<JSString>('toDataURL'.toJS, 'image/png'.toJS)
+              .toDart;
+          final b64 = dataUrl.contains(',')
+              ? dataUrl.split(',').last
+              : dataUrl;
+          cleanup();
+          if (!completer.isCompleted) {
+            completer.complete({
+              'filename':
+                  'struk_kamera_${DateTime.now().millisecondsSinceEpoch}.png',
+              'base64': b64,
+            });
+          }
+        } catch (_) {
+          cleanup();
+          if (!completer.isCompleted) completer.complete(null);
+        }
+      }).toJS;
+
+      btnRow.callMethod<JSAny?>('appendChild'.toJS, cancelBtn);
+      btnRow.callMethod<JSAny?>('appendChild'.toJS, snapBtn);
+      overlay.callMethod<JSAny?>('appendChild'.toJS, titleEl);
+      overlay.callMethod<JSAny?>('appendChild'.toJS, video);
+      overlay.callMethod<JSAny?>('appendChild'.toJS, btnRow);
+      body.callMethod<JSAny?>('appendChild'.toJS, overlay);
+
+      return await completer.future;
+    } catch (_) {
+      cleanup();
       return null;
     }
   }

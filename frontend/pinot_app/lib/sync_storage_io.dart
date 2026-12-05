@@ -172,4 +172,8 @@ class PinotPersistenceAdapter {
       return null;
     }
   }
+
+  Future<Map<String, String>?> captureReceiptCamera() {
+    return pickReceiptFile();
+  }
 }

@@ -125,6 +125,8 @@ PinotVectorIcon categoryVectorIcon(String categoryId) {
       return PinotVectorIcon.boltBill;
     case 'entertainment':
       return PinotVectorIcon.lifestylePlay;
+    case 'transfer':
+      return PinotVectorIcon.arrowUpRight;
     case 'allowance':
       return PinotVectorIcon.walletIncome;
     case 'freelance':

@@ -690,6 +690,41 @@ class PinotCashFlowBackendTest(unittest.TestCase):
         self.assertEqual(parsed["category_id"], "dining")
         self.assertEqual(parsed["payment_method"], "Bank Transfer")
 
+        # Personal bank transfer without food/shop keywords -> 'transfer' (NOT 'dining' or false 'air' match)
+        personal_tf = parse_qris_receipt_text(
+            "m-Transfer\nBERHASIL\nPenerima: FAJAR KHAIRUL\nBank Tujuan: BCA\nNominal: Rp 150.000\nBiaya Admin: Rp 0"
+        )
+        self.assertEqual(personal_tf["title"], "FAJAR KHAIRUL")
+        self.assertEqual(personal_tf["amount_rp"], 150_000)
+        self.assertEqual(personal_tf["category_id"], "transfer")
+        self.assertLess(personal_tf["confidence"], 0.58)
+
+        # Personal bank transfer WITH Berita/Catatan -> classifies according to Berita!
+        noted_tf = parse_qris_receipt_text(
+            "Transfer Berhasil\nPenerima: MUHAMMAD RIZKY\nNominal: Rp 450.000\nBerita: bayar listrik kos"
+        )
+        self.assertEqual(noted_tf["category_id"], "bills")
+        self.assertEqual(noted_tf["note"], "bayar listrik kos")
+
+        # Physical paper shopping receipt ("Struk Kasir") with Subtotal, PPN, Grand Total, Tunai, Kembalian
+        physical_struk = parse_qris_receipt_text(
+            "PT. INDOMARCO PRISMATAMA\n"
+            "JL. MARGONDA RAYA NO. 12 DEPOK\n"
+            "05/12/2026 19:05 KASIR: RINA\n"
+            "ROTI SARI ROTI 12.000\n"
+            "SABUN MANDI 28.500\n"
+            "SUBTOTAL 40.500\n"
+            "PPN 11% 4.455\n"
+            "TOTAL BELANJA 44.955\n"
+            "TUNAI 100.000\n"
+            "KEMBALI 55.045\n"
+            "TERIMA KASIH\n"
+        )
+        self.assertEqual(physical_struk["title"], "Indomaret")
+        self.assertEqual(physical_struk["amount_rp"], 44_955)
+        self.assertEqual(physical_struk["category_id"], "shopping")
+        self.assertEqual(physical_struk["payment_method"], "Cash")
+
         try:
             import base64
             import io

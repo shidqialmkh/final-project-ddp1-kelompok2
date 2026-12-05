@@ -70,6 +70,13 @@ DEFAULT_CATEGORIES: list[dict[str, Any]] = [
         "is_custom": False,
     },
     {
+        "id": "transfer",
+        "name": "Transfer & Others",
+        "type": "expense",
+        "color_hex": "#6366F1",
+        "is_custom": False,
+    },
+    {
         "id": "allowance",
         "name": "Allowance / Salary",
         "type": "income",

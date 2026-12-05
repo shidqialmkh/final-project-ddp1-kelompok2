@@ -307,6 +307,14 @@ class CashFlowStore extends ChangeNotifier {
       bgColor: Color(0xFFFCE7F3),
     ),
     const PinotCategory(
+      id: 'transfer',
+      name: 'Transfer & Others',
+      type: TransactionType.expense,
+      icon: Icons.swap_horiz_rounded,
+      color: Color(0xFF6366F1),
+      bgColor: Color(0xFFE0E7FF),
+    ),
+    const PinotCategory(
       id: 'allowance',
       name: 'Allowance / Salary',
       type: TransactionType.income,
@@ -560,12 +568,18 @@ class CashFlowStore extends ChangeNotifier {
     return _persistence.pickReceiptFile();
   }
 
+  /// Opens live camera / webcam viewfinder (or camera capture dialog) to snap a physical receipt.
+  Future<Map<String, String>?> captureReceiptCamera() {
+    return _persistence.captureReceiptCamera();
+  }
+
   /// Sends a base64-encoded receipt screenshot or PDF to `/api/scan-receipt`
   /// for OCR extraction and optional automatic expense logging.
   Future<Map<String, dynamic>> scanReceiptFile({
     required String filename,
     required String fileBase64,
     bool autoSave = false,
+    double autoSaveMinConfidence = 0.58,
   }) async {
     final res = await _persistence.requestPythonJson(
       'POST',
@@ -574,6 +588,7 @@ class CashFlowStore extends ChangeNotifier {
         'filename': filename,
         'image_base64': fileBase64,
         'auto_save': autoSave,
+        'auto_save_min_confidence': autoSaveMinConfidence,
       },
       timeout: const Duration(seconds: 25),
     );

@@ -1110,6 +1110,7 @@ def make_handler(repo: CashFlowRepository) -> type[BaseHTTPRequestHandler]:
                     )
                     filename = str(body.get("filename") or "receipt.png")
                     auto_save = bool(body.get("auto_save", False))
+                    min_conf = float(body.get("auto_save_min_confidence", 0.0))
                     file_bytes = decode_base64_payload(raw_b64)
                     ocr_text = extract_text_from_receipt_bytes(
                         file_bytes,
@@ -1117,7 +1118,8 @@ def make_handler(repo: CashFlowRepository) -> type[BaseHTTPRequestHandler]:
                     )
                     draft = parse_qris_receipt_text(ocr_text)
                     response_payload: dict[str, Any] = {"draft": draft}
-                    if auto_save:
+                    if auto_save and float(draft.get("confidence", 0.0)) >= min_conf:
+                        note_val = str(draft.get("note") or "").strip()
                         saved = data_repo.upsert_transaction(
                             {
                                 "title": draft["title"],
@@ -1125,7 +1127,7 @@ def make_handler(repo: CashFlowRepository) -> type[BaseHTTPRequestHandler]:
                                 "type": "expense",
                                 "category_id": draft["category_id"],
                                 "payment_method": draft["payment_method"],
-                                "note": f"Auto-imported from {filename}",
+                                "note": note_val or f"Auto-imported from {filename}",
                                 "is_auto_scanned": True,
                             }
                         )
