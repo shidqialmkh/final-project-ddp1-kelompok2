@@ -756,7 +756,17 @@ class CashFlowStore extends ChangeNotifier {
     }
     _isPythonEngineConnected = true;
     if (autoSave && res['saved_transaction'] != null) {
+      final now = DateTime.now();
+      final prevPct = _expensePercentForMonth(now.year, now.month);
       await refreshFromPythonEngine();
+      _checkThresholdCrossing(
+        year: now.year,
+        month: now.month,
+        previousPercent: prevPct,
+      );
+      if (_pendingPopupAlert != null) {
+        notifyListeners();
+      }
     }
     return res;
   }
@@ -1054,8 +1064,17 @@ class CashFlowStore extends ChangeNotifier {
 
   void setMonthlyBudget(int newLimitRp) {
     if (newLimitRp >= 0) {
+      final prevPct = _expensePercentForMonth(
+        _selectedMonth.year,
+        _selectedMonth.month,
+      );
       _monthlyBudgetRp = newLimitRp;
       _pythonAnalytics = null;
+      _checkThresholdCrossing(
+        year: _selectedMonth.year,
+        month: _selectedMonth.month,
+        previousPercent: prevPct,
+      );
       notifyListeners();
       unawaited(_syncBudgetAndRefresh(newLimitRp));
     }
@@ -1194,13 +1213,20 @@ class CashFlowStore extends ChangeNotifier {
             .where((t) => previousPercent < t && newPercent >= t)
             .toList()
           ..sort();
-    if (crossed.isEmpty) return;
 
-    final highestCrossed = crossed.last;
+    int? triggeredThreshold;
+    if (crossed.isNotEmpty) {
+      triggeredThreshold = crossed.last;
+    } else if (_alertThresholds.contains(100) && newPercent >= 100) {
+      // Also notify whenever spending climbs even further past 100% over-budget
+      triggeredThreshold = 100;
+    }
+    if (triggeredThreshold == null) return;
+
     final spentRp = _expenseTotalForMonth(year, month);
     final alert = BudgetAlertNotification(
-      id: 'alert_${year}_${month}_${highestCrossed}_${DateTime.now().microsecondsSinceEpoch}',
-      thresholdPercent: highestCrossed,
+      id: 'alert_${year}_${month}_${triggeredThreshold}_${DateTime.now().microsecondsSinceEpoch}',
+      thresholdPercent: triggeredThreshold,
       usagePercent: newPercent,
       spentRp: spentRp,
       limitRp: _monthlyBudgetRp,

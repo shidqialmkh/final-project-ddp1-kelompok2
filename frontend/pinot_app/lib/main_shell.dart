@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -20,6 +22,8 @@ class MainShell extends StatefulWidget {
 class _MainShellState extends State<MainShell> {
   late int _currentIndex;
   final CashFlowStore _store = CashFlowStore.instance;
+  OverlayEntry? _alertOverlayEntry;
+  Timer? _alertOverlayTimer;
 
   @override
   void initState() {
@@ -30,8 +34,16 @@ class _MainShellState extends State<MainShell> {
 
   @override
   void dispose() {
+    _dismissTopAlert();
     _store.removeListener(_onStoreChanged);
     super.dispose();
+  }
+
+  void _dismissTopAlert() {
+    _alertOverlayTimer?.cancel();
+    _alertOverlayTimer = null;
+    _alertOverlayEntry?.remove();
+    _alertOverlayEntry = null;
   }
 
   void _onStoreChanged() {
@@ -41,51 +53,125 @@ class _MainShellState extends State<MainShell> {
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      final isCritical = alert.thresholdPercent >= 90;
-      final bg = isCritical ? PinotColors.expenseRed : PinotColors.warningAmber;
-      final msg = alert.thresholdPercent >= 100
-          ? tr(
-              'Budget limit reached (${alert.usagePercent}%) · ${formatRupiah(alert.spentRp)} / ${formatRupiah(alert.limitRp)}',
-              'Budget bulanan tercapai (${alert.usagePercent}%) · ${formatRupiah(alert.spentRp)} / ${formatRupiah(alert.limitRp)}',
-            )
-          : tr(
-              'Budget alert: ${alert.thresholdPercent}% reached (${alert.usagePercent}%) · ${formatRupiah(alert.spentRp)} spent',
-              'Peringatan budget: melewati ${alert.thresholdPercent}% (${alert.usagePercent}%) · ${formatRupiah(alert.spentRp)} terpakai',
-            );
+      _showTopNotificationBanner(alert);
+    });
+  }
 
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            behavior: SnackBarBehavior.floating,
-            backgroundColor: bg,
-            duration: const Duration(seconds: 4),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(14),
+  void _showTopNotificationBanner(BudgetAlertNotification alert) {
+    _dismissTopAlert();
+    final overlay = Overlay.maybeOf(context, rootOverlay: true);
+    if (overlay == null) return;
+
+    final isOver = alert.thresholdPercent >= 100 || alert.usagePercent >= 100;
+    final isHigh = alert.thresholdPercent >= 75;
+    final accent = isOver
+        ? PinotColors.expenseRed
+        : (isHigh ? PinotColors.warningAmber : PinotColors.primary);
+
+    final title = isOver
+        ? tr(
+            'Budget Limit Reached (${alert.usagePercent}%)',
+            'Batas Budget Tercapai (${alert.usagePercent}%)',
+          )
+        : tr(
+            'Budget Alert · ${alert.thresholdPercent}% Reached',
+            'Peringatan Budget · Mencapai ${alert.thresholdPercent}%',
+          );
+    final subtitle =
+        '${formatRupiah(alert.spentRp)} / ${formatRupiah(alert.limitRp)} · ${alert.monthLabel}';
+
+    _alertOverlayEntry = OverlayEntry(
+      builder: (ctx) => Positioned(
+        top: MediaQuery.of(ctx).padding.top + 12,
+        left: 16,
+        right: 16,
+        child: Material(
+          color: Colors.transparent,
+          child: TweenAnimationBuilder<double>(
+            tween: Tween(begin: -24, end: 0),
+            duration: const Duration(milliseconds: 240),
+            curve: Curves.easeOutCubic,
+            builder: (context, dy, child) => Transform.translate(
+              offset: Offset(0, dy),
+              child: child,
             ),
-            content: Row(
-              children: [
-                const Icon(
-                  Icons.notifications_active_rounded,
-                  color: Colors.white,
-                  size: 18,
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    msg,
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: Colors.white,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              decoration: BoxDecoration(
+                color: PinotColors.darkNavy,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: accent.withValues(alpha: 0.7), width: 1.2),
+                boxShadow: [
+                  BoxShadow(
+                    color: PinotColors.darkNavy.withValues(alpha: 0.25),
+                    blurRadius: 18,
+                    offset: const Offset(0, 8),
+                  ),
+                ],
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      color: accent.withValues(alpha: 0.2),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Icon(
+                      Icons.notifications_active_rounded,
+                      color: accent,
+                      size: 19,
                     ),
                   ),
-                ),
-              ],
+                  const SizedBox(width: 11),
+                  Expanded(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          title,
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w800,
+                            color: Colors.white,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          subtitle,
+                          style: GoogleFonts.sourceCodePro(
+                            fontSize: 11,
+                            color: const Color(0xFFCBD5E1),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: _dismissTopAlert,
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(
+                      minWidth: 28,
+                      minHeight: 28,
+                    ),
+                    icon: const Icon(
+                      Icons.close_rounded,
+                      color: Color(0xFF94A3B8),
+                      size: 18,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
-        );
-    });
+        ),
+      ),
+    );
+
+    overlay.insert(_alertOverlayEntry!);
+    _alertOverlayTimer = Timer(const Duration(seconds: 5), _dismissTopAlert);
   }
 
   @override
