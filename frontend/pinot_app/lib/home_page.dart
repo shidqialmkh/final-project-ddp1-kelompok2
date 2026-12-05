@@ -2673,6 +2673,7 @@ class _HomePageState extends State<HomePage> {
   }
 
   Widget _buildIncomeVsExpenseCard(CashFlowStore store) {
+    final p = PinotPalette.of(context);
     final inc = store.monthlyIncomeRp;
     final exp = store.monthlyExpenseRp;
     final maxVal = math.max(1, math.max(inc, exp));
@@ -2685,34 +2686,32 @@ class _HomePageState extends State<HomePage> {
           Row(
             children: [
               Text(
-                'Income vs. Expenses',
+                tr('Income vs. Expenses', 'Pemasukan vs Pengeluaran'),
                 style: GoogleFonts.plusJakartaSans(
                   fontSize: 14,
                   fontWeight: FontWeight.w800,
-                  color: PinotColors.darkNavy,
+                  color: p.textPrimary,
                 ),
               ),
               const Spacer(),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
                 decoration: BoxDecoration(
-                  color: savingsRate >= 0
-                      ? PinotColors.incomeBg
-                      : PinotColors.expenseBg,
+                  color: savingsRate >= 0 ? p.incomeSoftBg : p.expenseSoftBg,
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: Text(
                   inc > 0
                       ? (savingsRate >= 0
-                            ? 'Saved $savingsRate%'
-                            : 'Deficit ${savingsRate.abs()}%')
-                      : 'No income yet',
+                            ? tr('Saved $savingsRate%', 'Tersimpan $savingsRate%')
+                            : tr('Deficit ${savingsRate.abs()}%', 'Defisit ${savingsRate.abs()}%'))
+                      : tr('No income yet', 'Belum ada pemasukan'),
                   style: GoogleFonts.plusJakartaSans(
                     fontSize: 10,
                     fontWeight: FontWeight.w700,
                     color: savingsRate >= 0
-                        ? PinotColors.incomeDark
-                        : PinotColors.expenseDark,
+                        ? (p.isDark ? p.income : PinotColors.incomeDark)
+                        : (p.isDark ? p.expense : PinotColors.expenseDark),
                   ),
                 ),
               ),
@@ -2720,17 +2719,17 @@ class _HomePageState extends State<HomePage> {
           ),
           const SizedBox(height: 14),
           _ComparisonBarRow(
-            label: 'Total Inflow',
+            label: tr('Total Inflow', 'Total Pemasukan'),
             amount: formatRupiah(inc),
             ratio: inc / maxVal,
-            color: PinotColors.incomeGreen,
+            color: p.income,
           ),
           const SizedBox(height: 12),
           _ComparisonBarRow(
-            label: 'Total Outflow',
+            label: tr('Total Outflow', 'Total Pengeluaran'),
             amount: formatRupiah(exp),
             ratio: exp / maxVal,
-            color: PinotColors.primary,
+            color: p.accent,
           ),
         ],
       ),
@@ -3000,15 +2999,14 @@ class _HomePageState extends State<HomePage> {
           'Healthy balance with ${formatRupiah(net)} net surplus recorded for ${store.selectedMonthLabel}.';
     }
 
+    final p = PinotPalette.of(context);
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(15),
       decoration: BoxDecoration(
-        color: PinotColors.lightBlue,
+        color: p.accentSoftBg,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: PinotColors.secondaryBlue.withValues(alpha: 0.42),
-        ),
+        border: Border.all(color: p.accent.withValues(alpha: 0.32)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -3017,14 +3015,14 @@ class _HomePageState extends State<HomePage> {
             width: 32,
             height: 32,
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: p.cardBg,
               borderRadius: BorderRadius.circular(10),
             ),
-            child: const Center(
+            child: Center(
               child: PinotIcon(
                 PinotVectorIcon.sparkInsight,
                 size: 17,
-                color: PinotColors.primary,
+                color: p.accent,
               ),
             ),
           ),
@@ -3034,11 +3032,11 @@ class _HomePageState extends State<HomePage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Smart Cash Flow Insight',
+                  tr('Smart Cash Flow Insight', 'Insight Arus Kas Pintar'),
                   style: GoogleFonts.plusJakartaSans(
                     fontSize: 12,
                     fontWeight: FontWeight.w800,
-                    color: PinotColors.secondary,
+                    color: p.accent,
                   ),
                 ),
                 const SizedBox(height: 3),
@@ -3047,7 +3045,7 @@ class _HomePageState extends State<HomePage> {
                   style: GoogleFonts.instrumentSans(
                     fontSize: 12,
                     height: 1.45,
-                    color: PinotColors.darkNavy,
+                    color: p.textPrimary,
                   ),
                 ),
               ],
@@ -3063,17 +3061,18 @@ class _HomePageState extends State<HomePage> {
     CashFlowStore store,
     List<PinotTransaction> recentTx,
   ) {
+    final p = PinotPalette.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
           children: [
             Text(
-              'Recent Activity',
+              tr('Recent Activity', 'Aktivitas Terbaru'),
               style: GoogleFonts.plusJakartaSans(
                 fontSize: 15,
                 fontWeight: FontWeight.w800,
-                color: PinotColors.darkNavy,
+                color: p.textPrimary,
               ),
             ),
             const Spacer(),
@@ -3086,18 +3085,18 @@ class _HomePageState extends State<HomePage> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      'View Cash Flow',
+                      tr('View Cash Flow', 'Lihat Arus Kas'),
                       style: GoogleFonts.plusJakartaSans(
                         fontSize: 12,
                         fontWeight: FontWeight.w700,
-                        color: PinotColors.primary,
+                        color: p.accent,
                       ),
                     ),
                     const SizedBox(width: 3),
-                    const PinotIcon(
+                    PinotIcon(
                       PinotVectorIcon.chevronRight,
                       size: 14,
-                      color: PinotColors.primary,
+                      color: p.accent,
                     ),
                   ],
                 ),
@@ -3113,10 +3112,13 @@ class _HomePageState extends State<HomePage> {
                   padding: const EdgeInsets.symmetric(vertical: 18),
                   child: Center(
                     child: Text(
-                      'No transactions in ${store.selectedMonthLabel} yet.',
+                      tr(
+                        'No transactions in ${store.selectedMonthLabel} yet.',
+                        'Belum ada transaksi di ${store.selectedMonthLabel}.',
+                      ),
                       style: GoogleFonts.instrumentSans(
                         fontSize: 12,
-                        color: PinotColors.slateText,
+                        color: p.textSecondary,
                       ),
                     ),
                   ),
@@ -3140,8 +3142,16 @@ class _HomePageState extends State<HomePage> {
                               children: [
                                 PinotIconBadge(
                                   icon: categoryVectorIcon(cat.id),
-                                  iconColor: cat.color,
-                                  backgroundColor: cat.bgColor,
+                                  iconColor: p.isDark
+                                      ? Color.lerp(
+                                          cat.color,
+                                          const Color(0xFFE0E0E0),
+                                          0.25,
+                                        )!
+                                      : cat.color,
+                                  backgroundColor: p.isDark
+                                      ? cat.color.withValues(alpha: 0.16)
+                                      : cat.bgColor,
                                   boxSize: 38,
                                   iconSize: 17,
                                   radius: 11,
@@ -3159,15 +3169,15 @@ class _HomePageState extends State<HomePage> {
                                         style: GoogleFonts.plusJakartaSans(
                                           fontSize: 13,
                                           fontWeight: FontWeight.w700,
-                                          color: PinotColors.darkNavy,
+                                          color: p.textPrimary,
                                         ),
                                       ),
                                       const SizedBox(height: 2),
                                       Text(
-                                        '${cat.name} · ${tx.paymentMethod}',
+                                        '${AppLocale.instance.categoryLabel(cat.id, cat.name)} · ${tx.paymentMethod}',
                                         style: GoogleFonts.instrumentSans(
                                           fontSize: 11,
-                                          color: PinotColors.slateText,
+                                          color: p.textSecondary,
                                         ),
                                       ),
                                     ],
@@ -3178,9 +3188,7 @@ class _HomePageState extends State<HomePage> {
                                   style: GoogleFonts.sourceCodePro(
                                     fontSize: 12,
                                     fontWeight: FontWeight.w700,
-                                    color: isIncome
-                                        ? PinotColors.incomeGreen
-                                        : PinotColors.darkNavy,
+                                    color: isIncome ? p.income : p.textPrimary,
                                   ),
                                 ),
                               ],
@@ -3188,10 +3196,10 @@ class _HomePageState extends State<HomePage> {
                           ),
                         ),
                         if (i < recentTx.length - 1)
-                          const Divider(
+                          Divider(
                             height: 1,
                             indent: 49,
-                            color: PinotColors.cardBorder,
+                            color: p.border,
                           ),
                       ],
                     );
@@ -3425,6 +3433,7 @@ class _ComparisonBarRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = PinotPalette.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -3436,7 +3445,7 @@ class _ComparisonBarRow extends StatelessWidget {
               style: GoogleFonts.instrumentSans(
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
-                color: PinotColors.slateText,
+                color: p.textSecondary,
               ),
             ),
             Text(
@@ -3444,7 +3453,7 @@ class _ComparisonBarRow extends StatelessWidget {
               style: GoogleFonts.sourceCodePro(
                 fontSize: 12,
                 fontWeight: FontWeight.w700,
-                color: PinotColors.darkNavy,
+                color: p.textPrimary,
               ),
             ),
           ],
@@ -3455,7 +3464,7 @@ class _ComparisonBarRow extends StatelessWidget {
           child: LinearProgressIndicator(
             value: ratio.clamp(0.0, 1.0),
             minHeight: 8,
-            backgroundColor: const Color(0xFFEFF3F9),
+            backgroundColor: p.nestedBg,
             valueColor: AlwaysStoppedAnimation<Color>(color),
           ),
         ),

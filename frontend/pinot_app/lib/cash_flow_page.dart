@@ -353,10 +353,12 @@ class _CashFlowPageState extends State<CashFlowPage> {
                                             ),
                                           ),
                                           if (idx < dayItems.length - 1)
-                                            const Divider(
+                                            Divider(
                                               height: 1,
                                               indent: 64,
-                                              color: PinotColors.cardBorder,
+                                              color: PinotPalette.of(
+                                                context,
+                                              ).border,
                                             ),
                                         ],
                                       );
@@ -412,64 +414,69 @@ class _CashFlowPageState extends State<CashFlowPage> {
             'Ekspor Excel / CSV & Laporan',
           ),
           onPressed: () => showPythonReportSheet(context, store: store),
-          icon: const PinotIcon(
+          icon: PinotIcon(
             PinotVectorIcon.trendChart,
             size: 18,
-            color: PinotColors.primary,
+            color: PinotPalette.of(context).accent,
           ),
         ),
-        Container(
-          margin: const EdgeInsets.only(right: 8),
-          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 4),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: PinotColors.cardBorder),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              InkWell(
-                onTap: () => store.shiftMonth(-1),
-                borderRadius: BorderRadius.circular(14),
-                child: const Padding(
-                  padding: EdgeInsets.all(4),
-                  child: PinotIcon(
-                    PinotVectorIcon.chevronLeft,
-                    size: 14,
-                    color: PinotColors.darkNavy,
-                  ),
-                ),
+        Builder(
+          builder: (context) {
+            final p = PinotPalette.of(context);
+            return Container(
+              margin: const EdgeInsets.only(right: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 4),
+              decoration: BoxDecoration(
+                color: p.cardBg,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: p.border),
               ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                child: Text(
-                  store.selectedMonthLabel,
-                  style: GoogleFonts.plusJakartaSans(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    color: PinotColors.darkNavy,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  InkWell(
+                    onTap: () => store.shiftMonth(-1),
+                    borderRadius: BorderRadius.circular(14),
+                    child: Padding(
+                      padding: const EdgeInsets.all(4),
+                      child: PinotIcon(
+                        PinotVectorIcon.chevronLeft,
+                        size: 14,
+                        color: p.textPrimary,
+                      ),
+                    ),
                   ),
-                ),
-              ),
-              InkWell(
-                onTap: store.canGoToNextMonth
-                    ? () => store.shiftMonth(1)
-                    : null,
-                borderRadius: BorderRadius.circular(14),
-                child: Padding(
-                  padding: const EdgeInsets.all(4),
-                  child: PinotIcon(
-                    PinotVectorIcon.chevronRight,
-                    size: 14,
-                    color: store.canGoToNextMonth
-                        ? PinotColors.darkNavy
-                        : PinotColors.outline,
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    child: Text(
+                      store.selectedMonthLabel,
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: p.textPrimary,
+                      ),
+                    ),
                   ),
-                ),
+                  InkWell(
+                    onTap: store.canGoToNextMonth
+                        ? () => store.shiftMonth(1)
+                        : null,
+                    borderRadius: BorderRadius.circular(14),
+                    child: Padding(
+                      padding: const EdgeInsets.all(4),
+                      child: PinotIcon(
+                        PinotVectorIcon.chevronRight,
+                        size: 14,
+                        color: store.canGoToNextMonth
+                            ? p.textPrimary
+                            : p.textSecondary.withValues(alpha: 0.45),
+                      ),
+                    ),
+                  ),
+                ],
               ),
-            ],
-          ),
+            );
+          },
         ),
         ElevatedButton(
           onPressed: () => showTransactionFormSheet(
@@ -478,8 +485,10 @@ class _CashFlowPageState extends State<CashFlowPage> {
             initialType: TransactionType.expense,
           ),
           style: ElevatedButton.styleFrom(
-            backgroundColor: PinotColors.primary,
-            foregroundColor: Colors.white,
+            backgroundColor: PinotPalette.of(context).accent,
+            foregroundColor: PinotPalette.of(context).isDark
+                ? const Color(0xFF121212)
+                : Colors.white,
             elevation: 0,
             padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
             shape: RoundedRectangleBorder(
@@ -489,14 +498,16 @@ class _CashFlowPageState extends State<CashFlowPage> {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const PinotIcon(
+              PinotIcon(
                 PinotVectorIcon.plus,
                 size: 15,
-                color: Colors.white,
+                color: PinotPalette.of(context).isDark
+                    ? const Color(0xFF121212)
+                    : Colors.white,
               ),
               const SizedBox(width: 5),
               Text(
-                'Add',
+                tr('Add', 'Tambah'),
                 style: GoogleFonts.plusJakartaSans(
                   fontSize: 12,
                   fontWeight: FontWeight.w700,
@@ -510,6 +521,7 @@ class _CashFlowPageState extends State<CashFlowPage> {
   }
 
   Widget _buildCashFlowSummaryCard(CashFlowStore store) {
+    final p = PinotPalette.of(context);
     final inflow = store.monthlyIncomeRp;
     final outflow = store.monthlyExpenseRp;
     final net = store.netMonthlyCashFlowRp;
@@ -520,16 +532,18 @@ class _CashFlowPageState extends State<CashFlowPage> {
       width: double.infinity,
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: p.cardBg,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: PinotColors.cardBorder),
-        boxShadow: [
-          BoxShadow(
-            color: PinotColors.darkNavy.withValues(alpha: 0.03),
-            blurRadius: 14,
-            offset: const Offset(0, 4),
-          ),
-        ],
+        border: Border.all(color: p.border),
+        boxShadow: p.isDark
+            ? const []
+            : [
+                BoxShadow(
+                  color: PinotColors.darkNavy.withValues(alpha: 0.03),
+                  blurRadius: 14,
+                  offset: const Offset(0, 4),
+                ),
+              ],
       ),
       child: Column(
         children: [
@@ -537,23 +551,23 @@ class _CashFlowPageState extends State<CashFlowPage> {
             children: [
               Expanded(
                 child: _FlowMetricColumn(
-                  label: 'Cash Inflow',
+                  label: tr('Cash Inflow', 'Pemasukan'),
                   value: formatRupiah(inflow, type: TransactionType.income),
-                  valueColor: PinotColors.incomeGreen,
+                  valueColor: p.income,
                   icon: PinotVectorIcon.arrowDownLeft,
-                  iconBg: PinotColors.incomeBg,
+                  iconBg: p.incomeSoftBg,
                 ),
               ),
-              Container(width: 1, height: 38, color: PinotColors.cardBorder),
+              Container(width: 1, height: 38, color: p.border),
               Expanded(
                 child: Padding(
                   padding: const EdgeInsets.only(left: 12),
                   child: _FlowMetricColumn(
-                    label: 'Cash Outflow',
+                    label: tr('Cash Outflow', 'Pengeluaran'),
                     value: formatRupiah(outflow, type: TransactionType.expense),
-                    valueColor: PinotColors.expenseRed,
+                    valueColor: p.expense,
                     icon: PinotVectorIcon.arrowUpRight,
-                    iconBg: PinotColors.expenseBg,
+                    iconBg: p.expenseSoftBg,
                   ),
                 ),
               ),
@@ -569,18 +583,14 @@ class _CashFlowPageState extends State<CashFlowPage> {
                   Expanded(
                     flex: (inflowShare * 100).round().clamp(1, 99),
                     child: Container(
-                      color: totalVolume > 0
-                          ? PinotColors.incomeGreen
-                          : const Color(0xFFEFF3F9),
+                      color: totalVolume > 0 ? p.income : p.nestedBg,
                     ),
                   ),
                   const SizedBox(width: 2),
                   Expanded(
                     flex: ((1 - inflowShare) * 100).round().clamp(1, 99),
                     child: Container(
-                      color: totalVolume > 0
-                          ? PinotColors.primary
-                          : const Color(0xFFEFF3F9),
+                      color: totalVolume > 0 ? p.accent : p.nestedBg,
                     ),
                   ),
                 ],
@@ -592,19 +602,20 @@ class _CashFlowPageState extends State<CashFlowPage> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                'Net Cash Flow (${store.selectedMonthLabel})',
+                '${tr('Net Cash Flow', 'Arus Kas Bersih')} (${store.selectedMonthLabel})',
                 style: GoogleFonts.instrumentSans(
                   fontSize: 11.5,
                   fontWeight: FontWeight.w600,
-                  color: PinotColors.slateText,
+                  color: p.textSecondary,
                 ),
               ),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3.5),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 9,
+                  vertical: 3.5,
+                ),
                 decoration: BoxDecoration(
-                  color: net >= 0
-                      ? PinotColors.incomeBg
-                      : PinotColors.expenseBg,
+                  color: net >= 0 ? p.incomeSoftBg : p.expenseSoftBg,
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: Text(
@@ -613,8 +624,8 @@ class _CashFlowPageState extends State<CashFlowPage> {
                     fontSize: 11,
                     fontWeight: FontWeight.w800,
                     color: net >= 0
-                        ? PinotColors.incomeDark
-                        : PinotColors.expenseDark,
+                        ? (p.isDark ? p.income : PinotColors.incomeDark)
+                        : (p.isDark ? p.expense : PinotColors.expenseDark),
                   ),
                 ),
               ),
@@ -626,25 +637,29 @@ class _CashFlowPageState extends State<CashFlowPage> {
   }
 
   Widget _buildSearchBar() {
+    final p = PinotPalette.of(context);
     return TextField(
       controller: _searchCtrl,
       onChanged: (_) => setState(() {}),
       style: GoogleFonts.instrumentSans(
         fontSize: 13,
-        color: PinotColors.darkNavy,
+        color: p.textPrimary,
       ),
       decoration: InputDecoration(
-        hintText: 'Search merchant, category, QRIS, or note...',
+        hintText: tr(
+          'Search merchant, category, QRIS, or note...',
+          'Cari toko, kategori, QRIS, atau catatan...',
+        ),
         hintStyle: GoogleFonts.instrumentSans(
           fontSize: 12,
-          color: const Color(0xFF9CA8BF),
+          color: p.textSecondary.withValues(alpha: 0.7),
         ),
-        prefixIcon: const Padding(
-          padding: EdgeInsets.all(13),
+        prefixIcon: Padding(
+          padding: const EdgeInsets.all(13),
           child: PinotIcon(
             PinotVectorIcon.search,
             size: 16,
-            color: PinotColors.slateText,
+            color: p.textSecondary,
           ),
         ),
         suffixIcon: _searchCtrl.text.isNotEmpty
@@ -653,26 +668,26 @@ class _CashFlowPageState extends State<CashFlowPage> {
                   _searchCtrl.clear();
                   setState(() {});
                 },
-                icon: const PinotIcon(
+                icon: PinotIcon(
                   PinotVectorIcon.close,
                   size: 15,
-                  color: PinotColors.slateText,
+                  color: p.textSecondary,
                 ),
               )
             : null,
         filled: true,
-        fillColor: Colors.white,
+        fillColor: p.cardBg,
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 12,
           vertical: 11,
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(13),
-          borderSide: const BorderSide(color: PinotColors.cardBorder),
+          borderSide: BorderSide(color: p.border),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(13),
-          borderSide: const BorderSide(color: PinotColors.primary, width: 1.4),
+          borderSide: BorderSide(color: p.accent, width: 1.4),
         ),
       ),
     );
@@ -888,16 +903,18 @@ class _FilterChipPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = PinotPalette.of(context);
+    final selectedFg = p.isDark ? const Color(0xFF121212) : Colors.white;
     return GestureDetector(
       onTap: onTap,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 160),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
         decoration: BoxDecoration(
-          color: selected ? PinotColors.primary : Colors.white,
+          color: selected ? p.accent : p.cardBg,
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
-            color: selected ? PinotColors.primary : PinotColors.cardBorder,
+            color: selected ? p.accent : p.border,
           ),
         ),
         child: Row(
@@ -907,7 +924,7 @@ class _FilterChipPill extends StatelessWidget {
               PinotIcon(
                 vIcon!,
                 size: 13,
-                color: selected ? Colors.white : PinotColors.slateText,
+                color: selected ? selectedFg : p.textSecondary,
               ),
               const SizedBox(width: 5),
             ],
@@ -916,7 +933,7 @@ class _FilterChipPill extends StatelessWidget {
               style: GoogleFonts.plusJakartaSans(
                 fontSize: 11,
                 fontWeight: FontWeight.w700,
-                color: selected ? Colors.white : PinotColors.darkNavy,
+                color: selected ? selectedFg : p.textPrimary,
               ),
             ),
           ],
@@ -941,6 +958,7 @@ class _TransactionRowTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = PinotPalette.of(context);
     final isIncome = tx.type == TransactionType.income;
     final timeStr =
         '${tx.date.hour.toString().padLeft(2, '0')}:${tx.date.minute.toString().padLeft(2, '0')}';
@@ -954,8 +972,12 @@ class _TransactionRowTile extends StatelessWidget {
           children: [
             PinotIconBadge(
               icon: categoryVectorIcon(category.id),
-              iconColor: category.color,
-              backgroundColor: category.bgColor,
+              iconColor: p.isDark
+                  ? Color.lerp(category.color, const Color(0xFFE0E0E0), 0.25)!
+                  : category.color,
+              backgroundColor: p.isDark
+                  ? category.color.withValues(alpha: 0.16)
+                  : category.bgColor,
               boxSize: 40,
               iconSize: 18,
               radius: 12,
@@ -975,7 +997,7 @@ class _TransactionRowTile extends StatelessWidget {
                           style: GoogleFonts.plusJakartaSans(
                             fontSize: 13,
                             fontWeight: FontWeight.w700,
-                            color: PinotColors.darkNavy,
+                            color: p.textPrimary,
                           ),
                         ),
                       ),
@@ -987,7 +1009,7 @@ class _TransactionRowTile extends StatelessWidget {
                             vertical: 2,
                           ),
                           decoration: BoxDecoration(
-                            color: PinotColors.lightBlue,
+                            color: p.accentSoftBg,
                             borderRadius: BorderRadius.circular(6),
                           ),
                           child: Text(
@@ -995,7 +1017,7 @@ class _TransactionRowTile extends StatelessWidget {
                             style: GoogleFonts.plusJakartaSans(
                               fontSize: 9,
                               fontWeight: FontWeight.w800,
-                              color: PinotColors.primary,
+                              color: p.accent,
                             ),
                           ),
                         ),
@@ -1004,12 +1026,12 @@ class _TransactionRowTile extends StatelessWidget {
                   ),
                   const SizedBox(height: 3),
                   Text(
-                    '${category.name} · ${tx.paymentMethod} · $timeStr',
+                    '${AppLocale.instance.categoryLabel(category.id, category.name)} · ${tx.paymentMethod} · $timeStr',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: GoogleFonts.instrumentSans(
                       fontSize: 11,
-                      color: PinotColors.slateText,
+                      color: p.textSecondary,
                     ),
                   ),
                   if (tx.note.isNotEmpty) ...[
@@ -1020,7 +1042,7 @@ class _TransactionRowTile extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: GoogleFonts.instrumentSans(
                         fontSize: 10.5,
-                        color: const Color(0xFF94A3B8),
+                        color: p.textSecondary.withValues(alpha: 0.8),
                       ),
                     ),
                   ],
@@ -1033,9 +1055,7 @@ class _TransactionRowTile extends StatelessWidget {
               style: GoogleFonts.sourceCodePro(
                 fontSize: 12,
                 fontWeight: FontWeight.w700,
-                color: isIncome
-                    ? PinotColors.incomeGreen
-                    : PinotColors.darkNavy,
+                color: isIncome ? p.income : p.textPrimary,
               ),
             ),
             const SizedBox(width: 4),

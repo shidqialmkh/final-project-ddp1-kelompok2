@@ -580,13 +580,13 @@ class _SettingPlaceholderView extends StatelessWidget {
                         width: 34,
                         height: 34,
                         decoration: BoxDecoration(
-                          color: PinotColors.lightBlue,
+                          color: p.accentSoftBg,
                           borderRadius: BorderRadius.circular(10),
                         ),
-                        child: const Icon(
+                        child: Icon(
                           Icons.translate_rounded,
                           size: 18,
-                          color: PinotColors.primary,
+                          color: p.accent,
                         ),
                       ),
                       const SizedBox(width: 10),
@@ -599,7 +599,7 @@ class _SettingPlaceholderView extends StatelessWidget {
                               style: GoogleFonts.plusJakartaSans(
                                 fontSize: 14,
                                 fontWeight: FontWeight.w800,
-                                color: PinotColors.darkNavy,
+                                color: p.textPrimary,
                               ),
                             ),
                             Text(
@@ -609,7 +609,7 @@ class _SettingPlaceholderView extends StatelessWidget {
                               ),
                               style: GoogleFonts.instrumentSans(
                                 fontSize: 11.5,
-                                color: PinotColors.slateText,
+                                color: p.textSecondary,
                               ),
                             ),
                           ],
@@ -621,7 +621,7 @@ class _SettingPlaceholderView extends StatelessWidget {
                   Container(
                     padding: const EdgeInsets.all(4),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFF1F5F9),
+                      color: p.nestedBg,
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Row(
@@ -634,7 +634,7 @@ class _SettingPlaceholderView extends StatelessWidget {
                               padding: const EdgeInsets.symmetric(vertical: 10),
                               decoration: BoxDecoration(
                                 color: locale.isIndonesian
-                                    ? PinotColors.primary
+                                    ? p.accent
                                     : Colors.transparent,
                                 borderRadius: BorderRadius.circular(9),
                               ),
@@ -645,8 +645,10 @@ class _SettingPlaceholderView extends StatelessWidget {
                                     fontSize: 12,
                                     fontWeight: FontWeight.w700,
                                     color: locale.isIndonesian
-                                        ? Colors.white
-                                        : PinotColors.slateText,
+                                        ? (p.isDark
+                                              ? const Color(0xFF121212)
+                                              : Colors.white)
+                                        : p.textSecondary,
                                   ),
                                 ),
                               ),
@@ -661,7 +663,7 @@ class _SettingPlaceholderView extends StatelessWidget {
                               padding: const EdgeInsets.symmetric(vertical: 10),
                               decoration: BoxDecoration(
                                 color: locale.isEnglish
-                                    ? PinotColors.primary
+                                    ? p.accent
                                     : Colors.transparent,
                                 borderRadius: BorderRadius.circular(9),
                               ),
@@ -672,8 +674,10 @@ class _SettingPlaceholderView extends StatelessWidget {
                                     fontSize: 12,
                                     fontWeight: FontWeight.w700,
                                     color: locale.isEnglish
-                                        ? Colors.white
-                                        : PinotColors.slateText,
+                                        ? (p.isDark
+                                              ? const Color(0xFF121212)
+                                              : Colors.white)
+                                        : p.textSecondary,
                                   ),
                                 ),
                               ),
