@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:flutter/services.dart';
 
+import 'cashflow_store.dart';
 import 'pinot_logo.dart';
 import 'login_page.dart';
 
@@ -61,20 +62,45 @@ class PinotApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      debugShowCheckedModeBanner: false,
-      title: 'PINOT Expense Tracker',
-      scrollBehavior: const PinotScrollBehavior(),
-      theme: ThemeData(
-        useMaterial3: true,
-        scaffoldBackgroundColor: background,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: primary,
-          primary: primary,
-          secondary: secondary,
-        ),
-      ),
-      home: const WelcomePage(),
+    return ListenableBuilder(
+      listenable: CashFlowStore.instance,
+      builder: (context, _) {
+        return MaterialApp(
+          debugShowCheckedModeBanner: false,
+          title: 'PINOT Expense Tracker',
+          scrollBehavior: const PinotScrollBehavior(),
+          themeMode: CashFlowStore.instance.themeMode,
+          theme: ThemeData(
+            useMaterial3: true,
+            brightness: Brightness.light,
+            scaffoldBackgroundColor: PinotPalette.light.scaffoldBg,
+            cardColor: PinotPalette.light.cardBg,
+            colorScheme: ColorScheme.fromSeed(
+              seedColor: primary,
+              primary: primary,
+              secondary: secondary,
+              brightness: Brightness.light,
+            ),
+          ),
+          darkTheme: ThemeData(
+            useMaterial3: true,
+            brightness: Brightness.dark,
+            scaffoldBackgroundColor: PinotPalette.dark.scaffoldBg,
+            cardColor: PinotPalette.dark.cardBg,
+            dialogTheme: DialogThemeData(
+              backgroundColor: PinotPalette.dark.modalBg,
+            ),
+            colorScheme: ColorScheme.dark(
+              primary: PinotPalette.dark.accent,
+              secondary: const Color(0xFF7DD3FC),
+              surface: PinotPalette.dark.cardBg,
+              onSurface: PinotPalette.dark.textPrimary,
+              outline: PinotPalette.dark.border,
+            ),
+          ),
+          home: const WelcomePage(),
+        );
+      },
     );
   }
 }
@@ -92,7 +118,11 @@ class WelcomePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = PinotPalette.of(context);
+    final isDark = p.isDark;
+
     return Scaffold(
+      backgroundColor: p.scaffoldBg,
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(24, 20, 24, 18),
@@ -109,7 +139,7 @@ class WelcomePage extends StatelessWidget {
                     style: GoogleFonts.plusJakartaSans(
                       fontSize: 18,
                       fontWeight: FontWeight.w700,
-                      color: darkNavy,
+                      color: p.textPrimary,
                     ),
                   ),
                   const Spacer(),
@@ -119,13 +149,14 @@ class WelcomePage extends StatelessWidget {
                       vertical: 7,
                     ),
                     decoration: BoxDecoration(
-                      color: lightBlue,
+                      color: p.accentSoftBg,
                       borderRadius: BorderRadius.circular(20),
+                      border: isDark ? Border.all(color: p.border) : null,
                     ),
                     child: Text(
                       'QRIS Ready',
                       style: GoogleFonts.instrumentSans(
-                        color: secondary,
+                        color: p.accent,
                         fontSize: 11,
                         fontWeight: FontWeight.w600,
                       ),
@@ -141,19 +172,26 @@ class WelcomePage extends StatelessWidget {
                 width: double.infinity,
                 padding: const EdgeInsets.all(17),
                 decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    colors: [primary, secondary],
+                  gradient: LinearGradient(
+                    colors: isDark
+                        ? const [Color(0xFF1F3554), Color(0xFF17273E)]
+                        : const [primary, secondary],
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
                   ),
                   borderRadius: BorderRadius.circular(20),
-                  boxShadow: [
-                    BoxShadow(
-                      color: primary.withValues(alpha: 0.18),
-                      blurRadius: 18,
-                      offset: const Offset(0, 8),
-                    ),
-                  ],
+                  border: isDark
+                      ? Border.all(color: const Color(0xFF2D476E))
+                      : null,
+                  boxShadow: isDark
+                      ? const []
+                      : [
+                          BoxShadow(
+                            color: primary.withValues(alpha: 0.18),
+                            blurRadius: 18,
+                            offset: const Offset(0, 8),
+                          ),
+                        ],
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -164,21 +202,30 @@ class WelcomePage extends StatelessWidget {
                         vertical: 7,
                       ),
                       decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.18),
+                        color: Colors.white.withValues(
+                          alpha: isDark ? 0.10 : 0.18,
+                        ),
                         borderRadius: BorderRadius.circular(20),
                       ),
-                      child: const Row(
+                      child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Icon(
                             Icons.qr_code_scanner,
-                            color: Colors.white,
+                            color: isDark
+                                ? const Color(0xFFE0E0E0)
+                                : Colors.white,
                             size: 15,
                           ),
-                          SizedBox(width: 6),
+                          const SizedBox(width: 6),
                           Text(
                             'Auto QRIS Scan',
-                            style: TextStyle(color: Colors.white, fontSize: 11),
+                            style: TextStyle(
+                              color: isDark
+                                  ? const Color(0xFFE0E0E0)
+                                  : Colors.white,
+                              fontSize: 11,
+                            ),
                           ),
                         ],
                       ),
@@ -189,8 +236,9 @@ class WelcomePage extends StatelessWidget {
                     Container(
                       padding: const EdgeInsets.all(15),
                       decoration: BoxDecoration(
-                        color: Colors.white,
+                        color: p.cardBg,
                         borderRadius: BorderRadius.circular(15),
+                        border: isDark ? Border.all(color: p.border) : null,
                       ),
                       child: Column(
                         children: [
@@ -200,17 +248,17 @@ class WelcomePage extends StatelessWidget {
                                 width: 38,
                                 height: 38,
                                 decoration: BoxDecoration(
-                                  color: lightBlue,
+                                  color: p.accentSoftBg,
                                   borderRadius: BorderRadius.circular(11),
                                 ),
-                                child: const Icon(
+                                child: Icon(
                                   Icons.local_cafe_rounded,
-                                  color: primary,
+                                  color: p.accent,
                                 ),
                               ),
                               const SizedBox(width: 10),
 
-                              const Expanded(
+                              Expanded(
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
@@ -218,7 +266,7 @@ class WelcomePage extends StatelessWidget {
                                       'Kopi Kenangan',
                                       style: TextStyle(
                                         fontWeight: FontWeight.w700,
-                                        color: darkNavy,
+                                        color: p.textPrimary,
                                         fontSize: 13,
                                       ),
                                     ),
@@ -226,7 +274,7 @@ class WelcomePage extends StatelessWidget {
                                       'QRIS · Today, 09:42',
                                       style: TextStyle(
                                         fontSize: 10,
-                                        color: Color(0xFF6F778E),
+                                        color: p.textSecondary,
                                       ),
                                     ),
                                   ],
@@ -238,13 +286,13 @@ class WelcomePage extends StatelessWidget {
                                 style: GoogleFonts.sourceCodePro(
                                   fontSize: 11,
                                   fontWeight: FontWeight.w700,
-                                  color: darkNavy,
+                                  color: p.textPrimary,
                                 ),
                               ),
                             ],
                           ),
 
-                          const Divider(height: 22),
+                          Divider(height: 22, color: p.border),
 
                           Row(
                             children: [
@@ -254,22 +302,24 @@ class WelcomePage extends StatelessWidget {
                                   vertical: 6,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: const Color(0xFFC5FFC9),
+                                  color: p.incomeSoftBg,
                                   borderRadius: BorderRadius.circular(20),
                                 ),
-                                child: const Row(
+                                child: Row(
                                   children: [
                                     Icon(
                                       Icons.check_circle,
                                       size: 12,
-                                      color: Color(0xFF16803C),
+                                      color: p.income,
                                     ),
-                                    SizedBox(width: 4),
+                                    const SizedBox(width: 4),
                                     Text(
                                       'Logged to Dining',
                                       style: TextStyle(
                                         fontSize: 10,
-                                        color: Color(0xFF166534),
+                                        color: isDark
+                                            ? p.income
+                                            : const Color(0xFF166534),
                                       ),
                                     ),
                                   ],
@@ -278,11 +328,11 @@ class WelcomePage extends StatelessWidget {
 
                               const Spacer(),
 
-                              const Text(
+                              Text(
                                 'No manual entry',
                                 style: TextStyle(
                                   fontSize: 10,
-                                  color: Color(0xFF6F778E),
+                                  color: p.textSecondary,
                                 ),
                               ),
                             ],
@@ -300,7 +350,7 @@ class WelcomePage extends StatelessWidget {
               Text(
                 'SMART PERSONAL EXPENSE TRACKER',
                 style: GoogleFonts.plusJakartaSans(
-                  color: primary,
+                  color: p.accent,
                   fontSize: 10,
                   fontWeight: FontWeight.w700,
                   letterSpacing: 0.5,
@@ -312,7 +362,7 @@ class WelcomePage extends StatelessWidget {
               Text(
                 'Spend Smart.\nStay in Control.',
                 style: GoogleFonts.plusJakartaSans(
-                  color: darkNavy,
+                  color: p.textPrimary,
                   fontSize: 32,
                   height: 1.18,
                   fontWeight: FontWeight.w700,
@@ -326,7 +376,7 @@ class WelcomePage extends StatelessWidget {
                 'PINOT reads merchants, amounts, and categories '
                 'automatically so your budget stays effortlessly up to date.',
                 style: GoogleFonts.instrumentSans(
-                  color: const Color(0xFF6F778E),
+                  color: p.textSecondary,
                   fontSize: 14,
                   height: 1.55,
                   fontWeight: FontWeight.w400,
@@ -349,8 +399,10 @@ class WelcomePage extends StatelessWidget {
                     );
                   },
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: primary,
-                    foregroundColor: Colors.white,
+                    backgroundColor: p.accent,
+                    foregroundColor: isDark
+                        ? const Color(0xFF121212)
+                        : Colors.white,
                     elevation: 0,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12),
@@ -382,15 +434,15 @@ class WelcomePage extends StatelessWidget {
                   child: RichText(
                     text: TextSpan(
                       style: GoogleFonts.instrumentSans(
-                        color: const Color(0xFF6F778E),
+                        color: p.textSecondary,
                         fontSize: 12,
                       ),
-                      children: const [
-                        TextSpan(text: 'Already tracking with PINOT? '),
+                      children: [
+                        const TextSpan(text: 'Already tracking with PINOT? '),
                         TextSpan(
                           text: 'Sign In',
                           style: TextStyle(
-                            color: primary,
+                            color: p.accent,
                             fontWeight: FontWeight.w700,
                           ),
                         ),

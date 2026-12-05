@@ -43,6 +43,90 @@ class PinotColors {
   static const Color warningDark = Color(0xFF92400E);
 }
 
+/// Material Design 3 adaptive surface & desaturated accent palette for PINOT.
+/// Avoids pure `#000000` / `#FFFFFF`, uses surface brightness for elevation
+/// (`#121212` -> `#1E1E1E` -> `#262626` -> `#2C2C2C`), and softens accent
+/// saturation in Dark Mode for comfortable long-session reading.
+class PinotPalette {
+  final bool isDark;
+  final Color scaffoldBg;
+  final Color cardBg;
+  final Color nestedBg;
+  final Color modalBg;
+  final Color border;
+  final Color textPrimary;
+  final Color textSecondary;
+  final Color accent;
+  final Color accentSoftBg;
+  final Color income;
+  final Color incomeSoftBg;
+  final Color expense;
+  final Color expenseSoftBg;
+  final Color warning;
+  final Color warningSoftBg;
+
+  const PinotPalette({
+    required this.isDark,
+    required this.scaffoldBg,
+    required this.cardBg,
+    required this.nestedBg,
+    required this.modalBg,
+    required this.border,
+    required this.textPrimary,
+    required this.textSecondary,
+    required this.accent,
+    required this.accentSoftBg,
+    required this.income,
+    required this.incomeSoftBg,
+    required this.expense,
+    required this.expenseSoftBg,
+    required this.warning,
+    required this.warningSoftBg,
+  });
+
+  static const PinotPalette light = PinotPalette(
+    isDark: false,
+    scaffoldBg: PinotColors.background,
+    cardBg: Colors.white,
+    nestedBg: Color(0xFFF8FAFC),
+    modalBg: Colors.white,
+    border: PinotColors.cardBorder,
+    textPrimary: PinotColors.darkNavy,
+    textSecondary: PinotColors.slateText,
+    accent: PinotColors.primary,
+    accentSoftBg: PinotColors.lightBlue,
+    income: PinotColors.incomeGreen,
+    incomeSoftBg: PinotColors.incomeBg,
+    expense: PinotColors.expenseRed,
+    expenseSoftBg: PinotColors.expenseBg,
+    warning: PinotColors.warningAmber,
+    warningSoftBg: PinotColors.warningBg,
+  );
+
+  static const PinotPalette dark = PinotPalette(
+    isDark: true,
+    scaffoldBg: Color(0xFF121212),
+    cardBg: Color(0xFF1E1E1E),
+    nestedBg: Color(0xFF262626),
+    modalBg: Color(0xFF2C2C2C),
+    border: Color(0xFF333333),
+    textPrimary: Color(0xFFE0E0E0),
+    textSecondary: Color(0xFF9E9E9E),
+    accent: Color(0xFF7AA7F7),
+    accentSoftBg: Color(0xFF233044),
+    income: Color(0xFF6EE7B7),
+    incomeSoftBg: Color(0xFF1B3329),
+    expense: Color(0xFFFCA5A5),
+    expenseSoftBg: Color(0xFF382022),
+    warning: Color(0xFFFCD34D),
+    warningSoftBg: Color(0xFF362C1A),
+  );
+
+  static PinotPalette of(BuildContext context) {
+    return Theme.of(context).brightness == Brightness.dark ? dark : light;
+  }
+}
+
 class PinotCategory {
   final String id;
   final String name;
@@ -271,6 +355,46 @@ class MonthComparisonSummary {
   }
 }
 
+class PinotSavingsGoal {
+  final String id;
+  final String title;
+  final int targetRp;
+  final int savedRp;
+  final Color color;
+  final IconData icon;
+
+  const PinotSavingsGoal({
+    required this.id,
+    required this.title,
+    required this.targetRp,
+    required this.savedRp,
+    required this.color,
+    required this.icon,
+  });
+
+  double get progress =>
+      targetRp <= 0 ? 0.0 : (savedRp / targetRp).clamp(0.0, 1.0);
+  int get percent => targetRp <= 0 ? 0 : ((savedRp * 100) / targetRp).round();
+  bool get isCompleted => targetRp > 0 && savedRp >= targetRp;
+
+  PinotSavingsGoal copyWith({
+    String? title,
+    int? targetRp,
+    int? savedRp,
+    Color? color,
+    IconData? icon,
+  }) {
+    return PinotSavingsGoal(
+      id: id,
+      title: title ?? this.title,
+      targetRp: targetRp ?? this.targetRp,
+      savedRp: savedRp ?? this.savedRp,
+      color: color ?? this.color,
+      icon: icon ?? this.icon,
+    );
+  }
+}
+
 class BudgetAlertNotification {
   final String id;
   final int thresholdPercent;
@@ -396,6 +520,9 @@ class CashFlowStore extends ChangeNotifier {
   final List<BudgetAlertNotification> _notifications = [];
   BudgetAlertNotification? _pendingPopupAlert;
   bool _soundEnabled = true;
+  bool _hideBalance = false;
+  ThemeMode _themeMode = ThemeMode.system;
+  final List<PinotSavingsGoal> _savingsGoals = [];
   String _userName = 'Nadia Kusuma';
   bool _isPythonEngineConnected = false;
   Map<String, dynamic>? _pythonAnalytics;
@@ -479,7 +606,67 @@ class CashFlowStore extends ChangeNotifier {
       _notifications.where((n) => !n.isRead).length;
   bool get hasPendingPopupAlert => _pendingPopupAlert != null;
   bool get soundEnabled => _soundEnabled;
+  bool get hideBalance => _hideBalance;
+  ThemeMode get themeMode => _themeMode;
+  bool get isDarkMode => _themeMode == ThemeMode.dark;
+  List<PinotSavingsGoal> get savingsGoals => List.unmodifiable(_savingsGoals);
   String get userName => _userName;
+
+  void toggleHideBalance() {
+    _hideBalance = !_hideBalance;
+    notifyListeners();
+  }
+
+  void setThemeMode(ThemeMode mode) {
+    if (_themeMode == mode) return;
+    _themeMode = mode;
+    notifyListeners();
+  }
+
+  void setDarkMode(bool enabled) {
+    setThemeMode(enabled ? ThemeMode.dark : ThemeMode.light);
+  }
+
+  void toggleDarkMode() => setDarkMode(!isDarkMode);
+
+  void addSavingsGoal({
+    required String title,
+    required int targetRp,
+    int initialSavedRp = 0,
+    Color color = const Color(0xFF2563EB),
+    IconData icon = Icons.savings_rounded,
+  }) {
+    final cleaned = title.trim();
+    if (cleaned.isEmpty || targetRp <= 0) return;
+    _savingsGoals.insert(
+      0,
+      PinotSavingsGoal(
+        id: 'goal_${DateTime.now().microsecondsSinceEpoch}',
+        title: cleaned,
+        targetRp: targetRp,
+        savedRp: initialSavedRp.clamp(0, targetRp),
+        color: color,
+        icon: icon,
+      ),
+    );
+    playSound('success');
+    notifyListeners();
+  }
+
+  void contributeToSavingsGoal(String goalId, int amountRp) {
+    if (amountRp <= 0) return;
+    final idx = _savingsGoals.indexWhere((g) => g.id == goalId);
+    if (idx == -1) return;
+    final current = _savingsGoals[idx];
+    _savingsGoals[idx] = current.copyWith(savedRp: current.savedRp + amountRp);
+    playSound('success');
+    notifyListeners();
+  }
+
+  void deleteSavingsGoal(String goalId) {
+    _savingsGoals.removeWhere((g) => g.id == goalId);
+    notifyListeners();
+  }
 
   void setSoundEnabled(bool enabled) {
     if (_soundEnabled == enabled) return;
@@ -524,6 +711,7 @@ class CashFlowStore extends ChangeNotifier {
       ..addAll(availableAlertThresholds);
     _notifications.clear();
     _pendingPopupAlert = null;
+    _savingsGoals.clear();
     _userName = 'Nadia Kusuma';
     _isPythonEngineConnected = false;
     _pythonAnalytics = null;

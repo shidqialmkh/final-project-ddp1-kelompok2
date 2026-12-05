@@ -14,11 +14,13 @@ enum _RecapMetric { expense, income, net }
 class HomePage extends StatefulWidget {
   final CashFlowStore store;
   final VoidCallback onOpenCashFlow;
+  final ValueChanged<String>? onOpenCashFlowCategory;
 
   const HomePage({
     super.key,
     required this.store,
     required this.onOpenCashFlow,
+    this.onOpenCashFlowCategory,
   });
 
   @override
@@ -29,6 +31,7 @@ class _HomePageState extends State<HomePage> {
   final ScrollController _scrollController = ScrollController();
   final GlobalKey _analyticsSectionKey = GlobalKey();
   int? _selectedBarIndex;
+  String? _selectedCategoryId;
   int _recapMonthsCount = 3;
   _RecapMetric _recapMetric = _RecapMetric.expense;
   DateTime? _compareMonthA;
@@ -90,79 +93,85 @@ class _HomePageState extends State<HomePage> {
                   _buildMonthlyBudgetCard(context, store),
                   const SizedBox(height: 14),
 
+                  _buildSavingsGoalsCard(context, store),
+                  const SizedBox(height: 14),
+
                   _buildCrossMonthRecapCard(context, store),
                   const SizedBox(height: 16),
 
                 // Refined Scroll Transition Pill to Analytics
-                Material(
-                  color: PinotColors.lightBlue.withValues(alpha: 0.65),
-                  borderRadius: BorderRadius.circular(14),
-                  child: InkWell(
-                    onTap: _scrollToAnalytics,
-                    borderRadius: BorderRadius.circular(14),
-                    child: Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 11,
-                      ),
-                      decoration: BoxDecoration(
+                Builder(
+                  builder: (context) {
+                    final p = PinotPalette.of(context);
+                    return Material(
+                      color: p.accentSoftBg,
+                      borderRadius: BorderRadius.circular(14),
+                      child: InkWell(
+                        onTap: _scrollToAnalytics,
                         borderRadius: BorderRadius.circular(14),
-                        border: Border.all(
-                          color: PinotColors.secondaryBlue.withValues(
-                            alpha: 0.38,
+                        child: Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 11,
+                          ),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: p.accent.withValues(alpha: 0.30),
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 26,
+                                height: 26,
+                                decoration: BoxDecoration(
+                                  color: p.cardBg,
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: Center(
+                                  child: PinotIcon(
+                                    PinotVectorIcon.analyticsPie,
+                                    size: 15,
+                                    color: p.accent,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  tr(
+                                    'Spending Analytics Overview',
+                                    'Ringkasan Analisis Pengeluaran',
+                                  ),
+                                  style: GoogleFonts.plusJakartaSans(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    color: p.textPrimary,
+                                  ),
+                                ),
+                              ),
+                              Text(
+                                tr('Jump', 'Lihat'),
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: p.accent,
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                              PinotIcon(
+                                PinotVectorIcon.chevronDown,
+                                size: 16,
+                                color: p.accent,
+                              ),
+                            ],
                           ),
                         ),
                       ),
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 26,
-                            height: 26,
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: const Center(
-                              child: PinotIcon(
-                                PinotVectorIcon.analyticsPie,
-                                size: 15,
-                                color: PinotColors.primary,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Text(
-                              tr(
-                                'Spending Analytics Overview',
-                                'Ringkasan Analisis Pengeluaran',
-                              ),
-                              style: GoogleFonts.plusJakartaSans(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                                color: PinotColors.secondary,
-                              ),
-                            ),
-                          ),
-                          Text(
-                            tr('Jump', 'Lihat'),
-                            style: GoogleFonts.plusJakartaSans(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
-                              color: PinotColors.primary,
-                            ),
-                          ),
-                          const SizedBox(width: 4),
-                          const PinotIcon(
-                            PinotVectorIcon.chevronDown,
-                            size: 16,
-                            color: PinotColors.primary,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
+                    );
+                  },
                 ),
 
                 const SizedBox(height: 24),
@@ -203,6 +212,7 @@ class _HomePageState extends State<HomePage> {
   }
 
   Widget _buildHeader(CashFlowStore store) {
+    final p = PinotPalette.of(context);
     final parts = store.userName.trim().split(RegExp(r'\s+'));
     final firstName = parts.isNotEmpty ? parts.first : 'User';
 
@@ -221,7 +231,7 @@ class _HomePageState extends State<HomePage> {
                 style: GoogleFonts.plusJakartaSans(
                   fontSize: 16,
                   fontWeight: FontWeight.w800,
-                  color: PinotColors.darkNavy,
+                  color: p.textPrimary,
                   letterSpacing: -0.2,
                 ),
               ),
@@ -233,7 +243,7 @@ class _HomePageState extends State<HomePage> {
                 ),
                 style: GoogleFonts.instrumentSans(
                   fontSize: 11.5,
-                  color: PinotColors.slateText,
+                  color: p.textSecondary,
                 ),
               ),
             ],
@@ -249,9 +259,9 @@ class _HomePageState extends State<HomePage> {
               Container(
                 padding: const EdgeInsets.all(6),
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: p.cardBg,
                   borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: PinotColors.cardBorder),
+                  border: Border.all(color: p.border),
                 ),
                 child: Icon(
                   store.unreadNotificationCount > 0 ||
@@ -260,8 +270,8 @@ class _HomePageState extends State<HomePage> {
                       : Icons.notifications_none_rounded,
                   size: 16,
                   color: store.unreadNotificationCount > 0
-                      ? PinotColors.primary
-                      : PinotColors.darkNavy,
+                      ? p.accent
+                      : p.textPrimary,
                 ),
               ),
               if (store.unreadNotificationCount > 0)
@@ -274,7 +284,7 @@ class _HomePageState extends State<HomePage> {
                       vertical: 1,
                     ),
                     decoration: BoxDecoration(
-                      color: PinotColors.expenseRed,
+                      color: p.expense,
                       borderRadius: BorderRadius.circular(10),
                     ),
                     child: Text(
@@ -282,7 +292,7 @@ class _HomePageState extends State<HomePage> {
                       style: GoogleFonts.plusJakartaSans(
                         fontSize: 8.5,
                         fontWeight: FontWeight.w800,
-                        color: Colors.white,
+                        color: p.isDark ? const Color(0xFF121212) : Colors.white,
                       ),
                     ),
                   ),
@@ -297,16 +307,16 @@ class _HomePageState extends State<HomePage> {
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: p.cardBg,
               borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: PinotColors.cardBorder),
+              border: Border.all(color: p.border),
             ),
             child: Text(
               AppLocale.instance.code,
               style: GoogleFonts.plusJakartaSans(
                 fontSize: 10.5,
                 fontWeight: FontWeight.w800,
-                color: PinotColors.primary,
+                color: p.accent,
               ),
             ),
           ),
@@ -646,26 +656,34 @@ class _HomePageState extends State<HomePage> {
   }
 
   Widget _buildBalanceHeroCard(CashFlowStore store) {
+    final p = PinotPalette.of(context);
     final net = store.netMonthlyCashFlowRp;
     final netPositive = net >= 0;
+    final hidden = store.hideBalance;
+    final heroTextColor = p.isDark ? const Color(0xFFE0E0E0) : Colors.white;
 
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [PinotColors.primary, PinotColors.secondary],
+        gradient: LinearGradient(
+          colors: p.isDark
+              ? const [Color(0xFF1F3554), Color(0xFF17273E)]
+              : const [PinotColors.primary, PinotColors.secondary],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
         borderRadius: BorderRadius.circular(22),
-        boxShadow: [
-          BoxShadow(
-            color: PinotColors.primary.withValues(alpha: 0.24),
-            blurRadius: 22,
-            offset: const Offset(0, 10),
-          ),
-        ],
+        border: p.isDark ? Border.all(color: const Color(0xFF2D476E)) : null,
+        boxShadow: p.isDark
+            ? const []
+            : [
+                BoxShadow(
+                  color: PinotColors.primary.withValues(alpha: 0.24),
+                  blurRadius: 22,
+                  offset: const Offset(0, 10),
+                ),
+              ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -677,7 +695,22 @@ class _HomePageState extends State<HomePage> {
                 style: GoogleFonts.instrumentSans(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
-                  color: Colors.white.withValues(alpha: 0.88),
+                  color: heroTextColor.withValues(alpha: 0.85),
+                ),
+              ),
+              const SizedBox(width: 6),
+              InkWell(
+                onTap: store.toggleHideBalance,
+                borderRadius: BorderRadius.circular(14),
+                child: Padding(
+                  padding: const EdgeInsets.all(3),
+                  child: Icon(
+                    hidden
+                        ? Icons.visibility_off_rounded
+                        : Icons.visibility_rounded,
+                    size: 15,
+                    color: Colors.white.withValues(alpha: 0.85),
+                  ),
                 ),
               ),
               const Spacer(),
@@ -705,7 +738,9 @@ class _HomePageState extends State<HomePage> {
                     ),
                     const SizedBox(width: 4),
                     Text(
-                      '${netPositive ? '+' : '-'}${formatCompactRupiah(net.abs())} ${tr('net', 'bersih')}',
+                      hidden
+                          ? '•••• ${tr('net', 'bersih')}'
+                          : '${netPositive ? '+' : '-'}${formatCompactRupiah(net.abs())} ${tr('net', 'bersih')}',
                       style: GoogleFonts.sourceCodePro(
                         fontSize: 10,
                         fontWeight: FontWeight.w700,
@@ -718,35 +753,61 @@ class _HomePageState extends State<HomePage> {
             ],
           ),
           const SizedBox(height: 8),
-          Text(
-            formatRupiah(store.totalBalanceRp),
-            style: GoogleFonts.sourceCodePro(
-              fontSize: 28,
-              fontWeight: FontWeight.w800,
-              color: Colors.white,
-              letterSpacing: -0.5,
+          if (hidden)
+            Text(
+              'Rp ••••••••',
+              style: GoogleFonts.sourceCodePro(
+                fontSize: 28,
+                fontWeight: FontWeight.w800,
+                color: Colors.white,
+                letterSpacing: 1.5,
+              ),
+            )
+          else
+            TweenAnimationBuilder<double>(
+              tween: Tween<double>(end: store.totalBalanceRp.toDouble()),
+              duration: const Duration(milliseconds: 420),
+              curve: Curves.easeOutCubic,
+              builder: (context, val, _) => Text(
+                formatRupiah(val.round()),
+                style: GoogleFonts.sourceCodePro(
+                  fontSize: 28,
+                  fontWeight: FontWeight.w800,
+                  color: Colors.white,
+                  letterSpacing: -0.5,
+                ),
+              ),
             ),
-          ),
           const SizedBox(height: 18),
           Row(
             children: [
               Expanded(
-                child: _BalanceSubTile(
-                  label: tr('Income', 'Pemasukan'),
-                  amount: formatRupiah(store.monthlyIncomeRp),
-                  icon: PinotVectorIcon.arrowDownLeft,
-                  iconBg: const Color(0xFFC5FFC9),
-                  iconColor: PinotColors.incomeDark,
+                child: TweenAnimationBuilder<double>(
+                  tween: Tween<double>(end: store.monthlyIncomeRp.toDouble()),
+                  duration: const Duration(milliseconds: 380),
+                  curve: Curves.easeOutCubic,
+                  builder: (context, val, _) => _BalanceSubTile(
+                    label: tr('Income', 'Pemasukan'),
+                    amount: hidden ? 'Rp ••••••' : formatRupiah(val.round()),
+                    icon: PinotVectorIcon.arrowDownLeft,
+                    iconBg: const Color(0xFFC5FFC9),
+                    iconColor: PinotColors.incomeDark,
+                  ),
                 ),
               ),
               const SizedBox(width: 10),
               Expanded(
-                child: _BalanceSubTile(
-                  label: tr('Expenses', 'Pengeluaran'),
-                  amount: formatRupiah(store.monthlyExpenseRp),
-                  icon: PinotVectorIcon.arrowUpRight,
-                  iconBg: const Color(0xFFFFEDEB),
-                  iconColor: PinotColors.expenseRed,
+                child: TweenAnimationBuilder<double>(
+                  tween: Tween<double>(end: store.monthlyExpenseRp.toDouble()),
+                  duration: const Duration(milliseconds: 380),
+                  curve: Curves.easeOutCubic,
+                  builder: (context, val, _) => _BalanceSubTile(
+                    label: tr('Expenses', 'Pengeluaran'),
+                    amount: hidden ? 'Rp ••••••' : formatRupiah(val.round()),
+                    icon: PinotVectorIcon.arrowUpRight,
+                    iconBg: const Color(0xFFFFEDEB),
+                    iconColor: PinotColors.expenseRed,
+                  ),
                 ),
               ),
             ],
@@ -800,14 +861,13 @@ class _HomePageState extends State<HomePage> {
   }
 
   Widget _buildMonthlyBudgetCard(BuildContext context, CashFlowStore store) {
+    final p = PinotPalette.of(context);
     final hasBudget = store.monthlyBudgetRp > 0;
     final pct = store.budgetUsagePercent;
     final clampedRatio = store.budgetUsageRatio.clamp(0.0, 1.0);
     final barColor = store.isOverBudget
-        ? PinotColors.expenseRed
-        : (store.isBudgetWarning
-              ? PinotColors.warningAmber
-              : PinotColors.primary);
+        ? p.expense
+        : (store.isBudgetWarning ? p.warning : p.accent);
 
     return _SurfaceCard(
       child: Column(
@@ -820,7 +880,7 @@ class _HomePageState extends State<HomePage> {
                 style: GoogleFonts.plusJakartaSans(
                   fontSize: 14,
                   fontWeight: FontWeight.w800,
-                  color: PinotColors.darkNavy,
+                  color: p.textPrimary,
                 ),
               ),
               const SizedBox(width: 8),
@@ -884,7 +944,7 @@ class _HomePageState extends State<HomePage> {
               child: LinearProgressIndicator(
                 value: clampedRatio,
                 minHeight: 8.5,
-                backgroundColor: const Color(0xFFEFF3F9),
+                backgroundColor: p.nestedBg,
                 valueColor: AlwaysStoppedAnimation<Color>(barColor),
               ),
             ),
@@ -897,7 +957,7 @@ class _HomePageState extends State<HomePage> {
                   style: GoogleFonts.sourceCodePro(
                     fontSize: 11,
                     fontWeight: FontWeight.w600,
-                    color: PinotColors.slateText,
+                    color: p.textSecondary,
                   ),
                 ),
                 Text(
@@ -905,7 +965,7 @@ class _HomePageState extends State<HomePage> {
                   style: GoogleFonts.sourceCodePro(
                     fontSize: 11,
                     fontWeight: FontWeight.w700,
-                    color: PinotColors.darkNavy,
+                    color: p.textPrimary,
                   ),
                 ),
               ],
@@ -921,6 +981,394 @@ class _HomePageState extends State<HomePage> {
                 color: PinotColors.slateText,
               ),
             ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showAddSavingsGoalSheet(
+    BuildContext context,
+    CashFlowStore store,
+  ) async {
+    final titleCtrl = TextEditingController();
+    final targetCtrl = TextEditingController();
+    final initialCtrl = TextEditingController(text: '0');
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) {
+        return Padding(
+          padding: EdgeInsets.only(
+            bottom: MediaQuery.of(ctx).viewInsets.bottom,
+          ),
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
+            decoration: BoxDecoration(
+              color: Theme.of(ctx).cardColor,
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(24),
+              ),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: PinotColors.outline.withValues(alpha: 0.6),
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  tr('New Savings Goal', 'Target Tabungan Baru'),
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: titleCtrl,
+                  decoration: InputDecoration(
+                    labelText: tr('Goal Name', 'Nama Target'),
+                    hintText: tr(
+                      'e.g. Vacation, New Laptop',
+                      'cth. Liburan, Beli Laptop',
+                    ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: targetCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: InputDecoration(
+                    labelText: tr('Target Amount (Rp)', 'Target Nominal (Rp)'),
+                    hintText: '2000000',
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: initialCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: InputDecoration(
+                    labelText: tr('Already Saved (Rp)', 'Sudah Terkumpul (Rp)'),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                SizedBox(
+                  width: double.infinity,
+                  height: 46,
+                  child: ElevatedButton(
+                    onPressed: () {
+                      final target =
+                          int.tryParse(
+                            targetCtrl.text.replaceAll(RegExp(r'[^0-9]'), ''),
+                          ) ??
+                          0;
+                      final saved =
+                          int.tryParse(
+                            initialCtrl.text.replaceAll(RegExp(r'[^0-9]'), ''),
+                          ) ??
+                          0;
+                      if (titleCtrl.text.trim().isEmpty || target <= 0) return;
+                      store.addSavingsGoal(
+                        title: titleCtrl.text.trim(),
+                        targetRp: target,
+                        initialSavedRp: saved,
+                      );
+                      Navigator.pop(ctx);
+                    },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: PinotColors.primary,
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    child: Text(
+                      tr('Save Goal', 'Simpan Target'),
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildSavingsGoalsCard(BuildContext context, CashFlowStore store) {
+    final goals = store.savingsGoals;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final titleColor = isDark ? Colors.white : PinotColors.darkNavy;
+
+    return _SurfaceCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const PinotIconBadge(
+                icon: PinotVectorIcon.sparkInsight,
+                iconColor: Color(0xFF8B5CF6),
+                backgroundColor: Color(0xFFEDE9FE),
+                boxSize: 34,
+                iconSize: 16,
+                radius: 10,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      tr('Savings Goals', 'Target Tabungan'),
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w800,
+                        color: titleColor,
+                      ),
+                    ),
+                    Text(
+                      tr(
+                        'Top up your goals in one tap',
+                        'Isi celengan targetmu dengan 1 ketukan',
+                      ),
+                      style: GoogleFonts.instrumentSans(
+                        fontSize: 11,
+                        color: PinotColors.slateText,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              InkWell(
+                onTap: () => _showAddSavingsGoalSheet(context, store),
+                borderRadius: BorderRadius.circular(9),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 9,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: PinotColors.lightBlue,
+                    borderRadius: BorderRadius.circular(9),
+                  ),
+                  child: Text(
+                    tr('+ Goal', '+ Target'),
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: PinotColors.primary,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (goals.isEmpty)
+            InkWell(
+              onTap: () => _showAddSavingsGoalSheet(context, store),
+              borderRadius: BorderRadius.circular(14),
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 16,
+                ),
+                decoration: BoxDecoration(
+                  color: PinotPalette.of(context).nestedBg,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: PinotPalette.of(context).border),
+                ),
+                child: Column(
+                  children: [
+                    Icon(
+                      Icons.savings_outlined,
+                      size: 24,
+                      color: PinotPalette.of(context).accent,
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      tr(
+                        'No savings goals yet',
+                        'Belum ada target tabungan',
+                      ),
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: PinotPalette.of(context).textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      tr(
+                        'Tap here to create your own custom savings goal',
+                        'Ketuk di sini untuk buat target tabunganmu sendiri',
+                      ),
+                      textAlign: TextAlign.center,
+                      style: GoogleFonts.instrumentSans(
+                        fontSize: 11,
+                        color: PinotPalette.of(context).textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          else
+            ...goals.map((g) {
+              return Container(
+                margin: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: isDark
+                      ? const Color(0xFF0F172A)
+                      : const Color(0xFFF8FAFC),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: isDark
+                        ? const Color(0xFF24324D)
+                        : PinotColors.cardBorder,
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          width: 30,
+                          height: 30,
+                          decoration: BoxDecoration(
+                            color: g.color.withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(9),
+                          ),
+                          child: Icon(g.icon, size: 16, color: g.color),
+                        ),
+                        const SizedBox(width: 9),
+                        Expanded(
+                          child: Text(
+                            g.title,
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w800,
+                              color: titleColor,
+                            ),
+                          ),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: g.isCompleted
+                                ? PinotColors.incomeBg
+                                : g.color.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Text(
+                            g.isCompleted
+                                ? tr('Reached!', 'Tercapai!')
+                                : '${g.percent}%',
+                            style: GoogleFonts.sourceCodePro(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                              color: g.isCompleted
+                                  ? PinotColors.incomeDark
+                                  : g.color,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(99),
+                      child: TweenAnimationBuilder<double>(
+                        tween: Tween<double>(end: g.progress),
+                        duration: const Duration(milliseconds: 360),
+                        curve: Curves.easeOutCubic,
+                        builder: (context, value, _) => LinearProgressIndicator(
+                          value: value,
+                          minHeight: 7,
+                          backgroundColor: isDark
+                              ? const Color(0xFF1E293B)
+                              : const Color(0xFFE2E8F0),
+                          valueColor: AlwaysStoppedAnimation<Color>(
+                            g.isCompleted ? PinotColors.incomeGreen : g.color,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '${formatCompactRupiah(g.savedRp)} / ${formatCompactRupiah(g.targetRp)}',
+                            style: GoogleFonts.sourceCodePro(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w600,
+                              color: PinotColors.slateText,
+                            ),
+                          ),
+                        ),
+                        for (final addAmt in const [50000, 100000]) ...[
+                          const SizedBox(width: 6),
+                          InkWell(
+                            onTap: () =>
+                                store.contributeToSavingsGoal(g.id, addAmt),
+                            borderRadius: BorderRadius.circular(8),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: g.color.withValues(alpha: 0.12),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Text(
+                                '+${formatCompactRupiah(addAmt).replaceFirst('Rp ', '')}',
+                                style: GoogleFonts.sourceCodePro(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w700,
+                                  color: g.color,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ],
+                ),
+              );
+            }),
         ],
       ),
     );
@@ -1042,6 +1490,7 @@ class _HomePageState extends State<HomePage> {
   }
 
   Widget _buildCrossMonthRecapCard(BuildContext context, CashFlowStore store) {
+    final p = PinotPalette.of(context);
     final fullYearRecap = store.getAvailableMonthsRecap(monthsCount: 12);
     final monthsNewestFirst = fullYearRecap.reversed.toList();
 
@@ -1077,9 +1526,9 @@ class _HomePageState extends State<HomePage> {
     };
 
     final metricColor = switch (_recapMetric) {
-      _RecapMetric.expense => PinotColors.expenseRed,
-      _RecapMetric.income => PinotColors.incomeGreen,
-      _RecapMetric.net => PinotColors.primary,
+      _RecapMetric.expense => p.expense,
+      _RecapMetric.income => p.income,
+      _RecapMetric.net => p.accent,
     };
 
     final currVal = metricValue(currentMonth);
@@ -1134,11 +1583,13 @@ class _HomePageState extends State<HomePage> {
     );
 
     final badgeBg = (baseVal == 0 && currVal == 0)
-        ? const Color(0xFFF1F5F9)
-        : (isFavorable ? PinotColors.incomeBg : PinotColors.expenseBg);
+        ? p.nestedBg
+        : (isFavorable ? p.incomeSoftBg : p.expenseSoftBg);
     final badgeFg = (baseVal == 0 && currVal == 0)
-        ? PinotColors.slateText
-        : (isFavorable ? PinotColors.incomeDark : PinotColors.expenseDark);
+        ? p.textSecondary
+        : (isFavorable
+              ? (p.isDark ? p.income : PinotColors.incomeDark)
+              : (p.isDark ? p.expense : PinotColors.expenseDark));
 
     return _SurfaceCard(
       child: Column(
@@ -1147,10 +1598,10 @@ class _HomePageState extends State<HomePage> {
           // 1. Header + Export button
           Row(
             children: [
-              const PinotIconBadge(
+              PinotIconBadge(
                 icon: PinotVectorIcon.trendChart,
-                iconColor: PinotColors.primary,
-                backgroundColor: PinotColors.lightBlue,
+                iconColor: p.accent,
+                backgroundColor: p.accentSoftBg,
                 boxSize: 34,
                 iconSize: 16,
                 radius: 10,
@@ -1165,7 +1616,7 @@ class _HomePageState extends State<HomePage> {
                       style: GoogleFonts.plusJakartaSans(
                         fontSize: 14,
                         fontWeight: FontWeight.w800,
-                        color: PinotColors.darkNavy,
+                        color: p.textPrimary,
                       ),
                     ),
                     Text(
@@ -1175,7 +1626,7 @@ class _HomePageState extends State<HomePage> {
                       ),
                       style: GoogleFonts.instrumentSans(
                         fontSize: 11,
-                        color: PinotColors.slateText,
+                        color: p.textSecondary,
                       ),
                     ),
                   ],
@@ -1190,16 +1641,16 @@ class _HomePageState extends State<HomePage> {
                     vertical: 6,
                   ),
                   decoration: BoxDecoration(
-                    color: PinotColors.lightBlue,
+                    color: p.accentSoftBg,
                     borderRadius: BorderRadius.circular(9),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(
+                      Icon(
                         Icons.download_rounded,
                         size: 13,
-                        color: PinotColors.primary,
+                        color: p.accent,
                       ),
                       const SizedBox(width: 4),
                       Text(
@@ -1207,7 +1658,7 @@ class _HomePageState extends State<HomePage> {
                         style: GoogleFonts.plusJakartaSans(
                           fontSize: 11,
                           fontWeight: FontWeight.w700,
-                          color: PinotColors.primary,
+                          color: p.accent,
                         ),
                       ),
                     ],
@@ -1225,7 +1676,7 @@ class _HomePageState extends State<HomePage> {
                 child: Container(
                   padding: const EdgeInsets.all(3),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFF1F5F9),
+                    color: p.nestedBg,
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Row(
@@ -1264,7 +1715,7 @@ class _HomePageState extends State<HomePage> {
               Container(
                 padding: const EdgeInsets.all(3),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF1F5F9),
+                  color: p.nestedBg,
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Row(
@@ -1288,9 +1739,9 @@ class _HomePageState extends State<HomePage> {
             width: double.infinity,
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: const Color(0xFFF8FAFC),
+              color: p.nestedBg,
               borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: PinotColors.cardBorder),
+              border: Border.all(color: p.border),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1320,10 +1771,10 @@ class _HomePageState extends State<HomePage> {
                           vertical: 5,
                         ),
                         decoration: BoxDecoration(
-                          color: Colors.white,
+                          color: p.cardBg,
                           borderRadius: BorderRadius.circular(8),
                           border: Border.all(
-                            color: PinotColors.primary.withValues(alpha: 0.45),
+                            color: p.accent.withValues(alpha: 0.5),
                           ),
                         ),
                         child: Row(
@@ -1334,14 +1785,14 @@ class _HomePageState extends State<HomePage> {
                               style: GoogleFonts.plusJakartaSans(
                                 fontSize: 11,
                                 fontWeight: FontWeight.w800,
-                                color: PinotColors.primary,
+                                color: p.accent,
                               ),
                             ),
                             const SizedBox(width: 3),
-                            const Icon(
+                            Icon(
                               Icons.keyboard_arrow_down_rounded,
                               size: 15,
-                              color: PinotColors.primary,
+                              color: p.accent,
                             ),
                           ],
                         ),
@@ -1354,7 +1805,7 @@ class _HomePageState extends State<HomePage> {
                         style: GoogleFonts.instrumentSans(
                           fontSize: 11,
                           fontWeight: FontWeight.w600,
-                          color: PinotColors.slateText,
+                          color: p.textSecondary,
                         ),
                       ),
                     ),
@@ -1380,9 +1831,9 @@ class _HomePageState extends State<HomePage> {
                           vertical: 5,
                         ),
                         decoration: BoxDecoration(
-                          color: Colors.white,
+                          color: p.cardBg,
                           borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: PinotColors.outline),
+                          border: Border.all(color: p.border),
                         ),
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
@@ -1392,14 +1843,14 @@ class _HomePageState extends State<HomePage> {
                               style: GoogleFonts.plusJakartaSans(
                                 fontSize: 11,
                                 fontWeight: FontWeight.w700,
-                                color: PinotColors.darkNavy,
+                                color: p.textPrimary,
                               ),
                             ),
                             const SizedBox(width: 3),
-                            const Icon(
+                            Icon(
                               Icons.keyboard_arrow_down_rounded,
                               size: 15,
-                              color: PinotColors.darkNavy,
+                              color: p.textPrimary,
                             ),
                           ],
                         ),
@@ -1420,7 +1871,7 @@ class _HomePageState extends State<HomePage> {
                             '${currentMonth.fullLabel} · $metricLabel',
                             style: GoogleFonts.instrumentSans(
                               fontSize: 10.5,
-                              color: PinotColors.slateText,
+                              color: p.textSecondary,
                             ),
                           ),
                           const SizedBox(height: 2),
@@ -1432,7 +1883,7 @@ class _HomePageState extends State<HomePage> {
                             style: GoogleFonts.sourceCodePro(
                               fontSize: 15,
                               fontWeight: FontWeight.w800,
-                              color: PinotColors.darkNavy,
+                              color: p.textPrimary,
                             ),
                           ),
                         ],
@@ -1441,7 +1892,7 @@ class _HomePageState extends State<HomePage> {
                     Container(
                       width: 1,
                       height: 30,
-                      color: PinotColors.cardBorder,
+                      color: p.border,
                       margin: const EdgeInsets.symmetric(horizontal: 10),
                     ),
                     Expanded(
@@ -1452,7 +1903,7 @@ class _HomePageState extends State<HomePage> {
                             '${baselineMonth.fullLabel} · $metricLabel',
                             style: GoogleFonts.instrumentSans(
                               fontSize: 10.5,
-                              color: PinotColors.slateText,
+                              color: p.textSecondary,
                             ),
                           ),
                           const SizedBox(height: 2),
@@ -1464,7 +1915,7 @@ class _HomePageState extends State<HomePage> {
                             style: GoogleFonts.sourceCodePro(
                               fontSize: 13.5,
                               fontWeight: FontWeight.w700,
-                              color: PinotColors.slateText,
+                              color: p.textSecondary,
                             ),
                           ),
                         ],
@@ -1511,14 +1962,14 @@ class _HomePageState extends State<HomePage> {
                 style: GoogleFonts.plusJakartaSans(
                   fontSize: 11.5,
                   fontWeight: FontWeight.w700,
-                  color: PinotColors.darkNavy,
+                  color: p.textPrimary,
                 ),
               ),
               Text(
                 tr('Tap month to open', 'Ketuk bulan untuk buka'),
                 style: GoogleFonts.instrumentSans(
                   fontSize: 10.5,
-                  color: PinotColors.slateText,
+                  color: p.textSecondary,
                 ),
               ),
             ],
@@ -1532,7 +1983,7 @@ class _HomePageState extends State<HomePage> {
                 item.year == baselineMonth.year &&
                 item.month == baselineMonth.month;
             final barColor = _recapMetric == _RecapMetric.net
-                ? (val >= 0 ? PinotColors.incomeGreen : PinotColors.expenseRed)
+                ? (val >= 0 ? p.income : p.expense)
                 : metricColor;
 
             return Padding(
@@ -1546,18 +1997,14 @@ class _HomePageState extends State<HomePage> {
                     vertical: 9,
                   ),
                   decoration: BoxDecoration(
-                    color: item.isSelected
-                        ? PinotColors.lightBlue.withValues(alpha: 0.5)
-                        : Colors.white,
+                    color: item.isSelected ? p.accentSoftBg : p.nestedBg,
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(
                       color: item.isSelected
-                          ? PinotColors.primary.withValues(alpha: 0.4)
+                          ? p.accent.withValues(alpha: 0.45)
                           : (isBaseline
-                                ? PinotColors.secondaryBlue.withValues(
-                                    alpha: 0.5,
-                                  )
-                                : PinotColors.cardBorder),
+                                ? p.accent.withValues(alpha: 0.25)
+                                : p.border),
                     ),
                   ),
                   child: Column(
@@ -1572,9 +2019,7 @@ class _HomePageState extends State<HomePage> {
                               fontWeight: item.isSelected
                                   ? FontWeight.w800
                                   : FontWeight.w700,
-                              color: item.isSelected
-                                  ? PinotColors.primary
-                                  : PinotColors.darkNavy,
+                              color: item.isSelected ? p.accent : p.textPrimary,
                             ),
                           ),
                           if (item.isSelected || isBaseline) ...[
@@ -1586,10 +2031,8 @@ class _HomePageState extends State<HomePage> {
                               ),
                               decoration: BoxDecoration(
                                 color: item.isSelected
-                                    ? PinotColors.primary.withValues(
-                                        alpha: 0.12,
-                                      )
-                                    : const Color(0xFFF1F5F9),
+                                    ? p.accent.withValues(alpha: 0.16)
+                                    : p.cardBg,
                                 borderRadius: BorderRadius.circular(6),
                               ),
                               child: Text(
@@ -1600,8 +2043,8 @@ class _HomePageState extends State<HomePage> {
                                   fontSize: 9,
                                   fontWeight: FontWeight.w700,
                                   color: item.isSelected
-                                      ? PinotColors.primary
-                                      : PinotColors.slateText,
+                                      ? p.accent
+                                      : p.textSecondary,
                                 ),
                               ),
                             ),
@@ -1616,10 +2059,8 @@ class _HomePageState extends State<HomePage> {
                               fontSize: 12,
                               fontWeight: FontWeight.w800,
                               color: _recapMetric == _RecapMetric.net
-                                  ? (val >= 0
-                                        ? PinotColors.incomeGreen
-                                        : PinotColors.expenseRed)
-                                  : PinotColors.darkNavy,
+                                  ? (val >= 0 ? p.income : p.expense)
+                                  : p.textPrimary,
                             ),
                           ),
                         ],
@@ -1630,7 +2071,9 @@ class _HomePageState extends State<HomePage> {
                         child: LinearProgressIndicator(
                           value: val != 0 ? math.max(0.04, ratio) : 0.0,
                           minHeight: 5.5,
-                          backgroundColor: const Color(0xFFEFF3F9),
+                          backgroundColor: p.isDark
+                              ? const Color(0xFF333333)
+                              : const Color(0xFFEFF3F9),
                           valueColor: AlwaysStoppedAnimation<Color>(barColor),
                         ),
                       ),
@@ -1639,7 +2082,7 @@ class _HomePageState extends State<HomePage> {
                         '${tr('In', 'Masuk')} ${formatCompactRupiah(item.incomeRp)}  ·  ${tr('Out', 'Keluar')} ${formatCompactRupiah(item.expenseRp)}  ·  ${item.transactionCount} tx',
                         style: GoogleFonts.instrumentSans(
                           fontSize: 10,
-                          color: PinotColors.slateText,
+                          color: p.textSecondary,
                         ),
                       ),
                     ],
@@ -1654,15 +2097,16 @@ class _HomePageState extends State<HomePage> {
   }
 
   Widget _buildAnalyticsHeader(CashFlowStore store) {
+    final p = PinotPalette.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
           children: [
-            const PinotIconBadge(
+            PinotIconBadge(
               icon: PinotVectorIcon.analyticsPie,
-              iconColor: PinotColors.primary,
-              backgroundColor: PinotColors.lightBlue,
+              iconColor: p.accent,
+              backgroundColor: p.accentSoftBg,
               boxSize: 38,
               iconSize: 18,
               radius: 11,
@@ -1677,7 +2121,7 @@ class _HomePageState extends State<HomePage> {
                     style: GoogleFonts.plusJakartaSans(
                       fontSize: 18,
                       fontWeight: FontWeight.w800,
-                      color: PinotColors.darkNavy,
+                      color: p.textPrimary,
                       letterSpacing: -0.2,
                     ),
                   ),
@@ -1688,7 +2132,7 @@ class _HomePageState extends State<HomePage> {
                     ),
                     style: GoogleFonts.instrumentSans(
                       fontSize: 11.5,
-                      color: PinotColors.slateText,
+                      color: p.textSecondary,
                     ),
                   ),
                 ],
@@ -1700,9 +2144,9 @@ class _HomePageState extends State<HomePage> {
         Container(
           padding: const EdgeInsets.all(4),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: p.cardBg,
             borderRadius: BorderRadius.circular(13),
-            border: Border.all(color: PinotColors.cardBorder),
+            border: Border.all(color: p.border),
           ),
           child: Row(
             children: AnalyticsPeriod.values.map((period) {
@@ -1722,9 +2166,7 @@ class _HomePageState extends State<HomePage> {
                     duration: const Duration(milliseconds: 180),
                     padding: const EdgeInsets.symmetric(vertical: 9),
                     decoration: BoxDecoration(
-                      color: selected
-                          ? PinotColors.primary
-                          : Colors.transparent,
+                      color: selected ? p.accent : Colors.transparent,
                       borderRadius: BorderRadius.circular(9),
                     ),
                     child: Center(
@@ -1734,8 +2176,10 @@ class _HomePageState extends State<HomePage> {
                           fontSize: 12,
                           fontWeight: FontWeight.w700,
                           color: selected
-                              ? Colors.white
-                              : PinotColors.slateText,
+                              ? (p.isDark
+                                    ? const Color(0xFF121212)
+                                    : Colors.white)
+                              : p.textSecondary,
                         ),
                       ),
                     ),
@@ -1911,23 +2355,80 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  void _handleDonutTap(
+    Offset localPosition,
+    double size,
+    List<CategorySpendingItem> breakdown,
+  ) {
+    if (breakdown.isEmpty) return;
+    final center = Offset(size / 2, size / 2);
+    final dx = localPosition.dx - center.dx;
+    final dy = localPosition.dy - center.dy;
+    final dist = math.sqrt(dx * dx + dy * dy);
+
+    // Tapping the inner center hole clears selection back to total
+    if (dist < size * 0.24) {
+      setState(() => _selectedCategoryId = null);
+      return;
+    }
+
+    // Angle starting from top (-pi/2), normalized to [0, 2*pi)
+    double angle = math.atan2(dy, dx) + math.pi / 2;
+    if (angle < 0) angle += 2 * math.pi;
+
+    double cumulative = 0.0;
+    for (final item in breakdown) {
+      final sweep = (item.percentage / 100.0) * (2 * math.pi);
+      if (angle >= cumulative && angle <= cumulative + sweep) {
+        setState(() {
+          _selectedCategoryId = _selectedCategoryId == item.category.id
+              ? null
+              : item.category.id;
+        });
+        return;
+      }
+      cumulative += sweep;
+    }
+  }
+
   Widget _buildCategoryBreakdownCard(
     CashFlowStore store,
     List<CategorySpendingItem> breakdown,
   ) {
+    final p = PinotPalette.of(context);
+    final titleColor = p.textPrimary;
+    final selectedItem = breakdown
+        .where((i) => i.category.id == _selectedCategoryId)
+        .firstOrNull;
+
     return _SurfaceCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Text(
-                'Category Breakdown',
-                style: GoogleFonts.plusJakartaSans(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w800,
-                  color: PinotColors.darkNavy,
-                ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    tr('Category Breakdown', 'Rincian Kategori'),
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w800,
+                      color: titleColor,
+                    ),
+                  ),
+                  Text(
+                    tr(
+                      'Tap any slice or category to inspect',
+                      'Ketuk irisan donut atau kategori untuk detail',
+                    ),
+                    style: GoogleFonts.instrumentSans(
+                      fontSize: 10.5,
+                      color: p.textSecondary,
+                    ),
+                  ),
+                ],
               ),
               const Spacer(),
               Text(
@@ -1935,7 +2436,7 @@ class _HomePageState extends State<HomePage> {
                 style: GoogleFonts.sourceCodePro(
                   fontSize: 12,
                   fontWeight: FontWeight.w700,
-                  color: PinotColors.darkNavy,
+                  color: titleColor,
                 ),
               ),
             ],
@@ -1946,116 +2447,179 @@ class _HomePageState extends State<HomePage> {
               padding: const EdgeInsets.symmetric(vertical: 18),
               child: Center(
                 child: Text(
-                  'No expenses recorded for ${store.selectedMonthLabel}.',
+                  tr(
+                    'No expenses recorded for ${store.selectedMonthLabel}.',
+                    'Belum ada pengeluaran di ${store.selectedMonthLabel}.',
+                  ),
                   style: GoogleFonts.instrumentSans(
                     fontSize: 12,
-                    color: PinotColors.slateText,
+                    color: p.textSecondary,
                   ),
                 ),
               ),
             )
-          else
+          else ...[
             Row(
               children: [
-                SizedBox(
-                  width: 124,
-                  height: 124,
-                  child: Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      CustomPaint(
-                        size: const Size(124, 124),
-                        painter: _DonutChartPainter(items: breakdown),
-                      ),
-                      Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            'SPENT',
-                            style: GoogleFonts.plusJakartaSans(
-                              fontSize: 9,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: 0.6,
-                              color: PinotColors.slateText,
-                            ),
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTapDown: (details) =>
+                      _handleDonutTap(details.localPosition, 134, breakdown),
+                  child: SizedBox(
+                    width: 134,
+                    height: 134,
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        CustomPaint(
+                          size: const Size(134, 134),
+                          painter: _DonutChartPainter(
+                            items: breakdown,
+                            selectedCategoryId: selectedItem?.category.id,
+                            isDark: p.isDark,
                           ),
-                          const SizedBox(height: 2),
-                          Text(
-                            formatCompactRupiah(store.monthlyExpenseRp),
-                            style: GoogleFonts.sourceCodePro(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w800,
-                              color: PinotColors.darkNavy,
+                        ),
+                        Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              selectedItem != null
+                                  ? AppLocale.instance
+                                        .categoryLabel(
+                                          selectedItem.category.id,
+                                          selectedItem.category.name,
+                                        )
+                                        .toUpperCase()
+                                  : tr('SPENT', 'TOTAL'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 8.5,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 0.5,
+                                color: selectedItem != null
+                                    ? selectedItem.category.color
+                                    : PinotColors.slateText,
+                              ),
                             ),
-                          ),
-                        ],
-                      ),
-                    ],
+                            const SizedBox(height: 2),
+                            Text(
+                              formatCompactRupiah(
+                                selectedItem?.amountRp ??
+                                    store.monthlyExpenseRp,
+                              ),
+                              style: GoogleFonts.sourceCodePro(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w800,
+                                color: titleColor,
+                              ),
+                            ),
+                            if (selectedItem != null)
+                              Text(
+                                '${selectedItem.percentage.round()}%',
+                                style: GoogleFonts.sourceCodePro(
+                                  fontSize: 9.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: PinotColors.slateText,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
                 ),
                 const SizedBox(width: 18),
                 Expanded(
                   child: Column(
                     children: breakdown.map((item) {
-                      return Padding(
-                        padding: const EdgeInsets.only(bottom: 10),
-                        child: Column(
-                          children: [
-                            Row(
-                              children: [
-                                Container(
-                                  width: 22,
-                                  height: 22,
-                                  decoration: BoxDecoration(
-                                    color: item.category.bgColor,
-                                    borderRadius: BorderRadius.circular(6),
-                                  ),
-                                  child: Center(
-                                    child: PinotIcon(
-                                      categoryVectorIcon(item.category.id),
-                                      size: 12,
-                                      color: item.category.color,
+                      final isPicked =
+                          selectedItem?.category.id == item.category.id;
+                      return InkWell(
+                        onTap: () => setState(() {
+                          _selectedCategoryId = isPicked
+                              ? null
+                              : item.category.id;
+                        }),
+                        borderRadius: BorderRadius.circular(10),
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 160),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 5,
+                          ),
+                          margin: const EdgeInsets.only(bottom: 5),
+                          decoration: BoxDecoration(
+                            color: isPicked
+                                ? item.category.color.withValues(alpha: 0.10)
+                                : Colors.transparent,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Column(
+                            children: [
+                              Row(
+                                children: [
+                                  Container(
+                                    width: 22,
+                                    height: 22,
+                                    decoration: BoxDecoration(
+                                      color: item.category.bgColor,
+                                      borderRadius: BorderRadius.circular(6),
+                                    ),
+                                    child: Center(
+                                      child: PinotIcon(
+                                        categoryVectorIcon(item.category.id),
+                                        size: 12,
+                                        color: item.category.color,
+                                      ),
                                     ),
                                   ),
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Text(
-                                    item.category.name,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: GoogleFonts.instrumentSans(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
-                                      color: PinotColors.darkNavy,
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      AppLocale.instance.categoryLabel(
+                                        item.category.id,
+                                        item.category.name,
+                                      ),
+                                      overflow: TextOverflow.ellipsis,
+                                      style: GoogleFonts.instrumentSans(
+                                        fontSize: 12,
+                                        fontWeight: isPicked
+                                            ? FontWeight.w800
+                                            : FontWeight.w600,
+                                        color: titleColor,
+                                      ),
                                     ),
                                   ),
-                                ),
-                                Text(
-                                  '${item.percentage.round()}%',
-                                  style: GoogleFonts.sourceCodePro(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w700,
-                                    color: PinotColors.darkNavy,
+                                  Text(
+                                    '${item.percentage.round()}%',
+                                    style: GoogleFonts.sourceCodePro(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w700,
+                                      color: isPicked
+                                          ? item.category.color
+                                          : titleColor,
+                                    ),
                                   ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 5),
-                            ClipRRect(
-                              borderRadius: BorderRadius.circular(99),
-                              child: LinearProgressIndicator(
-                                value: (item.percentage / 100.0).clamp(
-                                  0.0,
-                                  1.0,
-                                ),
-                                minHeight: 4,
-                                backgroundColor: const Color(0xFFEFF3F9),
-                                valueColor: AlwaysStoppedAnimation<Color>(
-                                  item.category.color,
+                                ],
+                              ),
+                              const SizedBox(height: 5),
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(99),
+                                child: LinearProgressIndicator(
+                                  value: (item.percentage / 100.0).clamp(
+                                    0.0,
+                                    1.0,
+                                  ),
+                                  minHeight: 4,
+                                  backgroundColor: const Color(0xFFEFF3F9),
+                                  valueColor: AlwaysStoppedAnimation<Color>(
+                                    item.category.color,
+                                  ),
                                 ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       );
                     }).toList(),
@@ -2063,6 +2627,46 @@ class _HomePageState extends State<HomePage> {
                 ),
               ],
             ),
+            if (selectedItem != null) ...[
+              const SizedBox(height: 10),
+              Align(
+                alignment: Alignment.centerRight,
+                child: InkWell(
+                  onTap: () {
+                    if (widget.onOpenCashFlowCategory != null) {
+                      widget.onOpenCashFlowCategory!(selectedItem.category.id);
+                    } else {
+                      widget.onOpenCashFlow();
+                    }
+                  },
+                  borderRadius: BorderRadius.circular(10),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: selectedItem.category.color.withValues(
+                        alpha: 0.12,
+                      ),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Text(
+                      tr(
+                        'View ${selectedItem.category.name} in Cash Flow →',
+                        'Lihat ${AppLocale.instance.categoryLabel(selectedItem.category.id, selectedItem.category.name)} di Arus Kas →',
+                      ),
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: selectedItem.category.color,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ],
         ],
       ),
     );
@@ -2134,6 +2738,7 @@ class _HomePageState extends State<HomePage> {
   }
 
   Widget _buildPythonForecastCard(BuildContext context, CashFlowStore store) {
+    final p = PinotPalette.of(context);
     final hasData = store.monthlyTransactions.isNotEmpty;
     final now = DateTime.now();
     final isCurrentMonth =
@@ -2155,10 +2760,10 @@ class _HomePageState extends State<HomePage> {
     final score = store.financialHealthScore;
     final grade = store.financialHealthGrade;
     final scoreColor = !hasData
-        ? PinotColors.slateText
+        ? p.textSecondary
         : (score >= 80
-              ? PinotColors.incomeGreen
-              : (score >= 60 ? PinotColors.primary : PinotColors.warningAmber));
+              ? p.income
+              : (score >= 60 ? p.accent : p.warning));
 
     final leftTitle = isPastMonth
         ? tr('Total Spent', 'Total Pengeluaran')
@@ -2198,9 +2803,7 @@ class _HomePageState extends State<HomePage> {
                   'Remaining budget ÷ $remainingDays days left',
                   'Sisa budget ÷ $remainingDays hari tersisa',
                 ));
-    final rightValueColor = overBudget
-        ? PinotColors.expenseRed
-        : PinotColors.primary;
+    final rightValueColor = overBudget ? p.expense : p.accent;
 
     return _SurfaceCard(
       child: Column(
@@ -2225,14 +2828,14 @@ class _HomePageState extends State<HomePage> {
                       style: GoogleFonts.plusJakartaSans(
                         fontSize: 14,
                         fontWeight: FontWeight.w800,
-                        color: PinotColors.darkNavy,
+                        color: p.textPrimary,
                       ),
                     ),
                     Text(
                       store.selectedMonthLabel,
                       style: GoogleFonts.instrumentSans(
                         fontSize: 11,
-                        color: PinotColors.slateText,
+                        color: p.textSecondary,
                       ),
                     ),
                   ],
@@ -2241,7 +2844,7 @@ class _HomePageState extends State<HomePage> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
                 decoration: BoxDecoration(
-                  color: scoreColor.withValues(alpha: 0.12),
+                  color: scoreColor.withValues(alpha: 0.14),
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: Text(
@@ -2263,9 +2866,9 @@ class _HomePageState extends State<HomePage> {
               width: double.infinity,
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: PinotColors.background,
+                color: p.nestedBg,
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: PinotColors.cardBorder),
+                border: Border.all(color: p.border),
               ),
               child: Text(
                 tr(
@@ -2274,7 +2877,7 @@ class _HomePageState extends State<HomePage> {
                 ),
                 style: GoogleFonts.instrumentSans(
                   fontSize: 11.5,
-                  color: PinotColors.slateText,
+                  color: p.textSecondary,
                 ),
               ),
             )
@@ -2285,9 +2888,9 @@ class _HomePageState extends State<HomePage> {
                   child: Container(
                     padding: const EdgeInsets.all(11),
                     decoration: BoxDecoration(
-                      color: PinotColors.background,
+                      color: p.nestedBg,
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: PinotColors.cardBorder),
+                      border: Border.all(color: p.border),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -2297,7 +2900,7 @@ class _HomePageState extends State<HomePage> {
                           style: GoogleFonts.instrumentSans(
                             fontSize: 11,
                             fontWeight: FontWeight.w600,
-                            color: PinotColors.slateText,
+                            color: p.textSecondary,
                           ),
                         ),
                         const SizedBox(height: 3),
@@ -2306,7 +2909,7 @@ class _HomePageState extends State<HomePage> {
                           style: GoogleFonts.sourceCodePro(
                             fontSize: 13,
                             fontWeight: FontWeight.w800,
-                            color: PinotColors.darkNavy,
+                            color: p.textPrimary,
                           ),
                         ),
                         const SizedBox(height: 3),
@@ -2314,7 +2917,7 @@ class _HomePageState extends State<HomePage> {
                           leftSubtitle,
                           style: GoogleFonts.instrumentSans(
                             fontSize: 10,
-                            color: PinotColors.slateText,
+                            color: p.textSecondary,
                           ),
                         ),
                       ],
@@ -2326,9 +2929,9 @@ class _HomePageState extends State<HomePage> {
                   child: Container(
                     padding: const EdgeInsets.all(11),
                     decoration: BoxDecoration(
-                      color: PinotColors.background,
+                      color: p.nestedBg,
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: PinotColors.cardBorder),
+                      border: Border.all(color: p.border),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -2338,7 +2941,7 @@ class _HomePageState extends State<HomePage> {
                           style: GoogleFonts.instrumentSans(
                             fontSize: 11,
                             fontWeight: FontWeight.w600,
-                            color: PinotColors.slateText,
+                            color: p.textSecondary,
                           ),
                         ),
                         const SizedBox(height: 3),
@@ -2355,7 +2958,7 @@ class _HomePageState extends State<HomePage> {
                           rightSubtitle,
                           style: GoogleFonts.instrumentSans(
                             fontSize: 10,
-                            color: PinotColors.slateText,
+                            color: p.textSecondary,
                           ),
                         ),
                       ],
@@ -2607,12 +3210,13 @@ class _MonthSwitcherPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = PinotPalette.of(context);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 4),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: p.cardBg,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: PinotColors.cardBorder),
+        border: Border.all(color: p.border),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -2620,12 +3224,12 @@ class _MonthSwitcherPill extends StatelessWidget {
           InkWell(
             borderRadius: BorderRadius.circular(14),
             onTap: () => store.shiftMonth(-1),
-            child: const Padding(
-              padding: EdgeInsets.all(4),
+            child: Padding(
+              padding: const EdgeInsets.all(4),
               child: PinotIcon(
                 PinotVectorIcon.chevronLeft,
                 size: 14,
-                color: PinotColors.darkNavy,
+                color: p.textPrimary,
               ),
             ),
           ),
@@ -2636,7 +3240,7 @@ class _MonthSwitcherPill extends StatelessWidget {
               style: GoogleFonts.plusJakartaSans(
                 fontSize: 11,
                 fontWeight: FontWeight.w700,
-                color: PinotColors.darkNavy,
+                color: p.textPrimary,
               ),
             ),
           ),
@@ -2649,8 +3253,8 @@ class _MonthSwitcherPill extends StatelessWidget {
                 PinotVectorIcon.chevronRight,
                 size: 14,
                 color: store.canGoToNextMonth
-                    ? PinotColors.darkNavy
-                    : PinotColors.outline,
+                    ? p.textPrimary
+                    : p.textSecondary.withValues(alpha: 0.45),
               ),
             ),
           ),
@@ -2745,12 +3349,19 @@ class _QuickActionButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = PinotPalette.of(context);
     final fg = isPrimary
-        ? Colors.white
-        : (accentColor ?? PinotColors.primary);
+        ? (p.isDark ? const Color(0xFF121212) : Colors.white)
+        : (p.isDark
+              ? (accentColor == PinotColors.incomeGreen
+                    ? p.income
+                    : (accentColor == PinotColors.expenseRed
+                          ? p.expense
+                          : p.accent))
+              : (accentColor ?? PinotColors.primary));
 
     return Material(
-      color: isPrimary ? PinotColors.primary : Colors.white,
+      color: isPrimary ? p.accent : p.cardBg,
       borderRadius: BorderRadius.circular(15),
       child: InkWell(
         onTap: onTap,
@@ -2759,9 +3370,7 @@ class _QuickActionButton extends StatelessWidget {
           padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(15),
-            border: isPrimary
-                ? null
-                : Border.all(color: PinotColors.cardBorder),
+            border: isPrimary ? null : Border.all(color: p.border),
           ),
           child: Column(
             children: [
@@ -2770,8 +3379,12 @@ class _QuickActionButton extends StatelessWidget {
                 height: 32,
                 decoration: BoxDecoration(
                   color: isPrimary
-                      ? Colors.white.withValues(alpha: 0.18)
-                      : (badgeBg ?? PinotColors.lightBlue),
+                      ? (p.isDark
+                            ? const Color(0xFF121212).withValues(alpha: 0.14)
+                            : Colors.white.withValues(alpha: 0.18))
+                      : (p.isDark
+                            ? p.nestedBg
+                            : (badgeBg ?? PinotColors.lightBlue)),
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Center(child: PinotIcon(icon, size: 17, color: fg)),
@@ -2784,7 +3397,9 @@ class _QuickActionButton extends StatelessWidget {
                 style: GoogleFonts.plusJakartaSans(
                   fontSize: 11,
                   fontWeight: FontWeight.w700,
-                  color: isPrimary ? Colors.white : PinotColors.darkNavy,
+                  color: isPrimary
+                      ? (p.isDark ? const Color(0xFF121212) : Colors.white)
+                      : p.textPrimary,
                 ),
               ),
             ],
@@ -2860,20 +3475,23 @@ class _SurfaceCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = PinotPalette.of(context);
     return Container(
       width: double.infinity,
       padding: padding,
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: p.cardBg,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: PinotColors.cardBorder),
-        boxShadow: [
-          BoxShadow(
-            color: PinotColors.darkNavy.withValues(alpha: 0.03),
-            blurRadius: 14,
-            offset: const Offset(0, 4),
-          ),
-        ],
+        border: Border.all(color: p.border),
+        boxShadow: p.isDark
+            ? const []
+            : [
+                BoxShadow(
+                  color: PinotColors.darkNavy.withValues(alpha: 0.03),
+                  blurRadius: 14,
+                  offset: const Offset(0, 4),
+                ),
+              ],
       ),
       child: child,
     );
@@ -2882,20 +3500,27 @@ class _SurfaceCard extends StatelessWidget {
 
 class _DonutChartPainter extends CustomPainter {
   final List<CategorySpendingItem> items;
+  final String? selectedCategoryId;
+  final bool isDark;
 
-  _DonutChartPainter({required this.items});
+  _DonutChartPainter({
+    required this.items,
+    this.selectedCategoryId,
+    this.isDark = false,
+  });
 
   @override
   void paint(Canvas canvas, Size size) {
-    const strokeWidth = 15.0;
+    const baseStroke = 16.0;
+    const selectedStroke = 22.0;
     final center = Offset(size.width / 2, size.height / 2);
-    final radius = (math.min(size.width, size.height) - strokeWidth) / 2;
+    final radius = (math.min(size.width, size.height) - selectedStroke) / 2;
     final rect = Rect.fromCircle(center: center, radius: radius);
 
     final bgPaint = Paint()
-      ..color = const Color(0xFFEFF3F9)
+      ..color = isDark ? const Color(0xFF2A2A2A) : const Color(0xFFEFF3F9)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = strokeWidth;
+      ..strokeWidth = baseStroke;
     canvas.drawCircle(center, radius, bgPaint);
 
     if (items.isEmpty) return;
@@ -2908,11 +3533,18 @@ class _DonutChartPainter extends CustomPainter {
       final adjustedSweep = items.length > 1
           ? math.max(0.02, sweep - gapRadians)
           : sweep;
+      final isSelected =
+          selectedCategoryId != null && item.category.id == selectedCategoryId;
+      final isDimmed = selectedCategoryId != null && !isSelected;
+
+      final baseColor = isDark
+          ? Color.lerp(item.category.color, const Color(0xFFE0E0E0), 0.24)!
+          : item.category.color;
 
       final segPaint = Paint()
-        ..color = item.category.color
+        ..color = isDimmed ? baseColor.withValues(alpha: 0.25) : baseColor
         ..style = PaintingStyle.stroke
-        ..strokeWidth = strokeWidth
+        ..strokeWidth = isSelected ? selectedStroke : baseStroke
         ..strokeCap = StrokeCap.butt;
 
       canvas.drawArc(rect, startAngle, adjustedSweep, false, segPaint);
@@ -2922,7 +3554,9 @@ class _DonutChartPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _DonutChartPainter oldDelegate) {
-    return oldDelegate.items != items;
+    return oldDelegate.items != items ||
+        oldDelegate.selectedCategoryId != selectedCategoryId ||
+        oldDelegate.isDark != isDark;
   }
 }
 
@@ -2939,12 +3573,13 @@ class _RecapRangeChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = PinotPalette.of(context);
     return GestureDetector(
       onTap: onTap,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
         decoration: BoxDecoration(
-          color: selected ? PinotColors.primary : Colors.transparent,
+          color: selected ? p.accent : Colors.transparent,
           borderRadius: BorderRadius.circular(7),
         ),
         child: Center(
@@ -2953,7 +3588,9 @@ class _RecapRangeChip extends StatelessWidget {
             style: GoogleFonts.plusJakartaSans(
               fontSize: 10.5,
               fontWeight: FontWeight.w700,
-              color: selected ? Colors.white : PinotColors.slateText,
+              color: selected
+                  ? (p.isDark ? const Color(0xFF121212) : Colors.white)
+                  : p.textSecondary,
             ),
           ),
         ),

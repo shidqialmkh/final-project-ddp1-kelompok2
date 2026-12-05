@@ -21,6 +21,7 @@ class MainShell extends StatefulWidget {
 
 class _MainShellState extends State<MainShell> {
   late int _currentIndex;
+  String? _cashFlowCategoryFilter;
   final CashFlowStore _store = CashFlowStore.instance;
   OverlayEntry? _alertOverlayEntry;
   Timer? _alertOverlayTimer;
@@ -178,46 +179,52 @@ class _MainShellState extends State<MainShell> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: AppLocale.instance,
+      listenable: Listenable.merge([AppLocale.instance, _store]),
       builder: (context, _) {
+        final p = PinotPalette.of(context);
         final pages = <Widget>[
           HomePage(
             store: _store,
             onOpenCashFlow: () => setState(() => _currentIndex = 1),
+            onOpenCashFlowCategory: (categoryId) => setState(() {
+              _cashFlowCategoryFilter = categoryId;
+              _currentIndex = 1;
+            }),
           ),
-          CashFlowPage(store: _store),
+          CashFlowPage(
+            store: _store,
+            initialCategoryId: _cashFlowCategoryFilter,
+          ),
           _SettingPlaceholderView(store: _store),
         ];
 
         return Scaffold(
-          backgroundColor: PinotColors.background,
+          backgroundColor: p.scaffoldBg,
           body: IndexedStack(index: _currentIndex, children: pages),
           bottomNavigationBar: Container(
             decoration: BoxDecoration(
-              color: Colors.white,
-              border: const Border(
-                top: BorderSide(color: PinotColors.cardBorder),
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: PinotColors.darkNavy.withValues(alpha: 0.04),
-                  blurRadius: 16,
-                  offset: const Offset(0, -4),
-                ),
-              ],
+              color: p.cardBg,
+              border: Border(top: BorderSide(color: p.border)),
+              boxShadow: p.isDark
+                  ? const []
+                  : [
+                      BoxShadow(
+                        color: PinotColors.darkNavy.withValues(alpha: 0.04),
+                        blurRadius: 16,
+                        offset: const Offset(0, -4),
+                      ),
+                    ],
             ),
             child: NavigationBarTheme(
               data: NavigationBarThemeData(
-                backgroundColor: Colors.white,
-                indicatorColor: PinotColors.lightBlue,
+                backgroundColor: p.cardBg,
+                indicatorColor: p.accentSoftBg,
                 labelTextStyle: WidgetStateProperty.resolveWith((states) {
                   final selected = states.contains(WidgetState.selected);
                   return GoogleFonts.plusJakartaSans(
                     fontSize: 11,
                     fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
-                    color: selected
-                        ? PinotColors.primary
-                        : PinotColors.slateText,
+                    color: selected ? p.accent : p.textSecondary,
                   );
                 }),
               ),
@@ -290,6 +297,7 @@ class _SettingPlaceholderView extends StatelessWidget {
     return ListenableBuilder(
       listenable: Listenable.merge([store, locale]),
       builder: (context, _) {
+        final p = PinotPalette.of(context);
         final activeThresholds = store.alertThresholds;
 
         return SafeArea(
@@ -308,7 +316,7 @@ class _SettingPlaceholderView extends StatelessWidget {
                       style: GoogleFonts.plusJakartaSans(
                         fontSize: 22,
                         fontWeight: FontWeight.w800,
-                        color: PinotColors.darkNavy,
+                        color: p.textPrimary,
                       ),
                     ),
                   ],
@@ -321,7 +329,7 @@ class _SettingPlaceholderView extends StatelessWidget {
                   style: GoogleFonts.plusJakartaSans(
                     fontSize: 15,
                     fontWeight: FontWeight.w800,
-                    color: PinotColors.darkNavy,
+                    color: p.textPrimary,
                   ),
                 ),
                 const SizedBox(height: 10),
@@ -329,9 +337,9 @@ class _SettingPlaceholderView extends StatelessWidget {
                   width: double.infinity,
                   padding: const EdgeInsets.all(18),
                   decoration: BoxDecoration(
-                    color: Colors.white,
+                    color: p.cardBg,
                     borderRadius: BorderRadius.circular(18),
-                    border: Border.all(color: PinotColors.cardBorder),
+                    border: Border.all(color: p.border),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -344,7 +352,7 @@ class _SettingPlaceholderView extends StatelessWidget {
                         style: GoogleFonts.instrumentSans(
                           fontSize: 13,
                           height: 1.4,
-                          color: PinotColors.slateText,
+                          color: p.textSecondary,
                         ),
                       ),
                       const SizedBox(height: 14),
@@ -365,16 +373,12 @@ class _SettingPlaceholderView extends StatelessWidget {
                                 vertical: 8,
                               ),
                               decoration: BoxDecoration(
-                                color: enabled
-                                    ? PinotColors.lightBlue
-                                    : const Color(0xFFF1F5F9),
+                                color: enabled ? p.accentSoftBg : p.nestedBg,
                                 borderRadius: BorderRadius.circular(24),
                                 border: Border.all(
                                   color: enabled
-                                      ? PinotColors.primary.withValues(
-                                          alpha: 0.28,
-                                        )
-                                      : PinotColors.cardBorder,
+                                      ? p.accent.withValues(alpha: 0.4)
+                                      : p.border,
                                 ),
                               ),
                               child: Row(
@@ -385,9 +389,7 @@ class _SettingPlaceholderView extends StatelessWidget {
                                         ? Icons.check_circle_rounded
                                         : Icons.radio_button_unchecked_rounded,
                                     size: 16,
-                                    color: enabled
-                                        ? PinotColors.primary
-                                        : PinotColors.slateText,
+                                    color: enabled ? p.accent : p.textSecondary,
                                   ),
                                   const SizedBox(width: 6),
                                   Text(
@@ -396,8 +398,8 @@ class _SettingPlaceholderView extends StatelessWidget {
                                       fontSize: 12.5,
                                       fontWeight: FontWeight.w700,
                                       color: enabled
-                                          ? PinotColors.secondary
-                                          : PinotColors.slateText,
+                                          ? p.accent
+                                          : p.textSecondary,
                                     ),
                                   ),
                                 ],
@@ -407,7 +409,7 @@ class _SettingPlaceholderView extends StatelessWidget {
                         }).toList(),
                       ),
                       const SizedBox(height: 14),
-                      const Divider(height: 1, color: PinotColors.cardBorder),
+                      Divider(height: 1, color: p.border),
                       const SizedBox(height: 10),
                       Row(
                         children: [
@@ -415,7 +417,7 @@ class _SettingPlaceholderView extends StatelessWidget {
                             width: 32,
                             height: 32,
                             decoration: BoxDecoration(
-                              color: PinotColors.lightBlue,
+                              color: p.accentSoftBg,
                               borderRadius: BorderRadius.circular(9),
                             ),
                             child: Icon(
@@ -423,7 +425,7 @@ class _SettingPlaceholderView extends StatelessWidget {
                                   ? Icons.volume_up_rounded
                                   : Icons.volume_off_rounded,
                               size: 16,
-                              color: PinotColors.primary,
+                              color: p.accent,
                             ),
                           ),
                           const SizedBox(width: 10),
@@ -436,7 +438,7 @@ class _SettingPlaceholderView extends StatelessWidget {
                                   style: GoogleFonts.plusJakartaSans(
                                     fontSize: 13,
                                     fontWeight: FontWeight.w700,
-                                    color: PinotColors.darkNavy,
+                                    color: p.textPrimary,
                                   ),
                                 ),
                                 Text(
@@ -446,7 +448,7 @@ class _SettingPlaceholderView extends StatelessWidget {
                                   ),
                                   style: GoogleFonts.instrumentSans(
                                     fontSize: 11,
-                                    color: PinotColors.slateText,
+                                    color: p.textSecondary,
                                   ),
                                 ),
                               ],
@@ -454,10 +456,106 @@ class _SettingPlaceholderView extends StatelessWidget {
                           ),
                           Switch(
                             value: store.soundEnabled,
-                            activeThumbColor: PinotColors.primary,
+                            activeThumbColor: p.accent,
                             onChanged: store.setSoundEnabled,
                           ),
                         ],
+                      ),
+                      const SizedBox(height: 10),
+                      Divider(height: 1, color: p.border),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          Container(
+                            width: 32,
+                            height: 32,
+                            decoration: BoxDecoration(
+                              color: p.accentSoftBg,
+                              borderRadius: BorderRadius.circular(9),
+                            ),
+                            child: Icon(
+                              p.isDark
+                                  ? Icons.dark_mode_rounded
+                                  : Icons.light_mode_rounded,
+                              size: 16,
+                              color: p.accent,
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  tr('Appearance', 'Tema Tampilan'),
+                                  style: GoogleFonts.plusJakartaSans(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                    color: p.textPrimary,
+                                  ),
+                                ),
+                                Text(
+                                  tr(
+                                    'Follows system by default, or pick Light / Dark',
+                                    'Mengikuti sistem secara default, atau pilih Terang / Gelap',
+                                  ),
+                                  style: GoogleFonts.instrumentSans(
+                                    fontSize: 11,
+                                    color: p.textSecondary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Container(
+                        padding: const EdgeInsets.all(4),
+                        decoration: BoxDecoration(
+                          color: p.nestedBg,
+                          borderRadius: BorderRadius.circular(11),
+                        ),
+                        child: Row(
+                          children: [
+                            for (final entry in [
+                              (ThemeMode.system, tr('Auto', 'Otomatis')),
+                              (ThemeMode.light, tr('Light', 'Terang')),
+                              (ThemeMode.dark, tr('Dark', 'Gelap')),
+                            ])
+                              Expanded(
+                                child: GestureDetector(
+                                  onTap: () => store.setThemeMode(entry.$1),
+                                  child: AnimatedContainer(
+                                    duration: const Duration(milliseconds: 160),
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 8,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: store.themeMode == entry.$1
+                                          ? p.accent
+                                          : Colors.transparent,
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    child: Center(
+                                      child: Text(
+                                        entry.$2,
+                                        style: GoogleFonts.plusJakartaSans(
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: store.themeMode == entry.$1
+                                              ? (p.isDark
+                                                    ? const Color(0xFF121212)
+                                                    : Colors.white)
+                                              : p.textSecondary,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
                       ),
                     ],
                   ),
@@ -469,9 +567,9 @@ class _SettingPlaceholderView extends StatelessWidget {
               width: double.infinity,
               padding: const EdgeInsets.all(18),
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: p.cardBg,
                 borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: PinotColors.cardBorder),
+                border: Border.all(color: p.border),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -595,9 +693,9 @@ class _SettingPlaceholderView extends StatelessWidget {
               width: double.infinity,
               padding: const EdgeInsets.all(20),
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: p.cardBg,
                 borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: PinotColors.cardBorder),
+                border: Border.all(color: p.border),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -607,7 +705,7 @@ class _SettingPlaceholderView extends StatelessWidget {
                     style: GoogleFonts.plusJakartaSans(
                       fontSize: 16,
                       fontWeight: FontWeight.w800,
-                      color: PinotColors.darkNavy,
+                      color: p.textPrimary,
                     ),
                   ),
                   const SizedBox(height: 4),
@@ -618,7 +716,7 @@ class _SettingPlaceholderView extends StatelessWidget {
                     ),
                     style: GoogleFonts.instrumentSans(
                       fontSize: 12,
-                      color: PinotColors.slateText,
+                      color: p.textSecondary,
                     ),
                   ),
                   const SizedBox(height: 18),

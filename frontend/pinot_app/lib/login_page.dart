@@ -48,8 +48,9 @@ class _LoginPageState extends State<LoginPage> {
 
   @override
   Widget build(BuildContext context) {
+    final p = PinotPalette.of(context);
     return Scaffold(
-      backgroundColor: background,
+      backgroundColor: p.scaffoldBg,
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
@@ -81,7 +82,7 @@ class _LoginPageState extends State<LoginPage> {
                   style: GoogleFonts.plusJakartaSans(
                     fontSize: 25,
                     fontWeight: FontWeight.w700,
-                    color: darkNavy,
+                    color: p.textPrimary,
                   ),
                 ),
 
@@ -91,7 +92,7 @@ class _LoginPageState extends State<LoginPage> {
                   'Spend Smart. Stay in Control.',
                   style: GoogleFonts.instrumentSans(
                     fontSize: 13,
-                    color: const Color(0xFF6F778E),
+                    color: p.textSecondary,
                   ),
                 ),
 
@@ -102,16 +103,18 @@ class _LoginPageState extends State<LoginPage> {
                   width: double.infinity,
                   padding: const EdgeInsets.all(18),
                   decoration: BoxDecoration(
-                    color: Colors.white,
+                    color: p.cardBg,
                     borderRadius: BorderRadius.circular(18),
-                    border: Border.all(color: const Color(0xFFE7EAF2)),
-                    boxShadow: [
-                      BoxShadow(
-                        color: darkNavy.withValues(alpha: 0.04),
-                        blurRadius: 18,
-                        offset: const Offset(0, 5),
-                      ),
-                    ],
+                    border: Border.all(color: p.border),
+                    boxShadow: p.isDark
+                        ? const []
+                        : [
+                            BoxShadow(
+                              color: darkNavy.withValues(alpha: 0.04),
+                              blurRadius: 18,
+                              offset: const Offset(0, 5),
+                            ),
+                          ],
                   ),
                   child: Form(
                     key: _formKey,
@@ -364,6 +367,7 @@ class _LoginPageState extends State<LoginPage> {
   }
 
   Widget _buildLabel(String label) {
+    final p = PinotPalette.of(context);
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Text(
@@ -371,7 +375,7 @@ class _LoginPageState extends State<LoginPage> {
         style: GoogleFonts.plusJakartaSans(
           fontSize: 12,
           fontWeight: FontWeight.w700,
-          color: darkNavy,
+          color: p.textPrimary,
         ),
       ),
     );
@@ -386,33 +390,34 @@ class _LoginPageState extends State<LoginPage> {
     TextInputType? keyboardType,
     String? Function(String?)? validator,
   }) {
+    final p = PinotPalette.of(context);
     return TextFormField(
       controller: controller,
       obscureText: obscureText,
       keyboardType: keyboardType,
       validator: validator,
-      style: GoogleFonts.instrumentSans(fontSize: 12, color: darkNavy),
+      style: GoogleFonts.instrumentSans(fontSize: 12, color: p.textPrimary),
       decoration: InputDecoration(
         hintText: hint,
         hintStyle: GoogleFonts.instrumentSans(
           fontSize: 12,
-          color: const Color(0xFF9CA8BF),
+          color: p.textSecondary.withValues(alpha: 0.7),
         ),
-        prefixIcon: Icon(icon, size: 18, color: const Color(0xFF6F778E)),
+        prefixIcon: Icon(icon, size: 18, color: p.textSecondary),
         suffixIcon: suffix,
         filled: true,
-        fillColor: Colors.white,
+        fillColor: p.nestedBg,
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 12,
           vertical: 14,
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(10),
-          borderSide: const BorderSide(color: outline),
+          borderSide: BorderSide(color: p.border),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(10),
-          borderSide: const BorderSide(color: primary, width: 1.5),
+          borderSide: BorderSide(color: p.accent, width: 1.5),
         ),
         errorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(10),

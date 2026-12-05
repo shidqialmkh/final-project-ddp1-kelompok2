@@ -10,8 +10,13 @@ enum _CashFlowTypeFilter { all, expense, income }
 
 class CashFlowPage extends StatefulWidget {
   final CashFlowStore store;
+  final String? initialCategoryId;
 
-  const CashFlowPage({super.key, required this.store});
+  const CashFlowPage({
+    super.key,
+    required this.store,
+    this.initialCategoryId,
+  });
 
   @override
   State<CashFlowPage> createState() => _CashFlowPageState();
@@ -21,6 +26,24 @@ class _CashFlowPageState extends State<CashFlowPage> {
   final TextEditingController _searchCtrl = TextEditingController();
   _CashFlowTypeFilter _typeFilter = _CashFlowTypeFilter.all;
   String? _selectedCategoryId;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedCategoryId = widget.initialCategoryId;
+  }
+
+  @override
+  void didUpdateWidget(covariant CashFlowPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.initialCategoryId != oldWidget.initialCategoryId &&
+        widget.initialCategoryId != null) {
+      setState(() {
+        _selectedCategoryId = widget.initialCategoryId;
+        _typeFilter = _CashFlowTypeFilter.all;
+      });
+    }
+  }
 
   @override
   void dispose() {
@@ -182,20 +205,21 @@ class _CashFlowPageState extends State<CashFlowPage> {
                                 ),
                                 Container(
                                   decoration: BoxDecoration(
-                                    color: Colors.white,
+                                    color: PinotPalette.of(context).cardBg,
                                     borderRadius: BorderRadius.circular(18),
                                     border: Border.all(
-                                      color: PinotColors.cardBorder,
+                                      color: PinotPalette.of(context).border,
                                     ),
-                                    boxShadow: [
-                                      BoxShadow(
-                                        color: PinotColors.darkNavy.withValues(
-                                          alpha: 0.025,
-                                        ),
-                                        blurRadius: 12,
-                                        offset: const Offset(0, 3),
-                                      ),
-                                    ],
+                                    boxShadow: PinotPalette.of(context).isDark
+                                        ? const []
+                                        : [
+                                            BoxShadow(
+                                              color: PinotColors.darkNavy
+                                                  .withValues(alpha: 0.025),
+                                              blurRadius: 12,
+                                              offset: const Offset(0, 3),
+                                            ),
+                                          ],
                                   ),
                                   child: Column(
                                     children: List.generate(dayItems.length, (
@@ -204,23 +228,129 @@ class _CashFlowPageState extends State<CashFlowPage> {
                                       final tx = dayItems[idx];
                                       return Column(
                                         children: [
-                                          _TransactionRowTile(
-                                            tx: tx,
-                                            category: store.getCategoryById(
-                                              tx.categoryId,
+                                          Dismissible(
+                                            key: ValueKey('tx_swipe_${tx.id}'),
+                                            background: Container(
+                                              alignment: Alignment.centerLeft,
+                                              padding: const EdgeInsets.only(
+                                                left: 20,
+                                              ),
+                                              decoration: BoxDecoration(
+                                                color: PinotColors.primary,
+                                                borderRadius:
+                                                    BorderRadius.circular(14),
+                                              ),
+                                              child: Row(
+                                                children: [
+                                                  const Icon(
+                                                    Icons.edit_rounded,
+                                                    color: Colors.white,
+                                                    size: 18,
+                                                  ),
+                                                  const SizedBox(width: 6),
+                                                  Text(
+                                                    tr('Edit', 'Ubah'),
+                                                    style:
+                                                        GoogleFonts.plusJakartaSans(
+                                                          color: Colors.white,
+                                                          fontSize: 12,
+                                                          fontWeight:
+                                                              FontWeight.w700,
+                                                        ),
+                                                  ),
+                                                ],
+                                              ),
                                             ),
-                                            onEdit: () =>
-                                                showTransactionFormSheet(
+                                            secondaryBackground: Container(
+                                              alignment: Alignment.centerRight,
+                                              padding: const EdgeInsets.only(
+                                                right: 20,
+                                              ),
+                                              decoration: BoxDecoration(
+                                                color: PinotColors.expenseRed,
+                                                borderRadius:
+                                                    BorderRadius.circular(14),
+                                              ),
+                                              child: Row(
+                                                mainAxisAlignment:
+                                                    MainAxisAlignment.end,
+                                                children: [
+                                                  Text(
+                                                    tr('Delete', 'Hapus'),
+                                                    style:
+                                                        GoogleFonts.plusJakartaSans(
+                                                          color: Colors.white,
+                                                          fontSize: 12,
+                                                          fontWeight:
+                                                              FontWeight.w700,
+                                                        ),
+                                                  ),
+                                                  const SizedBox(width: 6),
+                                                  const Icon(
+                                                    Icons.delete_outline_rounded,
+                                                    color: Colors.white,
+                                                    size: 18,
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                            confirmDismiss: (direction) async {
+                                              if (direction ==
+                                                  DismissDirection.startToEnd) {
+                                                await showTransactionFormSheet(
                                                   context,
                                                   store: store,
                                                   existing: tx,
-                                                ),
-                                            onDelete: () =>
-                                                confirmDeleteTransaction(
-                                                  context,
-                                                  store: store,
-                                                  tx: tx,
-                                                ),
+                                                );
+                                                return false;
+                                              }
+                                              return true;
+                                            },
+                                            onDismissed: (_) {
+                                              store.deleteTransaction(tx.id);
+                                              ScaffoldMessenger.of(context)
+                                                ..hideCurrentSnackBar()
+                                                ..showSnackBar(
+                                                  SnackBar(
+                                                    behavior: SnackBarBehavior
+                                                        .floating,
+                                                    content: Text(
+                                                      tr(
+                                                        'Deleted "${tx.title}"',
+                                                        '"${tx.title}" dihapus',
+                                                      ),
+                                                    ),
+                                                    action: SnackBarAction(
+                                                      label: tr(
+                                                        'Undo',
+                                                        'Batal',
+                                                      ),
+                                                      onPressed: () =>
+                                                          store.addTransaction(
+                                                            tx,
+                                                          ),
+                                                    ),
+                                                  ),
+                                                );
+                                            },
+                                            child: _TransactionRowTile(
+                                              tx: tx,
+                                              category: store.getCategoryById(
+                                                tx.categoryId,
+                                              ),
+                                              onEdit: () =>
+                                                  showTransactionFormSheet(
+                                                    context,
+                                                    store: store,
+                                                    existing: tx,
+                                                  ),
+                                              onDelete: () =>
+                                                  confirmDeleteTransaction(
+                                                    context,
+                                                    store: store,
+                                                    tx: tx,
+                                                  ),
+                                            ),
                                           ),
                                           if (idx < dayItems.length - 1)
                                             const Divider(
@@ -259,7 +389,7 @@ class _CashFlowPageState extends State<CashFlowPage> {
                 style: GoogleFonts.plusJakartaSans(
                   fontSize: 22,
                   fontWeight: FontWeight.w800,
-                  color: PinotColors.darkNavy,
+                  color: PinotPalette.of(context).textPrimary,
                   letterSpacing: -0.3,
                 ),
               ),
@@ -270,7 +400,7 @@ class _CashFlowPageState extends State<CashFlowPage> {
                 ),
                 style: GoogleFonts.instrumentSans(
                   fontSize: 11.5,
-                  color: PinotColors.slateText,
+                  color: PinotPalette.of(context).textSecondary,
                 ),
               ),
             ],
