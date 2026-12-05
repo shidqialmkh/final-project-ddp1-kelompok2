@@ -395,6 +395,7 @@ class CashFlowStore extends ChangeNotifier {
   final Set<int> _alertThresholds = {50, 75, 90, 100};
   final List<BudgetAlertNotification> _notifications = [];
   BudgetAlertNotification? _pendingPopupAlert;
+  bool _soundEnabled = true;
   String _userName = 'Nadia Kusuma';
   bool _isPythonEngineConnected = false;
   Map<String, dynamic>? _pythonAnalytics;
@@ -477,7 +478,23 @@ class CashFlowStore extends ChangeNotifier {
   int get unreadNotificationCount =>
       _notifications.where((n) => !n.isRead).length;
   bool get hasPendingPopupAlert => _pendingPopupAlert != null;
+  bool get soundEnabled => _soundEnabled;
   String get userName => _userName;
+
+  void setSoundEnabled(bool enabled) {
+    if (_soundEnabled == enabled) return;
+    _soundEnabled = enabled;
+    if (enabled) {
+      _persistence.playFeedbackSound('success');
+    }
+    notifyListeners();
+  }
+
+  void playSound(String kind) {
+    if (_soundEnabled) {
+      _persistence.playFeedbackSound(kind);
+    }
+  }
   bool get isPythonEngineConnected => _isPythonEngineConnected;
   List<PinotCategory> get categories => List.unmodifiable(_categories);
 
@@ -766,6 +783,8 @@ class CashFlowStore extends ChangeNotifier {
       );
       if (_pendingPopupAlert != null) {
         notifyListeners();
+      } else {
+        playSound('success');
       }
     }
     return res;
@@ -976,11 +995,13 @@ class CashFlowStore extends ChangeNotifier {
         ? '${_selectedMonth.year}_${_selectedMonth.month.toString().padLeft(2, '0')}'
         : 'all';
     final filename = 'pinot_cashflow_$suffix.csv';
-    return _persistence.saveExportFile(
+    final saved = await _persistence.saveExportFile(
       filename: filename,
       bytes: Uint8List.fromList(utf8.encode('\uFEFF$csvText')),
       mimeType: 'text/csv;charset=utf-8',
     );
+    if (saved != null) playSound('success');
+    return saved;
   }
 
   /// Downloads / saves an Excel workbook (.xlsx from Python API, or .xls fallback offline).
@@ -992,21 +1013,25 @@ class CashFlowStore extends ChangeNotifier {
       selectedMonthOnly: selectedMonthOnly,
     );
     if (pyBytes != null && pyBytes.isNotEmpty) {
-      return _persistence.saveExportFile(
+      final saved = await _persistence.saveExportFile(
         filename: 'pinot_cashflow_$suffix.xlsx',
         bytes: pyBytes,
         mimeType:
             'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
       );
+      if (saved != null) playSound('success');
+      return saved;
     }
     final xmlFallback = buildLocalExcelXmlExport(
       selectedMonthOnly: selectedMonthOnly,
     );
-    return _persistence.saveExportFile(
+    final saved = await _persistence.saveExportFile(
       filename: 'pinot_cashflow_$suffix.xls',
       bytes: Uint8List.fromList(utf8.encode(xmlFallback)),
       mimeType: 'application/vnd.ms-excel',
     );
+    if (saved != null) playSound('success');
+    return saved;
   }
 
   DateTime get currentCalendarMonth {
@@ -1250,6 +1275,9 @@ class CashFlowStore extends ChangeNotifier {
         month: tx.date.month,
         previousPercent: prevPct,
       );
+    }
+    if (_pendingPopupAlert == null) {
+      playSound('success');
     }
     notifyListeners();
     unawaited(_syncTxAndRefresh(tx.toJson(), isUpdate: false));

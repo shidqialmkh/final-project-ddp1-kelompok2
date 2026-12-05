@@ -39,4 +39,6 @@ class PinotPersistenceAdapter {
   Future<Map<String, String>?> pickReceiptFile() async => null;
 
   Future<Map<String, String>?> captureReceiptCamera() async => null;
+
+  void playFeedbackSound(String kind) {}
 }

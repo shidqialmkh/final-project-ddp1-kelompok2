@@ -35,6 +35,11 @@ external JSString _jsCreateObjectURL(JSObject blob);
 @JS('URL.revokeObjectURL')
 external void _jsRevokeObjectURL(JSString url);
 
+@JS('AudioContext')
+extension type _JSAudioContext._(JSObject _) implements JSObject {
+  external factory _JSAudioContext();
+}
+
 /// Exception thrown when the Python backend returns a 4xx business/validation error.
 class PythonApiException implements Exception {
   final String message;
@@ -493,5 +498,60 @@ class PinotPersistenceAdapter {
       cleanup();
       return null;
     }
+  }
+
+  /// Plays a gentle, short synthesized chime using Web Audio API (no asset files needed).
+  void playFeedbackSound(String kind) {
+    try {
+      final ctx = _JSAudioContext();
+      final now = (ctx['currentTime'] as JSNumber).toDartDouble;
+      final dest = ctx['destination'] as JSObject;
+
+      void tone(double freq, double startOffset, double dur, double peakGain) {
+        final osc = ctx.callMethod<JSObject>('createOscillator'.toJS);
+        final gain = ctx.callMethod<JSObject>('createGain'.toJS);
+        osc['type'] = 'sine'.toJS;
+        final freqParam = osc['frequency'] as JSObject;
+        freqParam.callMethod<JSAny?>(
+          'setValueAtTime'.toJS,
+          freq.toJS,
+          (now + startOffset).toJS,
+        );
+
+        final gainParam = gain['gain'] as JSObject;
+        gainParam.callMethod<JSAny?>(
+          'setValueAtTime'.toJS,
+          0.0001.toJS,
+          (now + startOffset).toJS,
+        );
+        gainParam.callMethod<JSAny?>(
+          'linearRampToValueAtTime'.toJS,
+          peakGain.toJS,
+          (now + startOffset + 0.015).toJS,
+        );
+        gainParam.callMethod<JSAny?>(
+          'exponentialRampToValueAtTime'.toJS,
+          0.0001.toJS,
+          (now + startOffset + dur).toJS,
+        );
+
+        osc.callMethod<JSAny?>('connect'.toJS, gain);
+        gain.callMethod<JSAny?>('connect'.toJS, dest);
+        osc.callMethod<JSAny?>('start'.toJS, (now + startOffset).toJS);
+        osc.callMethod<JSAny?>('stop'.toJS, (now + startOffset + dur + 0.02).toJS);
+      }
+
+      if (kind == 'critical') {
+        tone(659.25, 0.0, 0.13, 0.11);
+        tone(493.88, 0.14, 0.18, 0.11);
+      } else if (kind == 'warning') {
+        tone(523.25, 0.0, 0.12, 0.09);
+        tone(440.0, 0.12, 0.15, 0.08);
+      } else {
+        // Gentle ascending fintech chime for saved transaction / export
+        tone(587.33, 0.0, 0.10, 0.08);
+        tone(880.0, 0.09, 0.16, 0.08);
+      }
+    } catch (_) {}
   }
 }

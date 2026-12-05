@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/services.dart';
+
 /// Exception thrown when the Python backend returns a 4xx business/validation error.
 class PythonApiException implements Exception {
   final String message;
@@ -232,5 +234,21 @@ class PinotPersistenceAdapter {
 
   Future<Map<String, String>?> captureReceiptCamera() {
     return pickReceiptFile();
+  }
+
+  void playFeedbackSound(String kind) {
+    if (_isRunningFlutterTest) return;
+    try {
+      if (kind == 'critical') {
+        HapticFeedback.heavyImpact();
+        SystemSound.play(SystemSoundType.alert);
+      } else if (kind == 'warning') {
+        HapticFeedback.mediumImpact();
+        SystemSound.play(SystemSoundType.alert);
+      } else {
+        HapticFeedback.lightImpact();
+        SystemSound.play(SystemSoundType.click);
+      }
+    } catch (_) {}
   }
 }

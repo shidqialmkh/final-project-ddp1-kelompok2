@@ -64,6 +64,7 @@ class _MainShellState extends State<MainShell> {
 
     final isOver = alert.thresholdPercent >= 100 || alert.usagePercent >= 100;
     final isHigh = alert.thresholdPercent >= 75;
+    _store.playSound(isOver || alert.thresholdPercent >= 90 ? 'critical' : 'warning');
     final accent = isOver
         ? PinotColors.expenseRed
         : (isHigh ? PinotColors.warningAmber : PinotColors.primary);
@@ -404,6 +405,59 @@ class _SettingPlaceholderView extends StatelessWidget {
                             ),
                           );
                         }).toList(),
+                      ),
+                      const SizedBox(height: 14),
+                      const Divider(height: 1, color: PinotColors.cardBorder),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Container(
+                            width: 32,
+                            height: 32,
+                            decoration: BoxDecoration(
+                              color: PinotColors.lightBlue,
+                              borderRadius: BorderRadius.circular(9),
+                            ),
+                            child: Icon(
+                              store.soundEnabled
+                                  ? Icons.volume_up_rounded
+                                  : Icons.volume_off_rounded,
+                              size: 16,
+                              color: PinotColors.primary,
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  tr('Sound Effects', 'Efek Suara'),
+                                  style: GoogleFonts.plusJakartaSans(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                    color: PinotColors.darkNavy,
+                                  ),
+                                ),
+                                Text(
+                                  tr(
+                                    'Subtle chimes for alerts, saved transactions & exports',
+                                    'Suara halus saat alert budget, simpan transaksi & ekspor',
+                                  ),
+                                  style: GoogleFonts.instrumentSans(
+                                    fontSize: 11,
+                                    color: PinotColors.slateText,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Switch(
+                            value: store.soundEnabled,
+                            activeThumbColor: PinotColors.primary,
+                            onChanged: store.setSoundEnabled,
+                          ),
+                        ],
                       ),
                     ],
                   ),
