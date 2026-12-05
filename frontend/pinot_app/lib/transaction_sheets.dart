@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import 'app_locale.dart';
 import 'cashflow_store.dart';
 import 'pinot_icons.dart';
 
@@ -1005,7 +1006,10 @@ Future<void> showQrisScannerSheet(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  'Scan Struk, QRIS & Bukti Transfer',
+                                  tr(
+                                    'Scan Receipt, QRIS & Transfer Proof',
+                                    'Scan Struk, QRIS & Bukti Transfer',
+                                  ),
                                   style: GoogleFonts.plusJakartaSans(
                                     fontSize: 16,
                                     fontWeight: FontWeight.w800,
@@ -1013,7 +1017,10 @@ Future<void> showQrisScannerSheet(
                                   ),
                                 ),
                                 Text(
-                                  'Foto struk belanja kasir atau upload screenshot transfer & QRIS',
+                                  tr(
+                                    'Snap a printed receipt or upload a QRIS / transfer screenshot',
+                                    'Foto struk belanja kasir atau upload screenshot transfer & QRIS',
+                                  ),
                                   style: GoogleFonts.instrumentSans(
                                     fontSize: 11,
                                     color: PinotColors.slateText,
@@ -1048,7 +1055,10 @@ Future<void> showQrisScannerSheet(
                                         CrossAxisAlignment.start,
                                     children: [
                                       Text(
-                                        'Langsung catat ke Pengeluaran',
+                                        tr(
+                                          'Auto-log to Expenses',
+                                          'Langsung catat ke Pengeluaran',
+                                        ),
                                         style: GoogleFonts.plusJakartaSans(
                                           fontSize: 12,
                                           fontWeight: FontWeight.w700,
@@ -1057,8 +1067,14 @@ Future<void> showQrisScannerSheet(
                                       ),
                                       Text(
                                         autoSaveToExpense
-                                            ? 'Otomatis simpan jika toko/kategori dikenali'
-                                            : 'Tampilkan pratinjau & pilih kategori dulu',
+                                            ? tr(
+                                                'Saves automatically when merchant/category is recognized',
+                                                'Otomatis simpan jika toko/kategori dikenali',
+                                              )
+                                            : tr(
+                                                'Preview and confirm category before saving',
+                                                'Tampilkan pratinjau & pilih kategori dulu',
+                                              ),
                                         style: GoogleFonts.instrumentSans(
                                           fontSize: 10.5,
                                           color: PinotColors.slateText,
@@ -1105,7 +1121,10 @@ Future<void> showQrisScannerSheet(
                                     ),
                                     const SizedBox(width: 10),
                                     Text(
-                                      'Membaca Struk / Bukti Transaksi...',
+                                      tr(
+                                        'Reading Receipt / Payment Proof...',
+                                        'Membaca Struk / Bukti Transaksi...',
+                                      ),
                                       style: GoogleFonts.plusJakartaSans(
                                         fontSize: 12,
                                         fontWeight: FontWeight.w700,
@@ -1146,7 +1165,7 @@ Future<void> showQrisScannerSheet(
                                           size: 17,
                                         ),
                                         label: Text(
-                                          'Scan Struk',
+                                          tr('Scan Receipt', 'Scan Struk'),
                                           style: GoogleFonts.plusJakartaSans(
                                             fontSize: 12,
                                             fontWeight: FontWeight.w700,
@@ -1185,7 +1204,7 @@ Future<void> showQrisScannerSheet(
                                           size: 17,
                                         ),
                                         label: Text(
-                                          'Upload Bukti',
+                                          tr('Upload Proof', 'Upload Bukti'),
                                           style: GoogleFonts.plusJakartaSans(
                                             fontSize: 12,
                                             fontWeight: FontWeight.w700,
@@ -1481,7 +1500,10 @@ Future<void> showQrisScannerSheet(
 
                       const SizedBox(height: 16),
                       Text(
-                        'Quick Sample QRIS Receipts',
+                        tr(
+                          'Quick Sample QRIS Receipts',
+                          'Contoh Cepat Struk QRIS',
+                        ),
                         style: GoogleFonts.plusJakartaSans(
                           fontSize: 12,
                           fontWeight: FontWeight.w700,
@@ -1544,7 +1566,10 @@ Future<void> showQrisScannerSheet(
                       }),
                       const SizedBox(height: 10),
                       Text(
-                        'Or Paste Receipt / Notification Text',
+                        tr(
+                          'Or Paste Receipt / Notification Text',
+                          'Atau Tempel Teks Struk / Notifikasi',
+                        ),
                         style: GoogleFonts.plusJakartaSans(
                           fontSize: 12,
                           fontWeight: FontWeight.w700,
@@ -1557,7 +1582,10 @@ Future<void> showQrisScannerSheet(
                         maxLines: 2,
                         style: GoogleFonts.instrumentSans(fontSize: 12),
                         decoration: InputDecoration(
-                          hintText: 'e.g. QRIS Kopi Tuku Rp 31.000 berhasil',
+                          hintText: tr(
+                            'e.g. QRIS Kopi Tuku Rp 31.000 successful',
+                            'cth. QRIS Kopi Tuku Rp 31.000 berhasil',
+                          ),
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(11),
                           ),
@@ -1603,7 +1631,10 @@ Future<void> showQrisScannerSheet(
                               ),
                               const SizedBox(width: 7),
                               Text(
-                                'Extract Text to Draft Form',
+                                tr(
+                                  'Extract Text to Draft Form',
+                                  'Ekstrak Teks ke Form Draft',
+                                ),
                                 style: GoogleFonts.plusJakartaSans(
                                   fontSize: 13,
                                   fontWeight: FontWeight.w700,
@@ -1821,7 +1852,10 @@ Future<void> showPythonReportSheet(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Export Excel / CSV & Report',
+                            tr(
+                              'Export Excel / CSV & Report',
+                              'Ekspor Excel / CSV & Laporan',
+                            ),
                             style: GoogleFonts.plusJakartaSans(
                               fontSize: 16,
                               fontWeight: FontWeight.w800,
@@ -1830,8 +1864,14 @@ Future<void> showPythonReportSheet(
                           ),
                           Text(
                             connected
-                                ? 'Live Python SQLite Engine · Multi-sheet .xlsx & .csv ready'
-                                : 'Offline mode · Local Excel & CSV export ready',
+                                ? tr(
+                                    'Live Python SQLite Engine · Multi-sheet .xlsx & .csv ready',
+                                    'Server Python SQLite Aktif · File .xlsx & .csv siap unduh',
+                                  )
+                                : tr(
+                                    'Offline mode · Local Excel & CSV export ready',
+                                    'Mode offline · Ekspor Excel & CSV lokal siap digunakan',
+                                  ),
                             style: GoogleFonts.instrumentSans(
                               fontSize: 11.5,
                               color: PinotColors.slateText,
@@ -1875,7 +1915,7 @@ Future<void> showPythonReportSheet(
                             ),
                             child: Center(
                               child: Text(
-                                'All Transactions',
+                                tr('All Transactions', 'Semua Transaksi'),
                                 style: GoogleFonts.plusJakartaSans(
                                   fontSize: 11.5,
                                   fontWeight: FontWeight.w700,
@@ -1902,7 +1942,10 @@ Future<void> showPythonReportSheet(
                             ),
                             child: Center(
                               child: Text(
-                                '${store.selectedMonthLabel} Only',
+                                tr(
+                                  '${store.selectedMonthLabel} Only',
+                                  'Hanya ${store.selectedMonthLabel}',
+                                ),
                                 style: GoogleFonts.plusJakartaSans(
                                   fontSize: 11.5,
                                   fontWeight: FontWeight.w700,
@@ -1950,7 +1993,7 @@ Future<void> showPythonReportSheet(
                           size: 16,
                         ),
                         label: Text(
-                          'Export Excel',
+                          tr('Export Excel', 'Ekspor Excel'),
                           style: GoogleFonts.plusJakartaSans(
                             fontSize: 12,
                             fontWeight: FontWeight.w700,
@@ -1995,7 +2038,7 @@ Future<void> showPythonReportSheet(
                           size: 16,
                         ),
                         label: Text(
-                          'Export CSV',
+                          tr('Export CSV', 'Ekspor CSV'),
                           style: GoogleFonts.plusJakartaSans(
                             fontSize: 12,
                             fontWeight: FontWeight.w700,
@@ -2053,7 +2096,7 @@ Future<void> showPythonReportSheet(
                           ),
                         ),
                         child: Text(
-                          'Sync Engine',
+                          tr('Sync Engine', 'Sinkronkan'),
                           style: GoogleFonts.plusJakartaSans(
                             fontSize: 12,
                             fontWeight: FontWeight.w700,
@@ -2091,7 +2134,7 @@ Future<void> showPythonReportSheet(
                           ),
                         ),
                         child: Text(
-                          'Copy CSV',
+                          tr('Copy CSV', 'Salin CSV'),
                           style: GoogleFonts.plusJakartaSans(
                             fontSize: 12,
                             fontWeight: FontWeight.w700,

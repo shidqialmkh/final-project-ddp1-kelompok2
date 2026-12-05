@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
+import 'app_locale.dart';
 import 'sync_storage_stub.dart'
     if (dart.library.io) 'sync_storage_io.dart'
     if (dart.library.js_interop) 'sync_storage_web.dart';
@@ -1099,23 +1100,8 @@ class CashFlowStore extends ChangeNotifier {
     return ins is Map ? Map<String, dynamic>.from(ins) : null;
   }
 
-  String get selectedMonthLabel {
-    const months = [
-      'Jan',
-      'Feb',
-      'Mar',
-      'Apr',
-      'May',
-      'Jun',
-      'Jul',
-      'Aug',
-      'Sep',
-      'Oct',
-      'Nov',
-      'Dec',
-    ];
-    return '${months[_selectedMonth.month - 1]} ${_selectedMonth.year}';
-  }
+  String get selectedMonthLabel =>
+      AppLocale.instance.monthYear(_selectedMonth.year, _selectedMonth.month);
 
   List<PinotTransaction> get allTransactions =>
       List.unmodifiable(_transactions);
@@ -1346,11 +1332,78 @@ class CashFlowStore extends ChangeNotifier {
     return items;
   }
 
-  List<MonthlyRecapPoint> get crossMonthRecap {
-    if (_hasMatchingPythonSummary) {
+  List<MonthlyRecapPoint> get crossMonthRecap => getCrossMonthRecap(monthsCount: 6);
+
+  /// Returns a 12-month (or [monthsCount]-month) recap anchored at the latest
+  /// of `DateTime.now()` and `_selectedMonth`, so newer months like the current
+  /// month never disappear when the user inspects an earlier month.
+  List<MonthlyRecapPoint> getAvailableMonthsRecap({int monthsCount = 12}) {
+    final clampedCount = monthsCount.clamp(2, 12);
+    final now = DateTime.now();
+    final nowMonth = DateTime(now.year, now.month);
+    final anchor = _selectedMonth.isAfter(nowMonth) ? _selectedMonth : nowMonth;
+
+    const monthShort = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+    final List<MonthlyRecapPoint> result = [];
+    for (int i = clampedCount - 1; i >= 0; i--) {
+      final mDate = DateTime(anchor.year, anchor.month - i);
+      int inc = 0;
+      int exp = 0;
+      int txCount = 0;
+      for (final tx in _transactions) {
+        if (tx.date.year == mDate.year && tx.date.month == mDate.month) {
+          txCount++;
+          if (tx.type == TransactionType.income) {
+            inc += tx.amountRp;
+          } else {
+            exp += tx.amountRp;
+          }
+        }
+      }
+      final net = inc - exp;
+      final sr = inc > 0 ? ((net * 100) / inc).round() : 0;
+      final shortName = monthShort[mDate.month - 1];
+      result.add(
+        MonthlyRecapPoint(
+          year: mDate.year,
+          month: mDate.month,
+          label: shortName,
+          fullLabel: '$shortName ${mDate.year}',
+          incomeRp: inc,
+          expenseRp: exp,
+          netCashFlowRp: net,
+          savingsRatePercent: sr,
+          transactionCount: txCount,
+          isSelected:
+              mDate.year == _selectedMonth.year &&
+              mDate.month == _selectedMonth.month,
+        ),
+      );
+    }
+    return result;
+  }
+
+  /// Computes a flexible cross-month recap for [monthsCount] months (e.g. 3, 6, or 12)
+  /// ending at the currently selected month.
+  List<MonthlyRecapPoint> getCrossMonthRecap({int monthsCount = 6}) {
+    final clampedCount = monthsCount.clamp(2, 12);
+    if (clampedCount == 6 && _hasMatchingPythonSummary) {
       final rawRecap = _pythonAnalytics?['cross_month_recap'] as Map?;
       final rawMonths = rawRecap?['months'] as List<dynamic>?;
-      if (rawMonths != null && rawMonths.isNotEmpty) {
+      if (rawMonths != null && rawMonths.length == 6) {
         return rawMonths
             .map(
               (m) => MonthlyRecapPoint.fromJson(
@@ -1376,7 +1429,7 @@ class CashFlowStore extends ChangeNotifier {
       'Dec',
     ];
     final List<MonthlyRecapPoint> result = [];
-    for (int i = 5; i >= 0; i--) {
+    for (int i = clampedCount - 1; i >= 0; i--) {
       final mDate = DateTime(_selectedMonth.year, _selectedMonth.month - i);
       int inc = 0;
       int exp = 0;
@@ -1412,6 +1465,33 @@ class CashFlowStore extends ChangeNotifier {
     return result;
   }
 
+  /// Compares any two [MonthlyRecapPoint] months ([current] vs [baseline]).
+  MonthComparisonSummary compareMonthlyRecaps(
+    MonthlyRecapPoint current,
+    MonthlyRecapPoint baseline,
+  ) {
+    double? pctDelta(int c, int p) {
+      if (p <= 0) return null;
+      return double.parse((((c - p) * 100.0) / p).toStringAsFixed(1));
+    }
+
+    return MonthComparisonSummary(
+      currentLabel: current.fullLabel,
+      previousLabel: baseline.fullLabel,
+      currentIncomeRp: current.incomeRp,
+      previousIncomeRp: baseline.incomeRp,
+      incomeDeltaRp: current.incomeRp - baseline.incomeRp,
+      incomeDeltaPercent: pctDelta(current.incomeRp, baseline.incomeRp),
+      currentExpenseRp: current.expenseRp,
+      previousExpenseRp: baseline.expenseRp,
+      expenseDeltaRp: current.expenseRp - baseline.expenseRp,
+      expenseDeltaPercent: pctDelta(current.expenseRp, baseline.expenseRp),
+      currentNetRp: current.netCashFlowRp,
+      previousNetRp: baseline.netCashFlowRp,
+      netDeltaRp: current.netCashFlowRp - baseline.netCashFlowRp,
+    );
+  }
+
   MonthComparisonSummary get monthOverMonthComparison {
     if (_hasMatchingPythonSummary) {
       final rawRecap = _pythonAnalytics?['cross_month_recap'] as Map?;
@@ -1424,29 +1504,7 @@ class CashFlowStore extends ChangeNotifier {
     }
 
     final months = crossMonthRecap;
-    final curr = months.last;
-    final prev = months[months.length - 2];
-
-    double? pctDelta(int c, int p) {
-      if (p <= 0) return null;
-      return double.parse((((c - p) * 100.0) / p).toStringAsFixed(1));
-    }
-
-    return MonthComparisonSummary(
-      currentLabel: curr.fullLabel,
-      previousLabel: prev.fullLabel,
-      currentIncomeRp: curr.incomeRp,
-      previousIncomeRp: prev.incomeRp,
-      incomeDeltaRp: curr.incomeRp - prev.incomeRp,
-      incomeDeltaPercent: pctDelta(curr.incomeRp, prev.incomeRp),
-      currentExpenseRp: curr.expenseRp,
-      previousExpenseRp: prev.expenseRp,
-      expenseDeltaRp: curr.expenseRp - prev.expenseRp,
-      expenseDeltaPercent: pctDelta(curr.expenseRp, prev.expenseRp),
-      currentNetRp: curr.netCashFlowRp,
-      previousNetRp: prev.netCashFlowRp,
-      netDeltaRp: curr.netCashFlowRp - prev.netCashFlowRp,
-    );
+    return compareMonthlyRecaps(months.last, months[months.length - 2]);
   }
 
   List<TrendBarPoint> get trendBars {

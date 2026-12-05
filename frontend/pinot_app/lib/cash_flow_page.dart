@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import 'app_locale.dart';
 import 'cashflow_store.dart';
 import 'pinot_icons.dart';
 import 'transaction_sheets.dart';
@@ -96,7 +97,7 @@ class _CashFlowPageState extends State<CashFlowPage> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: widget.store,
+      listenable: Listenable.merge([widget.store, AppLocale.instance]),
       builder: (context, _) {
         final store = widget.store;
         final filtered = _filteredTransactions(store);
@@ -254,7 +255,7 @@ class _CashFlowPageState extends State<CashFlowPage> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Cash Flow',
+                tr('Cash Flow', 'Arus Kas'),
                 style: GoogleFonts.plusJakartaSans(
                   fontSize: 22,
                   fontWeight: FontWeight.w800,
@@ -263,7 +264,10 @@ class _CashFlowPageState extends State<CashFlowPage> {
                 ),
               ),
               Text(
-                'Monthly inflow, outflow & ledger',
+                tr(
+                  'Monthly inflow, outflow & ledger',
+                  'Pemasukan, pengeluaran & catatan bulanan',
+                ),
                 style: GoogleFonts.instrumentSans(
                   fontSize: 11.5,
                   color: PinotColors.slateText,
@@ -273,7 +277,10 @@ class _CashFlowPageState extends State<CashFlowPage> {
           ),
         ),
         IconButton(
-          tooltip: 'Python Report & CSV Export',
+          tooltip: tr(
+            'Export Excel / CSV & Report',
+            'Ekspor Excel / CSV & Laporan',
+          ),
           onPressed: () => showPythonReportSheet(context, store: store),
           icon: const PinotIcon(
             PinotVectorIcon.trendChart,
