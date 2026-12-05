@@ -39,8 +39,11 @@ try:
     from backend.auth_engine import (
         authenticate_user,
         create_password_reset_token,
+        create_session,
         init_auth_tables,
         register_user,
+        resolve_session,
+        revoke_session,
         reset_password_with_token,
     )
     from backend.qris_parser import CATEGORY_KEYWORDS, parse_qris_receipt_text
@@ -59,8 +62,11 @@ except ImportError:
     from auth_engine import (  # type: ignore[no-redef]
         authenticate_user,
         create_password_reset_token,
+        create_session,
         init_auth_tables,
         register_user,
+        resolve_session,
+        revoke_session,
         reset_password_with_token,
     )
     from qris_parser import (  # type: ignore[no-redef]
@@ -417,9 +423,13 @@ class CashFlowRepository:
             conn.commit()
             return user
 
-    def request_password_reset(self, email: str) -> dict[str, Any]:
+    def request_password_reset(
+        self, email: str, *, expose_code: bool | None = None
+    ) -> dict[str, Any]:
+        if expose_code is None:
+            expose_code = os.environ.get("PINOT_DEMO_RECOVERY_CODES") == "1"
         with self._connect() as conn:
-            res = create_password_reset_token(conn, email)
+            res = create_password_reset_token(conn, email, expose_code=expose_code)
             conn.commit()
             return res
 
@@ -428,6 +438,24 @@ class CashFlowRepository:
             res = reset_password_with_token(conn, email, token, new_password)
             conn.commit()
             return res
+
+    def create_login_session(self, user_id: str) -> str:
+        with self._connect() as conn:
+            token = create_session(conn, user_id)
+            conn.commit()
+            return token
+
+    def get_session_user(self, token: str) -> dict[str, Any] | None:
+        with self._connect() as conn:
+            user = resolve_session(conn, token)
+            conn.commit()
+            return user
+
+    def logout_session(self, token: str) -> bool:
+        with self._connect() as conn:
+            revoked = revoke_session(conn, token)
+            conn.commit()
+            return revoked
 
     # ------------------------------------------------------------------
     # Categories
@@ -777,7 +805,34 @@ def make_handler(repo: CashFlowRepository) -> type[BaseHTTPRequestHandler]:
             self.send_header(
                 "Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS"
             )
-            self.send_header("Access-Control-Allow-Headers", "Content-Type")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization")
+
+        def _bearer_token(self) -> str:
+            value = self.headers.get("Authorization", "")
+            scheme, _, token = value.partition(" ")
+            return token.strip() if scheme.lower() == "bearer" else ""
+
+        def _user_repository(self, user: dict[str, Any]) -> CashFlowRepository:
+            user_db_dir = Path(repo.db_path).parent / "user_data"
+            user_db_dir.mkdir(parents=True, exist_ok=True)
+            user_db_path = user_db_dir / f"{user['id']}.sqlite3"
+            is_new = not user_db_path.exists()
+            user_repo = CashFlowRepository(user_db_path)
+            if is_new:
+                user_repo.set_user_name(str(user["full_name"]))
+            return user_repo
+
+        def _authenticated_repo(self) -> tuple[CashFlowRepository | None, dict[str, Any] | None]:
+            user = repo.get_session_user(self._bearer_token())
+            if user is None:
+                return None, None
+            return self._user_repository(user), user
+
+        def _require_auth(self) -> CashFlowRepository | None:
+            user_repo, _ = self._authenticated_repo()
+            if user_repo is None:
+                self._send_json(HTTPStatus.UNAUTHORIZED, {"error": "Please sign in to continue."})
+            return user_repo
 
         def _send_json(self, status: int, data: Any) -> None:
             body = json.dumps(data, ensure_ascii=False).encode("utf-8")
@@ -834,13 +889,17 @@ def make_handler(repo: CashFlowRepository) -> type[BaseHTTPRequestHandler]:
                 )
                 return
 
+            data_repo = self._require_auth()
+            if data_repo is None:
+                return
+
             if parsed.path == "/api/bootstrap":
                 year = int(qs.get("year", [str(now.year)])[0])
                 month = int(qs.get("month", [str(now.month)])[0])
                 period = str(qs.get("period", ["weekly"])[0])
                 self._send_json(
                     HTTPStatus.OK,
-                    repo.build_bootstrap_payload(year, month, period=period),
+                    data_repo.build_bootstrap_payload(year, month, period=period),
                 )
                 return
 
@@ -848,14 +907,14 @@ def make_handler(repo: CashFlowRepository) -> type[BaseHTTPRequestHandler]:
                 self._send_json(
                     HTTPStatus.OK,
                     {
-                        "user_name": repo.get_user_name(),
-                        "monthly_budget_rp": repo.get_monthly_budget(),
+                        "user_name": data_repo.get_user_name(),
+                        "monthly_budget_rp": data_repo.get_monthly_budget(),
                     },
                 )
                 return
 
             if parsed.path == "/api/categories":
-                self._send_json(HTTPStatus.OK, {"items": repo.list_categories()})
+                self._send_json(HTTPStatus.OK, {"items": data_repo.list_categories()})
                 return
 
             if parsed.path == "/api/transactions":
@@ -866,7 +925,7 @@ def make_handler(repo: CashFlowRepository) -> type[BaseHTTPRequestHandler]:
                 search_q = qs["q"][0] if "q" in qs else ""
 
                 if tx_type or cat_id or search_q:
-                    ledger = repo.query_ledger(
+                    ledger = data_repo.query_ledger(
                         year=year,
                         month=month,
                         tx_type=tx_type,
@@ -876,7 +935,7 @@ def make_handler(repo: CashFlowRepository) -> type[BaseHTTPRequestHandler]:
                     self._send_json(
                         HTTPStatus.OK,
                         {
-                            "monthly_budget_rp": repo.get_monthly_budget(),
+                            "monthly_budget_rp": data_repo.get_monthly_budget(),
                             "items": ledger["items"],
                             "sections": ledger["sections"],
                             "count": ledger["count"],
@@ -884,11 +943,11 @@ def make_handler(repo: CashFlowRepository) -> type[BaseHTTPRequestHandler]:
                     )
                     return
 
-                items = repo.list_transactions(year=year, month=month)
+                items = data_repo.list_transactions(year=year, month=month)
                 self._send_json(
                     HTTPStatus.OK,
                     {
-                        "monthly_budget_rp": repo.get_monthly_budget(),
+                        "monthly_budget_rp": data_repo.get_monthly_budget(),
                         "items": items,
                     },
                 )
@@ -897,7 +956,7 @@ def make_handler(repo: CashFlowRepository) -> type[BaseHTTPRequestHandler]:
             if parsed.path == "/api/summary":
                 year = int(qs.get("year", [str(now.year)])[0])
                 month = int(qs.get("month", [str(now.month)])[0])
-                self._send_json(HTTPStatus.OK, repo.compute_monthly_summary(year, month))
+                self._send_json(HTTPStatus.OK, data_repo.compute_monthly_summary(year, month))
                 return
 
             if parsed.path == "/api/analytics":
@@ -906,14 +965,14 @@ def make_handler(repo: CashFlowRepository) -> type[BaseHTTPRequestHandler]:
                 period = str(qs.get("period", ["weekly"])[0])
                 self._send_json(
                     HTTPStatus.OK,
-                    repo.compute_analytics_bundle(year, month, period=period),
+                    data_repo.compute_analytics_bundle(year, month, period=period),
                 )
                 return
 
             if parsed.path == "/api/export.csv":
                 self._send_text(
                     HTTPStatus.OK,
-                    repo.export_csv(),
+                    data_repo.export_csv(),
                     content_type="text/csv; charset=utf-8",
                     attachment_name="pinot_transactions.csv",
                 )
@@ -924,7 +983,7 @@ def make_handler(repo: CashFlowRepository) -> type[BaseHTTPRequestHandler]:
                 month = int(qs.get("month", [str(now.month)])[0])
                 self._send_text(
                     HTTPStatus.OK,
-                    repo.export_monthly_report_text(year, month),
+                    data_repo.export_monthly_report_text(year, month),
                     content_type="text/plain; charset=utf-8",
                 )
                 return
@@ -937,20 +996,41 @@ def make_handler(repo: CashFlowRepository) -> type[BaseHTTPRequestHandler]:
                 body = self._read_json()
 
                 if parsed.path == "/api/auth/register":
-                    user = repo.register_account(
-                        str(body.get("full_name", "")),
-                        str(body.get("email", "")),
-                        str(body.get("password", "")),
-                    )
-                    self._send_json(HTTPStatus.CREATED, {"user": user})
+                    try:
+                        user = repo.register_account(
+                            str(body.get("full_name", "")),
+                            str(body.get("email", "")),
+                            str(body.get("password", "")),
+                        )
+                    except ValueError as exc:
+                        status = (
+                            HTTPStatus.CONFLICT
+                            if "already registered" in str(exc).lower()
+                            else HTTPStatus.BAD_REQUEST
+                        )
+                        self._send_json(status, {"error": str(exc)})
+                        return
+                    self._user_repository(user)
+                    token = repo.create_login_session(str(user["id"]))
+                    self._send_json(HTTPStatus.CREATED, {"user": user, "token": token})
                     return
 
                 if parsed.path == "/api/auth/login":
-                    user = repo.login_account(
-                        str(body.get("email", "")),
-                        str(body.get("password", "")),
-                    )
-                    self._send_json(HTTPStatus.OK, {"user": user})
+                    try:
+                        user = repo.login_account(
+                            str(body.get("email", "")),
+                            str(body.get("password", "")),
+                            auto_provision_demo=False,
+                        )
+                    except ValueError:
+                        self._send_json(
+                            HTTPStatus.UNAUTHORIZED,
+                            {"error": "Email or password is incorrect."},
+                        )
+                        return
+                    self._user_repository(user)
+                    token = repo.create_login_session(str(user["id"]))
+                    self._send_json(HTTPStatus.OK, {"user": user, "token": token})
                     return
 
                 if parsed.path == "/api/auth/forgot-password":
@@ -967,32 +1047,44 @@ def make_handler(repo: CashFlowRepository) -> type[BaseHTTPRequestHandler]:
                     self._send_json(HTTPStatus.OK, updated)
                     return
 
+                if parsed.path == "/api/auth/logout":
+                    token = self._bearer_token()
+                    if not token or not repo.logout_session(token):
+                        self._send_json(HTTPStatus.UNAUTHORIZED, {"error": "Session is invalid or expired."})
+                        return
+                    self._send_json(HTTPStatus.OK, {"success": True, "message": "Signed out."})
+                    return
+
+                data_repo = self._require_auth()
+                if data_repo is None:
+                    return
+
                 if parsed.path == "/api/profile":
                     if "user_name" in body:
-                        repo.set_user_name(str(body["user_name"]))
+                        data_repo.set_user_name(str(body["user_name"]))
                     if "monthly_budget_rp" in body:
-                        repo.set_monthly_budget(int(body["monthly_budget_rp"]))
+                        data_repo.set_monthly_budget(int(body["monthly_budget_rp"]))
                     self._send_json(
                         HTTPStatus.OK,
                         {
-                            "user_name": repo.get_user_name(),
-                            "monthly_budget_rp": repo.get_monthly_budget(),
+                            "user_name": data_repo.get_user_name(),
+                            "monthly_budget_rp": data_repo.get_monthly_budget(),
                         },
                     )
                     return
 
                 if parsed.path == "/api/categories":
-                    created = repo.add_category(body)
+                    created = data_repo.add_category(body)
                     self._send_json(HTTPStatus.CREATED, created)
                     return
 
                 if parsed.path == "/api/transactions":
-                    saved = repo.upsert_transaction(body)
+                    saved = data_repo.upsert_transaction(body)
                     self._send_json(HTTPStatus.CREATED, saved)
                     return
 
                 if parsed.path == "/api/budget":
-                    limit_rp = repo.set_monthly_budget(int(body.get("limit_rp", 0)))
+                    limit_rp = data_repo.set_monthly_budget(int(body.get("limit_rp", 0)))
                     self._send_json(HTTPStatus.OK, {"monthly_budget_rp": limit_rp})
                     return
 
@@ -1007,12 +1099,15 @@ def make_handler(repo: CashFlowRepository) -> type[BaseHTTPRequestHandler]:
 
         def do_PUT(self) -> None:  # noqa: N802
             parsed = urlparse(self.path)
+            data_repo = self._require_auth()
+            if data_repo is None:
+                return
             if parsed.path.startswith("/api/transactions/"):
                 tx_id = parsed.path.rsplit("/", 1)[-1]
                 try:
                     body = self._read_json()
                     body["id"] = tx_id
-                    saved = repo.upsert_transaction(body)
+                    saved = data_repo.upsert_transaction(body)
                     self._send_json(HTTPStatus.OK, saved)
                 except ValueError as exc:
                     self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
@@ -1021,9 +1116,12 @@ def make_handler(repo: CashFlowRepository) -> type[BaseHTTPRequestHandler]:
 
         def do_DELETE(self) -> None:  # noqa: N802
             parsed = urlparse(self.path)
+            data_repo = self._require_auth()
+            if data_repo is None:
+                return
             if parsed.path.startswith("/api/transactions/"):
                 tx_id = parsed.path.rsplit("/", 1)[-1]
-                deleted = repo.delete_transaction(tx_id)
+                deleted = data_repo.delete_transaction(tx_id)
                 self._send_json(HTTPStatus.OK, {"deleted": deleted, "id": tx_id})
                 return
             self._send_json(HTTPStatus.NOT_FOUND, {"error": "Endpoint not found"})
@@ -1048,7 +1146,7 @@ class PinotHTTPServer(ThreadingHTTPServer):
 
 
 def run_server(host: str = "127.0.0.1", port: int = 8050) -> None:
-    repo = CashFlowRepository(DEFAULT_DB_PATH, seed_if_empty=True)
+    repo = CashFlowRepository(DEFAULT_DB_PATH)
     server = PinotHTTPServer((host, port), make_handler(repo))
     print(f"PINOT Python Core Engine running on http://{host}:{port}")
     try:

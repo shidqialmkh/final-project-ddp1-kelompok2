@@ -10,6 +10,8 @@ __pycache__/
 /instance/*.sqlite
 /instance/*.sqlite3
 /instance/*.sqlite3-*
+/backend/pinot_cashflow.sqlite3*
+/backend/user_data/
 
 # Flutter
 .dart_tool/

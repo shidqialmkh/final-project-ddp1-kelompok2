@@ -13,9 +13,9 @@ class PythonApiException implements Exception {
 class PinotPersistenceAdapter {
   static const String baseUrl = 'http://127.0.0.1:8050';
 
-  Future<String?> loadSnapshot() async => null;
+  void setSessionToken(String? token) {}
 
-  Future<void> saveSnapshot(String jsonPayload) async {}
+  Future<void> clearSnapshot() async {}
 
   Future<Map<String, dynamic>?> requestPythonJson(
     String method,

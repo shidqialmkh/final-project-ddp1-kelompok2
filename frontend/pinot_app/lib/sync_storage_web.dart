@@ -2,11 +2,8 @@ import 'dart:convert';
 import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
 
-@JS('window.localStorage.getItem')
-external JSString? _jsGetItem(JSString key);
-
-@JS('window.localStorage.setItem')
-external void _jsSetItem(JSString key, JSString value);
+@JS('window.localStorage.removeItem')
+external void _jsRemoveItem(JSString key);
 
 @JS('fetch')
 external JSPromise<JSObject> _jsFetch(JSString url, [JSObject? options]);
@@ -23,24 +20,17 @@ class PythonApiException implements Exception {
 }
 
 /// Browser Web adapter: communicates with the PINOT Python Engine over `fetch`
-/// (`http://127.0.0.1:8050`) and keeps `window.localStorage` as offline cache.
+/// (`http://127.0.0.1:8050`) and holds the active session token in memory.
 class PinotPersistenceAdapter {
   static const String baseUrl = 'http://127.0.0.1:8050';
-  static const String flaskAuthBaseUrl = 'http://127.0.0.1:5001';
   static const String _storageKey = 'pinot_kelompok2_cashflow_v1';
+  String? _sessionToken;
 
-  Future<String?> loadSnapshot() async {
-    try {
-      final raw = _jsGetItem(_storageKey.toJS);
-      return raw?.toDart;
-    } catch (_) {
-      return null;
-    }
-  }
+  void setSessionToken(String? token) => _sessionToken = token;
 
-  Future<void> saveSnapshot(String jsonPayload) async {
+  Future<void> clearSnapshot() async {
     try {
-      _jsSetItem(_storageKey.toJS, jsonPayload.toJS);
+      _jsRemoveItem(_storageKey.toJS);
     } catch (_) {}
   }
 
@@ -53,12 +43,15 @@ class PinotPersistenceAdapter {
     try {
       final opts = JSObject();
       opts['method'] = method.toJS;
+      final headers = JSObject();
+      if (_sessionToken != null) {
+        headers['Authorization'] = 'Bearer $_sessionToken'.toJS;
+      }
       if (body != null) {
-        final headers = JSObject();
         headers['Content-Type'] = 'application/json'.toJS;
-        opts['headers'] = headers;
         opts['body'] = jsonEncode(body).toJS;
       }
+      opts['headers'] = headers;
 
       final res = await _jsFetch(
         '$targetBaseUrl$path'.toJS,
@@ -103,16 +96,20 @@ class PinotPersistenceAdapter {
     if (primaryResult != null) {
       return primaryResult;
     }
-    if (path == '/api/auth/login' || path == '/api/auth/register') {
-      return _sendJsonRequest(flaskAuthBaseUrl, method, path, body: body);
-    }
     return null;
   }
 
   Future<String?> requestPythonText(String path) async {
     try {
+      final opts = JSObject();
+      if (_sessionToken != null) {
+        final headers = JSObject();
+        headers['Authorization'] = 'Bearer $_sessionToken'.toJS;
+        opts['headers'] = headers;
+      }
       final res = await _jsFetch(
         '$baseUrl$path'.toJS,
+        opts,
       ).toDart.timeout(const Duration(seconds: 2));
       final status = (res['status'] as JSNumber).toDartInt;
       if (status >= 200 && status < 300) {

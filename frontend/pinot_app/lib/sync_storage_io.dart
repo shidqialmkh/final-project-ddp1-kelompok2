@@ -13,34 +13,24 @@ class PythonApiException implements Exception {
 }
 
 /// Desktop & Mobile adapter: communicates directly with the PINOT Python Engine
-/// (`python3 backend/cashflow_api.py` on port 8050, with Flask auth fallback on 5001)
-/// and keeps a local cache fallback.
+/// (`python3 backend/cashflow_api.py` on port 8050) and holds the active session
+/// token in memory.
 class PinotPersistenceAdapter {
   static String get _host => Platform.isAndroid ? '10.0.2.2' : '127.0.0.1';
   static String get baseUrl => 'http://$_host:8050';
-  static String get flaskAuthBaseUrl => 'http://$_host:5001';
 
   bool get _isRunningFlutterTest =>
       Platform.environment.containsKey('FLUTTER_TEST');
 
   File get _cacheFile =>
       File('${Directory.systemTemp.path}/pinot_kelompok2_cache.json');
+  String? _sessionToken;
 
-  Future<String?> loadSnapshot() async {
-    if (_isRunningFlutterTest) return null;
-    try {
-      final file = _cacheFile;
-      if (await file.exists()) {
-        return await file.readAsString();
-      }
-    } catch (_) {}
-    return null;
-  }
+  void setSessionToken(String? token) => _sessionToken = token;
 
-  Future<void> saveSnapshot(String jsonPayload) async {
-    if (_isRunningFlutterTest) return;
+  Future<void> clearSnapshot() async {
     try {
-      await _cacheFile.writeAsString(jsonPayload, flush: true);
+      if (await _cacheFile.exists()) await _cacheFile.delete();
     } catch (_) {}
   }
 
@@ -56,6 +46,12 @@ class PinotPersistenceAdapter {
       final uri = Uri.parse('$targetBaseUrl$path');
       final req = await client.openUrl(method, uri);
       req.headers.set(HttpHeaders.acceptHeader, 'application/json');
+      if (_sessionToken != null) {
+        req.headers.set(
+          HttpHeaders.authorizationHeader,
+          'Bearer $_sessionToken',
+        );
+      }
       if (body != null) {
         req.headers.set(HttpHeaders.contentTypeHeader, 'application/json');
         req.add(utf8.encode(jsonEncode(body)));
@@ -101,9 +97,6 @@ class PinotPersistenceAdapter {
     if (primaryResult != null) {
       return primaryResult;
     }
-    if (path == '/api/auth/login' || path == '/api/auth/register') {
-      return _sendJsonRequest(flaskAuthBaseUrl, method, path, body: body);
-    }
     return null;
   }
 
@@ -114,6 +107,12 @@ class PinotPersistenceAdapter {
     try {
       final uri = Uri.parse('$baseUrl$path');
       final req = await client.getUrl(uri);
+      if (_sessionToken != null) {
+        req.headers.set(
+          HttpHeaders.authorizationHeader,
+          'Bearer $_sessionToken',
+        );
+      }
       final res = await req.close().timeout(const Duration(seconds: 2));
       if (res.statusCode >= 200 && res.statusCode < 300) {
         return await res.transform(utf8.decoder).join();

@@ -76,10 +76,70 @@ def init_auth_tables(conn: sqlite3.Connection) -> None:
             token TEXT PRIMARY KEY,
             email TEXT NOT NULL,
             expires_at TEXT NOT NULL,
-            used INTEGER NOT NULL DEFAULT 0
+            used INTEGER NOT NULL DEFAULT 0,
+            salt TEXT
         )
         """
     )
+    reset_columns = {
+        str(row[1]) for row in conn.execute("PRAGMA table_info(password_resets)")
+    }
+    if "salt" not in reset_columns:
+        conn.execute("ALTER TABLE password_resets ADD COLUMN salt TEXT")
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS auth_sessions (
+            token_hash TEXT PRIMARY KEY,
+            user_id TEXT NOT NULL,
+            expires_at TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        )
+        """
+    )
+
+
+def create_session(conn: sqlite3.Connection, user_id: str) -> str:
+    """Create an opaque 30-day bearer token; only its SHA-256 hash is stored."""
+    token = secrets.token_urlsafe(32)
+    now = datetime.now()
+    conn.execute(
+        "INSERT INTO auth_sessions (token_hash, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)",
+        (
+            hashlib.sha256(token.encode("utf-8")).hexdigest(),
+            user_id,
+            (now + timedelta(days=30)).isoformat(),
+            now.isoformat(),
+        ),
+    )
+    return token
+
+
+def resolve_session(conn: sqlite3.Connection, token: str) -> dict[str, Any] | None:
+    """Resolve a bearer token to its account, deleting expired sessions."""
+    clean_token = token.strip()
+    if not clean_token:
+        return None
+    token_hash = hashlib.sha256(clean_token.encode("utf-8")).hexdigest()
+    row = conn.execute(
+        "SELECT user_id, expires_at FROM auth_sessions WHERE token_hash = ?",
+        (token_hash,),
+    ).fetchone()
+    if row is None:
+        return None
+    if datetime.fromisoformat(row["expires_at"]) <= datetime.now():
+        conn.execute("DELETE FROM auth_sessions WHERE token_hash = ?", (token_hash,))
+        return None
+    user = conn.execute(
+        "SELECT id, full_name, email FROM users WHERE id = ?", (row["user_id"],)
+    ).fetchone()
+    return dict(user) if user is not None else None
+
+
+def revoke_session(conn: sqlite3.Connection, token: str) -> bool:
+    """Revoke a bearer token by deleting its stored hash."""
+    token_hash = hashlib.sha256(token.strip().encode("utf-8")).hexdigest()
+    cursor = conn.execute("DELETE FROM auth_sessions WHERE token_hash = ?", (token_hash,))
+    return cursor.rowcount > 0
 
 
 def register_user(
@@ -142,12 +202,12 @@ def authenticate_user(
 
     if row is None:
         if not auto_provision_demo:
-            raise ValueError("Account not found for this email.")
+            raise ValueError("Email or password is incorrect.")
         inferred_name = clean_email.split("@", 1)[0].replace(".", " ").replace("_", " ").title()
         return register_user(conn, inferred_name or "PINOT User", clean_email, password)
 
     if not verify_password(password, row["password_hash"], row["password_salt"]):
-        raise ValueError("Incorrect password. Please try again.")
+        raise ValueError("Email or password is incorrect.")
 
     return {
         "id": row["id"],
@@ -157,28 +217,45 @@ def authenticate_user(
     }
 
 
-def create_password_reset_token(conn: sqlite3.Connection, email: str) -> dict[str, Any]:
-    """Generate a 6-digit recovery code valid for 15 minutes."""
+def create_password_reset_token(
+    conn: sqlite3.Connection, email: str, *, expose_code: bool = False
+) -> dict[str, Any]:
+    """Create a local-demo recovery code only when explicit exposure is enabled."""
     clean_email = validate_email(email)
     row = conn.execute(
         "SELECT full_name FROM users WHERE email = ?",
         (clean_email,),
     ).fetchone()
 
+    if row is None or not expose_code:
+        return {
+            "email": clean_email,
+            "recovery_available": False,
+            "message": "Password recovery is not configured on this server.",
+        }
+
+    conn.execute(
+        "UPDATE password_resets SET used = 1 WHERE email = ? AND used = 0",
+        (clean_email,),
+    )
     reset_code = f"{secrets.randbelow(900_000) + 100_000}"
+    reset_salt = secrets.token_bytes(16)
+    reset_code_hash = hashlib.pbkdf2_hmac(
+        "sha256", reset_code.encode("utf-8"), reset_salt, PBKDF2_ITERATIONS
+    ).hex()
     expires_at = (datetime.now() + timedelta(minutes=15)).isoformat()
 
     conn.execute(
         """
-        INSERT INTO password_resets (token, email, expires_at, used)
-        VALUES (?, ?, ?, 0)
+        INSERT INTO password_resets (token, email, expires_at, used, salt)
+        VALUES (?, ?, ?, 0, ?)
         """,
-        (reset_code, clean_email, expires_at),
+        (reset_code_hash, clean_email, expires_at, reset_salt.hex()),
     )
 
     return {
         "email": clean_email,
-        "registered": row is not None,
+        "recovery_available": True,
         "reset_code": reset_code,
         "expires_in_minutes": 15,
         "message": (
@@ -197,32 +274,48 @@ def reset_password_with_token(
     clean_email = validate_email(email)
     validate_password(new_password)
     clean_token = token.strip()
+    if not re.fullmatch(r"\d{6}", clean_token):
+        raise ValueError("Invalid or already used recovery code.")
 
     row = conn.execute(
         """
-        SELECT token, email, expires_at, used
+        SELECT token, email, expires_at, used, salt
         FROM password_resets
-        WHERE token = ? AND email = ?
+        WHERE email = ? AND used = 0
+        ORDER BY rowid DESC
+        LIMIT 1
         """,
-        (clean_token, clean_email),
+        (clean_email,),
     ).fetchone()
 
-    if row is None or int(row["used"]) == 1:
+    if row is None or not row["salt"]:
         raise ValueError("Invalid or already used recovery code.")
 
-    if datetime.fromisoformat(row["expires_at"]) < datetime.now():
+    if datetime.fromisoformat(row["expires_at"]) <= datetime.now():
         raise ValueError("Recovery code has expired.")
+
+    token_hash = hashlib.pbkdf2_hmac(
+        "sha256",
+        clean_token.encode("utf-8"),
+        bytes.fromhex(row["salt"]),
+        PBKDF2_ITERATIONS,
+    ).hex()
+    if not hmac.compare_digest(token_hash, row["token"]):
+        raise ValueError("Invalid or already used recovery code.")
 
     pw_hash, pw_salt = hash_password(new_password)
     user_row = conn.execute("SELECT id FROM users WHERE email = ?", (clean_email,)).fetchone()
     if user_row is None:
-        inferred_name = clean_email.split("@", 1)[0].replace(".", " ").title()
-        register_user(conn, inferred_name or "PINOT User", clean_email, new_password)
-    else:
-        conn.execute(
-            "UPDATE users SET password_hash = ?, password_salt = ? WHERE email = ?",
-            (pw_hash, pw_salt, clean_email),
-        )
+        raise ValueError("Invalid or expired recovery code.")
 
-    conn.execute("UPDATE password_resets SET used = 1 WHERE token = ?", (clean_token,))
+    conn.execute(
+        "UPDATE users SET password_hash = ?, password_salt = ? WHERE email = ?",
+        (pw_hash, pw_salt, clean_email),
+    )
+
+    conn.execute("DELETE FROM auth_sessions WHERE user_id = ?", (user_row["id"],))
+    conn.execute(
+        "UPDATE password_resets SET used = 1 WHERE email = ? AND used = 0",
+        (clean_email,),
+    )
     return {"email": clean_email, "password_updated": True}

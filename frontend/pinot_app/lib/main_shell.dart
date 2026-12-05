@@ -179,7 +179,9 @@ class _SettingPlaceholderView extends StatelessWidget {
                     width: double.infinity,
                     height: 44,
                     child: OutlinedButton(
-                      onPressed: () {
+                      onPressed: () async {
+                        await store.logoutFromPython();
+                        if (!context.mounted) return;
                         Navigator.of(context).popUntil((r) => r.isFirst);
                       },
                       style: OutlinedButton.styleFrom(

@@ -1,9 +1,14 @@
-from datetime import datetime
+from datetime import datetime, timedelta
+import hashlib
 import json
+import os
 from pathlib import Path
+import sqlite3
 import tempfile
 import threading
 import unittest
+from unittest.mock import patch
+from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 from backend.analytics_engine import (
@@ -12,6 +17,7 @@ from backend.analytics_engine import (
     format_compact_rupiah,
     format_rupiah,
 )
+from backend.auth_engine import PBKDF2_ITERATIONS, init_auth_tables
 from backend.cashflow_api import (
     CashFlowRepository,
     PinotHTTPServer,
@@ -30,6 +36,34 @@ class PinotCashFlowBackendTest(unittest.TestCase):
 
     def tearDown(self) -> None:
         self.tmp_dir.cleanup()
+
+    def test_auth_schema_migrates_legacy_reset_table(self) -> None:
+        legacy_db = Path(self.tmp_dir.name) / "legacy_auth.sqlite3"
+        with sqlite3.connect(legacy_db) as connection:
+            connection.execute(
+                """CREATE TABLE password_resets (
+                    token TEXT PRIMARY KEY,
+                    email TEXT NOT NULL,
+                    expires_at TEXT NOT NULL,
+                    used INTEGER NOT NULL DEFAULT 0
+                )"""
+            )
+            connection.execute(
+                "INSERT INTO password_resets (token, email, expires_at) VALUES (?, ?, ?)",
+                ("legacy-hash", "old@example.com", "2026-12-05T12:00:00"),
+            )
+            init_auth_tables(connection)
+            columns = {
+                row[1]
+                for row in connection.execute("PRAGMA table_info(password_resets)")
+            }
+            self.assertIn("salt", columns)
+            self.assertEqual(
+                connection.execute(
+                    "SELECT email, token FROM password_resets"
+                ).fetchone(),
+                ("old@example.com", "legacy-hash"),
+            )
 
     def test_rupiah_formatting_helpers(self) -> None:
         self.assertEqual(format_rupiah(38_000), "Rp 38.000")
@@ -105,18 +139,115 @@ class PinotCashFlowBackendTest(unittest.TestCase):
 
         logged_in = self.repo.login_account("nadia@ui.ac.id", "amanbanget123")
         self.assertEqual(logged_in["full_name"], "Nadia Kusuma")
+        session_token = self.repo.create_login_session(str(user["id"]))
+        self.assertEqual(
+            self.repo.get_session_user(session_token)["email"], "nadia@ui.ac.id"
+        )
+        with self.repo._connect() as connection:
+            stored_session = connection.execute(
+                "SELECT token_hash, expires_at, created_at FROM auth_sessions WHERE user_id = ?",
+                (user["id"],),
+            ).fetchone()
+        stored_session_hash = stored_session["token_hash"]
+        self.assertEqual(
+            stored_session_hash, hashlib.sha256(session_token.encode()).hexdigest()
+        )
+        self.assertNotEqual(stored_session_hash, session_token)
+        self.assertEqual(
+            datetime.fromisoformat(stored_session["expires_at"])
+            - datetime.fromisoformat(stored_session["created_at"]),
+            timedelta(days=30),
+        )
+
+        expired_session = self.repo.create_login_session(str(user["id"]))
+        with self.repo._connect() as connection:
+            connection.execute(
+                "UPDATE auth_sessions SET expires_at = ? WHERE token_hash = ?",
+                (
+                    "2000-01-01T00:00:00",
+                    hashlib.sha256(expired_session.encode()).hexdigest(),
+                ),
+            )
+            connection.commit()
+        self.assertIsNone(self.repo.get_session_user(expired_session))
 
         with self.assertRaises(ValueError):
             self.repo.login_account("nadia@ui.ac.id", "password_salah")
 
-        reset_req = self.repo.request_password_reset("nadia@ui.ac.id")
-        self.assertTrue(reset_req["registered"])
+        unavailable = self.repo.request_password_reset("nadia@ui.ac.id")
+        unavailable_unknown = self.repo.request_password_reset("missing@example.com")
+        self.assertFalse(unavailable["recovery_available"])
+        self.assertEqual(unavailable["message"], unavailable_unknown["message"])
+        self.assertNotIn("reset_code", unavailable)
+
+        reset_req = self.repo.request_password_reset(
+            "nadia@ui.ac.id", expose_code=True
+        )
+        self.assertTrue(reset_req["recovery_available"])
         code = reset_req["reset_code"]
         self.assertEqual(len(code), 6)
+        with self.repo._connect() as connection:
+            stored = connection.execute(
+                "SELECT token, salt FROM password_resets WHERE email = ?",
+                ("nadia@ui.ac.id",),
+            ).fetchone()["token"]
+            salt = connection.execute(
+                "SELECT salt FROM password_resets WHERE email = ?",
+                ("nadia@ui.ac.id",),
+            ).fetchone()["salt"]
+        self.assertEqual(
+            stored,
+            hashlib.pbkdf2_hmac(
+                "sha256", code.encode("utf-8"), bytes.fromhex(salt), PBKDF2_ITERATIONS
+            ).hex(),
+        )
+        self.assertNotEqual(stored, code)
 
-        self.repo.confirm_password_reset("nadia@ui.ac.id", code, "passwordbaru99")
+        with self.assertRaisesRegex(ValueError, "Invalid or already used"):
+            self.repo.confirm_password_reset(
+                "nadia@ui.ac.id", "000000", "passwordbaru99"
+            )
+
+        replacement = self.repo.request_password_reset(
+            "nadia@ui.ac.id", expose_code=True
+        )["reset_code"]
+        with self.assertRaisesRegex(ValueError, "Invalid or already used"):
+            self.repo.confirm_password_reset(
+                "nadia@ui.ac.id", code, "passwordbaru99"
+            )
+        with self.repo._connect() as connection:
+            connection.execute(
+                "UPDATE password_resets SET expires_at = ? WHERE email = ? AND used = 0",
+                ("2000-01-01T00:00:00", "nadia@ui.ac.id"),
+            )
+            connection.commit()
+        with self.assertRaisesRegex(ValueError, "expired"):
+            self.repo.confirm_password_reset(
+                "nadia@ui.ac.id", replacement, "passwordbaru99"
+            )
+
+        valid_code = self.repo.request_password_reset(
+            "nadia@ui.ac.id", expose_code=True
+        )["reset_code"]
+
+        self.repo.confirm_password_reset("nadia@ui.ac.id", valid_code, "passwordbaru99")
+        self.assertIsNone(self.repo.get_session_user(session_token))
+        with self.assertRaisesRegex(ValueError, "Invalid or already used"):
+            self.repo.confirm_password_reset(
+                "nadia@ui.ac.id", valid_code, "passwordlainnya99"
+            )
         logged_after_reset = self.repo.login_account("nadia@ui.ac.id", "passwordbaru99")
         self.assertEqual(logged_after_reset["email"], "nadia@ui.ac.id")
+
+        unknown_reset = self.repo.request_password_reset(
+            "missing@example.com", expose_code=True
+        )
+        self.assertFalse(unknown_reset["recovery_available"])
+        self.assertNotIn("reset_code", unknown_reset)
+        with self.assertRaises(ValueError):
+            self.repo.confirm_password_reset(
+                "missing@example.com", "123456", "passwordbaru99"
+            )
 
     def test_trend_bars_and_forecast_engine(self) -> None:
         ref_now = datetime(2026, 12, 10, 14, 0)
@@ -230,9 +361,65 @@ class PinotCashFlowBackendTest(unittest.TestCase):
         thread.start()
         try:
             base = f"http://127.0.0.1:{port}"
+
+            def post_json(path: str, payload: dict, token: str | None = None):
+                headers = {"Content-Type": "application/json"}
+                if token is not None:
+                    headers["Authorization"] = f"Bearer {token}"
+                request = Request(
+                    f"{base}{path}",
+                    data=json.dumps(payload).encode("utf-8"),
+                    headers=headers,
+                    method="POST",
+                )
+                with urlopen(request) as response:
+                    return json.loads(response.read().decode("utf-8"))
+
             with urlopen(f"{base}/api/health") as resp:
                 health = json.loads(resp.read().decode("utf-8"))
                 self.assertEqual(health["status"], "ok")
+
+            auth_req = Request(
+                f"{base}/api/auth/register",
+                data=json.dumps(
+                    {
+                        "full_name": "API User One",
+                        "email": "api-one@example.com",
+                        "password": "securepassword1",
+                    }
+                ).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urlopen(auth_req) as resp:
+                auth_data = json.loads(resp.read().decode("utf-8"))
+            login_errors = []
+            for credentials in (
+                {"email": "unknown@example.com", "password": "securepassword1"},
+                {"email": "api-one@example.com", "password": "wrongpassword1"},
+            ):
+                request = Request(
+                    f"{base}/api/auth/login",
+                    data=json.dumps(credentials).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with self.assertRaises(HTTPError) as denied_login:
+                    urlopen(request)
+                login_errors.append(
+                    (denied_login.exception.code, json.loads(denied_login.exception.read())["error"])
+                )
+                denied_login.exception.close()
+            self.assertEqual(login_errors[0], login_errors[1])
+            self.assertEqual(login_errors[0][0], 401)
+            token = post_json(
+                "/api/auth/login",
+                {"email": "api-one@example.com", "password": "securepassword1"},
+            )["token"]
+
+            with self.assertRaises(HTTPError) as denied:
+                urlopen(f"{base}/api/bootstrap?year=2026&month=12&period=weekly")
+            denied.exception.close()
 
             post_req = Request(
                 f"{base}/api/transactions",
@@ -246,13 +433,31 @@ class PinotCashFlowBackendTest(unittest.TestCase):
                         "date": "2026-12-02T11:00:00",
                     }
                 ).encode("utf-8"),
-                headers={"Content-Type": "application/json"},
+                headers={
+                    "Content-Type": "application/json",
+                    "Authorization": f"Bearer {token}",
+                },
                 method="POST",
             )
             with urlopen(post_req) as resp:
                 self.assertEqual(resp.status, 201)
 
-            with urlopen(f"{base}/api/bootstrap?year=2026&month=12&period=weekly") as resp:
+            post_json(
+                "/api/categories",
+                {"id": "private_a", "name": "Private A", "type": "expense"},
+                token,
+            )
+            post_json(
+                "/api/profile",
+                {"user_name": "User A", "monthly_budget_rp": 900_000},
+                token,
+            )
+
+            bootstrap_req = Request(
+                f"{base}/api/bootstrap?year=2026&month=12&period=weekly",
+                headers={"Authorization": f"Bearer {token}"},
+            )
+            with urlopen(bootstrap_req) as resp:
                 boot = json.loads(resp.read().decode("utf-8"))
                 self.assertEqual(boot["engine"], "python-sqlite3")
                 self.assertEqual(len(boot["transactions"]), 1)
@@ -260,6 +465,144 @@ class PinotCashFlowBackendTest(unittest.TestCase):
                     boot["analytics"]["summary"]["monthly_expense_rp"],
                     42_000,
                 )
+
+            second_auth_req = Request(
+                f"{base}/api/auth/register",
+                data=json.dumps(
+                    {
+                        "full_name": "API User Two",
+                        "email": "api-two@example.com",
+                        "password": "securepassword2",
+                    }
+                ).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urlopen(second_auth_req) as resp:
+                json.loads(resp.read().decode("utf-8"))
+            second_token = post_json(
+                "/api/auth/login",
+                {"email": "api-two@example.com", "password": "securepassword2"},
+            )["token"]
+            second_bootstrap_req = Request(
+                f"{base}/api/bootstrap?year=2026&month=12&period=weekly",
+                headers={"Authorization": f"Bearer {second_token}"},
+            )
+            with urlopen(second_bootstrap_req) as resp:
+                second_boot = json.loads(resp.read().decode("utf-8"))
+                self.assertEqual(second_boot["transactions"], [])
+                self.assertEqual(
+                    second_boot["analytics"]["summary"]["monthly_expense_rp"], 0
+                )
+                self.assertNotIn(
+                    "private_a", [category["id"] for category in second_boot["categories"]]
+                )
+            second_profile_req = Request(
+                f"{base}/api/profile",
+                headers={"Authorization": f"Bearer {second_token}"},
+            )
+            with urlopen(second_profile_req) as resp:
+                second_profile = json.loads(resp.read().decode("utf-8"))
+                self.assertEqual(second_profile["user_name"], "API User Two")
+                self.assertEqual(second_profile["monthly_budget_rp"], 2_500_000)
+            second_summary_req = Request(
+                f"{base}/api/summary?year=2026&month=12",
+                headers={"Authorization": f"Bearer {second_token}"},
+            )
+            with urlopen(second_summary_req) as resp:
+                self.assertEqual(
+                    json.loads(resp.read().decode("utf-8"))["net_cashflow_rp"], 0
+                )
+
+            default_recovery = post_json(
+                "/api/auth/forgot-password", {"email": "api-one@example.com"}
+            )
+            self.assertNotIn("reset_code", default_recovery)
+            with patch.dict(os.environ, {"PINOT_DEMO_RECOVERY_CODES": "1"}):
+                demo_code = post_json(
+                    "/api/auth/forgot-password", {"email": "api-one@example.com"}
+                )["reset_code"]
+            self.assertEqual(len(demo_code), 6)
+            wrong_reset_req = Request(
+                f"{base}/api/auth/reset-password",
+                data=json.dumps({
+                    "email": "api-one@example.com",
+                    "token": "000000",
+                    "new_password": "passwordnew99",
+                }).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with self.assertRaises(HTTPError) as wrong_code:
+                urlopen(wrong_reset_req)
+            self.assertEqual(wrong_code.exception.code, 400)
+            wrong_code.exception.close()
+
+            with patch.dict(os.environ, {"PINOT_DEMO_RECOVERY_CODES": "1"}):
+                expired_code = post_json(
+                    "/api/auth/forgot-password", {"email": "api-one@example.com"}
+                )["reset_code"]
+            with self.repo._connect() as connection:
+                connection.execute(
+                    "UPDATE password_resets SET expires_at = ? WHERE email = ? AND used = 0",
+                    ("2000-01-01T00:00:00", "api-one@example.com"),
+                )
+                connection.commit()
+            expired_reset_req = Request(
+                f"{base}/api/auth/reset-password",
+                data=json.dumps({
+                    "email": "api-one@example.com",
+                    "token": expired_code,
+                    "new_password": "passwordnew99",
+                }).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with self.assertRaises(HTTPError) as expired:
+                urlopen(expired_reset_req)
+            self.assertEqual(expired.exception.code, 400)
+            expired.exception.close()
+
+            with patch.dict(os.environ, {"PINOT_DEMO_RECOVERY_CODES": "1"}):
+                valid_code = post_json(
+                    "/api/auth/forgot-password", {"email": "api-one@example.com"}
+                )["reset_code"]
+            reset_result = post_json(
+                "/api/auth/reset-password",
+                {
+                    "email": "api-one@example.com",
+                    "token": valid_code,
+                    "new_password": "passwordnew99",
+                },
+            )
+            self.assertTrue(reset_result["password_updated"])
+            with self.assertRaises(HTTPError) as invalidated_by_reset:
+                urlopen(bootstrap_req)
+            invalidated_by_reset.exception.close()
+
+            token = post_json(
+                "/api/auth/login",
+                {"email": "api-one@example.com", "password": "passwordnew99"},
+            )["token"]
+            bootstrap_req = Request(
+                f"{base}/api/bootstrap?year=2026&month=12&period=weekly",
+                headers={"Authorization": f"Bearer {token}"},
+            )
+            with urlopen(second_bootstrap_req) as resp:
+                self.assertEqual(
+                    json.loads(resp.read().decode("utf-8"))["transactions"], []
+                )
+
+            logout_req = Request(
+                f"{base}/api/auth/logout",
+                headers={"Authorization": f"Bearer {token}"},
+                method="POST",
+            )
+            with urlopen(logout_req) as resp:
+                self.assertEqual(resp.status, 200)
+            with self.assertRaises(HTTPError) as denied_after_logout:
+                urlopen(bootstrap_req)
+            denied_after_logout.exception.close()
         finally:
             server.shutdown()
             server.server_close()
@@ -274,7 +617,57 @@ class PinotCashFlowBackendTest(unittest.TestCase):
             ]
         )
         self.assertEqual(exit_code, 0)
-        self.assertEqual(len(self.repo.list_transactions()), 2)
+        self.assertTrue(
+            any(
+                "Fore Coffee" in tx["title"]
+                for tx in self.repo.list_transactions()
+            )
+        )
+
+    def test_all_financial_http_endpoints_reject_missing_tokens(self) -> None:
+        server = PinotHTTPServer(("127.0.0.1", 0), make_handler(self.repo))
+        port = server.server_address[1]
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            base = f"http://127.0.0.1:{port}"
+            with urlopen(f"{base}/api/health") as health_response:
+                self.assertEqual(
+                    json.loads(health_response.read().decode())["status"], "ok"
+                )
+            protected = [
+                ("GET", "/api/bootstrap"),
+                ("GET", "/api/profile"),
+                ("GET", "/api/categories"),
+                ("GET", "/api/transactions"),
+                ("GET", "/api/summary"),
+                ("GET", "/api/analytics"),
+                ("GET", "/api/export.csv"),
+                ("GET", "/api/report.txt"),
+                ("POST", "/api/profile"),
+                ("POST", "/api/categories"),
+                ("POST", "/api/transactions"),
+                ("POST", "/api/budget"),
+                ("POST", "/api/parse-qris"),
+                ("PUT", "/api/transactions/no-such-id"),
+                ("DELETE", "/api/transactions/no-such-id"),
+            ]
+            for method, path in protected:
+                with self.subTest(method=method, path=path):
+                    body = b"{}" if method in ("POST", "PUT") else None
+                    request = Request(
+                        f"{base}{path}",
+                        data=body,
+                        headers={"Content-Type": "application/json"},
+                        method=method,
+                    )
+                    with self.assertRaises(HTTPError) as denied:
+                        urlopen(request)
+                    self.assertEqual(denied.exception.code, 401)
+                    denied.exception.close()
+        finally:
+            server.shutdown()
+            server.server_close()
 
 
 if __name__ == "__main__":

@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -178,11 +177,7 @@ class TrendBarPoint {
   }
 }
 
-String formatRupiah(
-  int amount, {
-  bool signed = false,
-  TransactionType? type,
-}) {
+String formatRupiah(int amount, {bool signed = false, TransactionType? type}) {
   final absVal = amount.abs();
   final digits = absVal.toString();
   final buffer = StringBuffer();
@@ -235,16 +230,28 @@ Color _parseHexColor(String hex, {Color fallback = PinotColors.primary}) {
 }
 
 String _colorToHex(Color color) {
-  final r = (color.r * 255.0).round().clamp(0, 255).toRadixString(16).padLeft(2, '0');
-  final g = (color.g * 255.0).round().clamp(0, 255).toRadixString(16).padLeft(2, '0');
-  final b = (color.b * 255.0).round().clamp(0, 255).toRadixString(16).padLeft(2, '0');
+  final r = (color.r * 255.0)
+      .round()
+      .clamp(0, 255)
+      .toRadixString(16)
+      .padLeft(2, '0');
+  final g = (color.g * 255.0)
+      .round()
+      .clamp(0, 255)
+      .toRadixString(16)
+      .padLeft(2, '0');
+  final b = (color.b * 255.0)
+      .round()
+      .clamp(0, 255)
+      .toRadixString(16)
+      .padLeft(2, '0');
   return '#${(r + g + b).toUpperCase()}';
 }
 
 class CashFlowStore extends ChangeNotifier {
   CashFlowStore._internal() {
     _seedInitialData();
-    unawaited(_initializeStore());
+    unawaited(_persistence.clearSnapshot());
   }
 
   static final CashFlowStore instance = CashFlowStore._internal();
@@ -343,11 +350,14 @@ class CashFlowStore extends ChangeNotifier {
     );
   }
 
-  Future<void> _initializeStore() async {
-    final connected = await refreshFromPythonEngine();
-    if (!connected) {
-      await _restoreLocalSnapshot();
-    }
+  void _resetAccountData() {
+    _transactions.clear();
+    _categories.removeWhere((category) => category.isCustom);
+    _monthlyBudgetRp = 2500000;
+    _userName = 'Nadia Kusuma';
+    _isPythonEngineConnected = false;
+    _pythonAnalytics = null;
+    notifyListeners();
   }
 
   /// Primary initializer: pulls transactions, profile, categories, and Python-computed
@@ -382,7 +392,9 @@ class CashFlowStore extends ChangeNotifier {
           final m = Map<String, dynamic>.from(rawCat as Map);
           final cid = (m['id'] ?? '').toString();
           if (cid.isNotEmpty && !_categories.any((c) => c.id == cid)) {
-            final cColor = _parseHexColor((m['color_hex'] ?? '#2563EB').toString());
+            final cColor = _parseHexColor(
+              (m['color_hex'] ?? '#2563EB').toString(),
+            );
             _categories.add(
               PinotCategory(
                 id: cid,
@@ -419,7 +431,6 @@ class CashFlowStore extends ChangeNotifier {
         _pythonAnalytics = Map<String, dynamic>.from(analyticsMap);
       }
 
-      _saveLocalSnapshot();
       notifyListeners();
       return true;
     } catch (_) {
@@ -449,7 +460,6 @@ class CashFlowStore extends ChangeNotifier {
     final trimmed = name.trim();
     if (trimmed.isNotEmpty) {
       _userName = trimmed;
-      _saveLocalSnapshot();
       unawaited(
         _persistence.requestPythonJson(
           'POST',
@@ -481,25 +491,26 @@ class CashFlowStore extends ChangeNotifier {
         },
       );
       if (res != null) {
-        _isPythonEngineConnected = true;
+        final token = res['token']?.toString();
+        if (token == null || token.isEmpty) {
+          return 'The server did not create a sign-in session.';
+        }
+        _persistence.setSessionToken(token);
+        _resetAccountData();
         final userMap = res['user'] as Map?;
-        final resolvedName = userMap?['full_name']?.toString() ?? fullName.trim();
+        final resolvedName =
+            userMap?['full_name']?.toString() ?? fullName.trim();
         if (resolvedName.isNotEmpty) {
           _userName = resolvedName;
         }
-        await refreshFromPythonEngine();
+        final loaded = await refreshFromPythonEngine();
+        if (!loaded) {
+          await logoutFromPython();
+          return 'Signed in, but PINOT could not load this account. Please try again.';
+        }
         return null;
       }
-      // Offline fallback: set local display name so UI remains usable during offline testing
-      final fallbackName = fullName.trim().isNotEmpty
-          ? fullName.trim()
-          : email.trim().split('@').first;
-      if (fallbackName.isNotEmpty) {
-        _userName = fallbackName;
-        _saveLocalSnapshot();
-        notifyListeners();
-      }
-      return null;
+      return 'PINOT could not reach the Python server. Start backend/cashflow_api.py and try again.';
     } on PythonApiException catch (e) {
       return e.message;
     }
@@ -514,6 +525,34 @@ class CashFlowStore extends ChangeNotifier {
       '/api/auth/forgot-password',
       body: {'email': email.trim()},
     );
+  }
+
+  Future<Map<String, dynamic>?> resetPasswordWithPython({
+    required String email,
+    required String code,
+    required String newPassword,
+  }) {
+    return _persistence.requestPythonJson(
+      'POST',
+      '/api/auth/reset-password',
+      body: {
+        'email': email.trim(),
+        'token': code.trim(),
+        'new_password': newPassword,
+      },
+    );
+  }
+
+  Future<void> logoutFromPython() async {
+    try {
+      await _persistence.requestPythonJson('POST', '/api/auth/logout');
+    } catch (_) {
+      // Expired or unavailable sessions still need local cleanup.
+    } finally {
+      _persistence.setSessionToken(null);
+      await _persistence.clearSnapshot();
+      _resetAccountData();
+    }
   }
 
   /// Parses raw QRIS receipt text using Python's `backend/qris_parser.py` engine.
@@ -582,7 +621,6 @@ class CashFlowStore extends ChangeNotifier {
     if (newLimitRp >= 0) {
       _monthlyBudgetRp = newLimitRp;
       _pythonAnalytics = null;
-      _saveLocalSnapshot();
       notifyListeners();
       unawaited(_syncBudgetAndRefresh(newLimitRp));
     }
@@ -638,7 +676,6 @@ class CashFlowStore extends ChangeNotifier {
     _transactions.insert(0, tx);
     _sortTransactions();
     _pythonAnalytics = null;
-    _saveLocalSnapshot();
     notifyListeners();
     unawaited(_syncTxAndRefresh(tx.toJson(), isUpdate: false));
   }
@@ -649,7 +686,6 @@ class CashFlowStore extends ChangeNotifier {
       _transactions[index] = updated;
       _sortTransactions();
       _pythonAnalytics = null;
-      _saveLocalSnapshot();
       notifyListeners();
       unawaited(_syncTxAndRefresh(updated.toJson(), isUpdate: true));
     }
@@ -658,7 +694,6 @@ class CashFlowStore extends ChangeNotifier {
   void deleteTransaction(String id) {
     _transactions.removeWhere((t) => t.id == id);
     _pythonAnalytics = null;
-    _saveLocalSnapshot();
     notifyListeners();
     unawaited(_deleteTxAndRefresh(id));
   }
@@ -691,46 +726,6 @@ class CashFlowStore extends ChangeNotifier {
         await _refreshPythonAnalyticsOnly();
       }
     } catch (_) {}
-  }
-
-  Future<void> _restoreLocalSnapshot() async {
-    final raw = await _persistence.loadSnapshot();
-    if (raw == null || raw.isEmpty) return;
-    try {
-      final decoded = jsonDecode(raw) as Map<String, dynamic>;
-      final savedBudget = (decoded['monthly_budget_rp'] as num?)?.toInt();
-      final savedUser = decoded['user_name']?.toString();
-      final items = decoded['transactions'] as List<dynamic>?;
-
-      if (savedBudget != null && savedBudget >= 0) {
-        _monthlyBudgetRp = savedBudget;
-      }
-      if (savedUser != null && savedUser.trim().isNotEmpty) {
-        _userName = savedUser.trim();
-      }
-      if (items != null && items.isNotEmpty) {
-        _transactions
-          ..clear()
-          ..addAll(
-            items.map(
-              (e) => PinotTransaction.fromJson(
-                Map<String, dynamic>.from(e as Map),
-              ),
-            ),
-          );
-        _sortTransactions();
-      }
-      notifyListeners();
-    } catch (_) {}
-  }
-
-  void _saveLocalSnapshot() {
-    final payload = jsonEncode({
-      'user_name': _userName,
-      'monthly_budget_rp': _monthlyBudgetRp,
-      'transactions': _transactions.map((t) => t.toJson()).toList(),
-    });
-    unawaited(_persistence.saveSnapshot(payload));
   }
 
   void _sortTransactions() {
@@ -871,8 +866,11 @@ class CashFlowStore extends ChangeNotifier {
     final now = DateTime.now();
     final isCurr =
         _selectedMonth.year == now.year && _selectedMonth.month == now.month;
-    final daysInMonth =
-        DateTime(_selectedMonth.year, _selectedMonth.month + 1, 0).day;
+    final daysInMonth = DateTime(
+      _selectedMonth.year,
+      _selectedMonth.month + 1,
+      0,
+    ).day;
     final elapsed = isCurr ? math.max(1, now.day) : daysInMonth;
     return (monthlyExpenseRp / elapsed).round();
   }
@@ -884,8 +882,11 @@ class CashFlowStore extends ChangeNotifier {
     final now = DateTime.now();
     final isCurr =
         _selectedMonth.year == now.year && _selectedMonth.month == now.month;
-    final daysInMonth =
-        DateTime(_selectedMonth.year, _selectedMonth.month + 1, 0).day;
+    final daysInMonth = DateTime(
+      _selectedMonth.year,
+      _selectedMonth.month + 1,
+      0,
+    ).day;
     final remaining = isCurr ? math.max(0, daysInMonth - now.day) : 0;
     return monthlyExpenseRp + (dailyAverageBurnRp * remaining);
   }
@@ -897,8 +898,11 @@ class CashFlowStore extends ChangeNotifier {
     final now = DateTime.now();
     final isCurr =
         _selectedMonth.year == now.year && _selectedMonth.month == now.month;
-    final daysInMonth =
-        DateTime(_selectedMonth.year, _selectedMonth.month + 1, 0).day;
+    final daysInMonth = DateTime(
+      _selectedMonth.year,
+      _selectedMonth.month + 1,
+      0,
+    ).day;
     final remaining = isCurr ? math.max(1, daysInMonth - now.day) : 1;
     final left = math.max(0, _monthlyBudgetRp - monthlyExpenseRp);
     return left ~/ remaining;
@@ -961,7 +965,9 @@ class CashFlowStore extends ChangeNotifier {
       if (rawList != null) {
         return rawList.map((e) {
           final m = Map<String, dynamic>.from(e as Map);
-          final cat = getCategoryById((m['category_id'] ?? 'dining').toString());
+          final cat = getCategoryById(
+            (m['category_id'] ?? 'dining').toString(),
+          );
           return CategorySpendingItem(
             category: cat,
             amountRp: (m['amount_rp'] as num?)?.toInt() ?? 0,
@@ -1002,9 +1008,8 @@ class CashFlowStore extends ChangeNotifier {
       if (rawBars != null && rawBars.isNotEmpty) {
         return rawBars
             .map(
-              (b) => TrendBarPoint.fromJson(
-                Map<String, dynamic>.from(b as Map),
-              ),
+              (b) =>
+                  TrendBarPoint.fromJson(Map<String, dynamic>.from(b as Map)),
             )
             .toList();
       }
@@ -1050,8 +1055,11 @@ class CashFlowStore extends ChangeNotifier {
 
     if (_analyticsPeriod == AnalyticsPeriod.weekly) {
       final List<TrendBarPoint> weeks = [];
-      final daysInMonth =
-          DateTime(_selectedMonth.year, _selectedMonth.month + 1, 0).day;
+      final daysInMonth = DateTime(
+        _selectedMonth.year,
+        _selectedMonth.month + 1,
+        0,
+      ).day;
       final ranges = [
         [1, 7],
         [8, 14],
@@ -1077,7 +1085,8 @@ class CashFlowStore extends ChangeNotifier {
         weeks.add(
           TrendBarPoint(
             label: 'W${idx + 1}',
-            fullLabel: 'Week ${idx + 1} ($startDay–$endDay $selectedMonthLabel)',
+            fullLabel:
+                'Week ${idx + 1} ($startDay–$endDay $selectedMonthLabel)',
             expenseRp: exp,
             incomeRp: inc,
             isCurrent: isCurr || (!isCurrentSelectedMonth && idx == 3),

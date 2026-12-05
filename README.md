@@ -58,7 +58,7 @@ final-project-ddp1-kelompok2/
 │   ├── analytics_engine.py                   # Kalkulator tren (Daily/Weekly/Monthly), Forecast & Insight
 │   ├── auth_engine.py                        # Autentikasi pengguna PBKDF2-SHA256 & token reset sandi
 │   ├── auth_routes.py                        # Blueprint autentikasi Flask (/api/auth)
-│   ├── db.py                                 # Inisialisasi koneksi SQLite Flask
+│   ├── db.py                                 # Helper SQLite lama; tidak dipakai route auth aktif
 │   ├── qris_parser.py                        # Parser teks struk QRIS & klasifikasi kategori otomatis
 │   ├── cli.py                                # Aplikasi CLI Python murni untuk laporan & manajemen kas
 │   └── test_cashflow_api.py                  # Unit test otomatis seluruh modul Python
@@ -74,7 +74,7 @@ final-project-ddp1-kelompok2/
         │   ├── cash_flow_page.dart           # Buku kas bulanan, pencarian, filter, & ekspor laporan
         │   ├── transaction_sheets.dart       # Modal Transaksi, Scanner QRIS Python, & Laporan Python
         │   ├── cashflow_store.dart           # Sinkronisasi state dengan API Python utama
-        │   ├── sync_storage_io.dart          # HTTP & cache adapter untuk Desktop / Android / iOS
+        │   ├── sync_storage_io.dart          # HTTP & session adapter untuk Desktop / Android / iOS
         │   ├── sync_storage_web.dart         # Fetch HTTP & localStorage adapter untuk Web (Chrome)
         │   ├── pinot_icons.dart              # Sistem ikon vektor kustom bergaya fintech
         │   └── pinot_logo.dart               # Komponen identitas logo PINOT
@@ -98,13 +98,16 @@ python3 backend/cashflow_api.py
 Endpoint API Python yang tersedia:
 - `GET  /api/health` — Status koneksi mesin Python & SQLite
 - `GET  /api/bootstrap?year=2026&month=12&period=weekly` — Muat profil, transaksi, kategori, & analitik penuh
-- `POST /api/auth/register` & `POST /api/auth/login` — Registrasi & login dengan hash PBKDF2
-- `POST /api/auth/forgot-password` — Buat kode pemulihan 6 digit
+- `POST /api/auth/register` & `POST /api/auth/login` — Registrasi/login PBKDF2 dan penerbitan bearer token
+- `POST /api/auth/logout` — Cabut token sesi aktif
+- `POST /api/auth/forgot-password` & `POST /api/auth/reset-password` — Pemulihan sandi dengan kode 6 digit
 - `GET  /api/analytics?year=2026&month=12&period=daily|weekly|monthly` — Grafik tren, *forecast*, *safe daily spend*, & *health score*
 - `GET  /api/transactions` & `POST /api/transactions` — Daftar, filter, pencarian, dan simpan transaksi
 - `POST /api/parse-qris` — Ekstraksi merchant, nominal, dan kategori otomatis dari teks struk QRIS
 - `GET  /api/export.csv` — Unduh seluruh transaksi dalam format CSV yang telah disanitasi
 - `GET  /api/report.txt` — Laporan finansial bulanan siap cetak dari Python
+
+Semua endpoint data selain `/api/health` memerlukan header `Authorization: Bearer <token>`. Sesi berlaku 30 hari dan token disimpan dalam bentuk hash di SQLite. Data kas, kategori, profil, dan budget disimpan terpisah per akun di `backend/user_data/`. Baris transaksi lama yang sebelumnya tersimpan global tetap berada di database lama dan tidak dipindahkan otomatis karena belum memiliki pemilik akun yang jelas. Pengiriman email pemulihan belum tersedia dan kode recovery dinonaktifkan secara default. Untuk uji lokal saja, jalankan `PINOT_DEMO_RECOVERY_CODES=1 python3 backend/cashflow_api.py`; mode ini mengirim kode ke caller sehingga jangan aktifkan pada server yang terbuka ke jaringan.
 
 ### 2. Menjalankan Mode CLI Python Murni (Opsional)
 Seluruh kemampuan PINOT juga dapat dijalankan langsung lewat terminal tanpa membuka browser:
