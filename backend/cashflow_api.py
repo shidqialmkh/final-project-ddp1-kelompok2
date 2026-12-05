@@ -562,6 +562,45 @@ class CashFlowRepository:
             conn.commit()
         return int(limit_rp)
 
+    def get_alert_thresholds(self) -> list[int]:
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT value FROM settings WHERE key = 'alert_thresholds'"
+            ).fetchone()
+            if not row:
+                return [50, 75, 90, 100]
+            try:
+                parsed = json.loads(row["value"])
+                if isinstance(parsed, list):
+                    valid = sorted(
+                        {
+                            int(x)
+                            for x in parsed
+                            if isinstance(x, (int, float)) and 1 <= int(x) <= 200
+                        }
+                    )
+                    return valid
+            except (ValueError, TypeError):
+                pass
+            return [50, 75, 90, 100]
+
+    def set_alert_thresholds(self, thresholds: list[int]) -> list[int]:
+        cleaned = sorted(
+            {
+                int(x)
+                for x in thresholds
+                if isinstance(x, (int, float)) and 1 <= int(x) <= 200
+            }
+        )
+        with self._connect() as conn:
+            conn.execute(
+                "INSERT INTO settings (key, value) VALUES ('alert_thresholds', ?) "
+                "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                (json.dumps(cleaned),),
+            )
+            conn.commit()
+        return cleaned
+
     # ------------------------------------------------------------------
     # Authentication (delegated to auth_engine)
     # ------------------------------------------------------------------
@@ -918,6 +957,7 @@ class CashFlowRepository:
             "engine": "python-sqlite3",
             "user_name": self.get_user_name(),
             "monthly_budget_rp": self.get_monthly_budget(),
+            "alert_thresholds": self.get_alert_thresholds(),
             "categories": self.list_categories(),
             "transactions": self.list_transactions(),
             "analytics": analytics,
@@ -1216,6 +1256,7 @@ def make_handler(repo: CashFlowRepository) -> type[BaseHTTPRequestHandler]:
                     {
                         "user_name": data_repo.get_user_name(),
                         "monthly_budget_rp": data_repo.get_monthly_budget(),
+                        "alert_thresholds": data_repo.get_alert_thresholds(),
                     },
                 )
                 return
@@ -1397,11 +1438,16 @@ def make_handler(repo: CashFlowRepository) -> type[BaseHTTPRequestHandler]:
                         data_repo.set_user_name(str(body["user_name"]))
                     if "monthly_budget_rp" in body:
                         data_repo.set_monthly_budget(int(body["monthly_budget_rp"]))
+                    if "alert_thresholds" in body and isinstance(
+                        body["alert_thresholds"], list
+                    ):
+                        data_repo.set_alert_thresholds(body["alert_thresholds"])
                     self._send_json(
                         HTTPStatus.OK,
                         {
                             "user_name": data_repo.get_user_name(),
                             "monthly_budget_rp": data_repo.get_monthly_budget(),
+                            "alert_thresholds": data_repo.get_alert_thresholds(),
                         },
                     )
                     return

@@ -76,7 +76,7 @@ class _HomePageState extends State<HomePage> {
                   _buildHeader(store),
                   const SizedBox(height: 16),
 
-                  if (store.isBudgetWarning || store.isOverBudget) ...[
+                  if (store.activeReachedThreshold != null) ...[
                     _buildBudgetAlertBanner(store),
                     const SizedBox(height: 14),
                   ],
@@ -241,6 +241,57 @@ class _HomePageState extends State<HomePage> {
         ),
         const SizedBox(width: 6),
         InkWell(
+          onTap: () => _showNotificationsSheet(context, store),
+          borderRadius: BorderRadius.circular(18),
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: PinotColors.cardBorder),
+                ),
+                child: Icon(
+                  store.unreadNotificationCount > 0 ||
+                          store.activeReachedThreshold != null
+                      ? Icons.notifications_active_rounded
+                      : Icons.notifications_none_rounded,
+                  size: 16,
+                  color: store.unreadNotificationCount > 0
+                      ? PinotColors.primary
+                      : PinotColors.darkNavy,
+                ),
+              ),
+              if (store.unreadNotificationCount > 0)
+                Positioned(
+                  right: -2,
+                  top: -2,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 4,
+                      vertical: 1,
+                    ),
+                    decoration: BoxDecoration(
+                      color: PinotColors.expenseRed,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Text(
+                      '${store.unreadNotificationCount}',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 8.5,
+                        fontWeight: FontWeight.w800,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 6),
+        InkWell(
           onTap: AppLocale.instance.toggleLanguage,
           borderRadius: BorderRadius.circular(18),
           child: Container(
@@ -266,11 +317,251 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  Future<void> _showNotificationsSheet(
+    BuildContext context,
+    CashFlowStore store,
+  ) async {
+    store.markAllNotificationsRead();
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) {
+        return ListenableBuilder(
+          listenable: Listenable.merge([store, AppLocale.instance]),
+          builder: (ctx, _) {
+            final items = store.notifications;
+            final activeThresholds = store.alertThresholds;
+            return Container(
+              constraints: const BoxConstraints(maxHeight: 500),
+              padding: const EdgeInsets.fromLTRB(20, 14, 20, 22),
+              decoration: const BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 40,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: PinotColors.outline.withValues(alpha: 0.6),
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          tr('Budget Notifications', 'Notifikasi Budget'),
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                            color: PinotColors.darkNavy,
+                          ),
+                        ),
+                      ),
+                      if (items.isNotEmpty)
+                        TextButton(
+                          onPressed: store.clearNotifications,
+                          child: Text(
+                            tr('Clear all', 'Hapus semua'),
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: PinotColors.slateText,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    tr(
+                      'Alert thresholds active:',
+                      'Batas peringatan aktif:',
+                    ),
+                    style: GoogleFonts.instrumentSans(
+                      fontSize: 11.5,
+                      color: PinotColors.slateText,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 7,
+                    runSpacing: 7,
+                    children: CashFlowStore.availableAlertThresholds.map((pct) {
+                      final enabled = activeThresholds.contains(pct);
+                      return InkWell(
+                        onTap: () => store.toggleAlertThreshold(pct),
+                        borderRadius: BorderRadius.circular(20),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 6,
+                          ),
+                          decoration: BoxDecoration(
+                            color: enabled
+                                ? PinotColors.lightBlue
+                                : const Color(0xFFF1F5F9),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                enabled
+                                    ? Icons.check_circle_rounded
+                                    : Icons.radio_button_unchecked_rounded,
+                                size: 14,
+                                color: enabled
+                                    ? PinotColors.primary
+                                    : PinotColors.slateText,
+                              ),
+                              const SizedBox(width: 5),
+                              Text(
+                                '$pct%',
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: enabled
+                                      ? PinotColors.secondary
+                                      : PinotColors.slateText,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: 14),
+                  const Divider(height: 1, color: PinotColors.cardBorder),
+                  const SizedBox(height: 12),
+                  if (items.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 22),
+                      child: Center(
+                        child: Text(
+                          tr(
+                            'No budget alerts triggered yet. Alerts appear automatically when your spending crosses a selected threshold.',
+                            'Belum ada notifikasi budget. Peringatan muncul otomatis saat pengeluaranmu melewati batas persentase yang dipilih.',
+                          ),
+                          textAlign: TextAlign.center,
+                          style: GoogleFonts.instrumentSans(
+                            fontSize: 12,
+                            color: PinotColors.slateText,
+                          ),
+                        ),
+                      ),
+                    )
+                  else
+                    Flexible(
+                      child: ListView.separated(
+                        shrinkWrap: true,
+                        itemCount: items.length,
+                        separatorBuilder: (_, _) => const SizedBox(height: 8),
+                        itemBuilder: (_, idx) {
+                          final n = items[idx];
+                          final isCrit = n.thresholdPercent >= 90;
+                          final accent = isCrit
+                              ? PinotColors.expenseRed
+                              : (n.thresholdPercent >= 75
+                                    ? PinotColors.warningAmber
+                                    : PinotColors.primary);
+                          final hh = n.createdAt.hour.toString().padLeft(
+                            2,
+                            '0',
+                          );
+                          final mm = n.createdAt.minute.toString().padLeft(
+                            2,
+                            '0',
+                          );
+                          return Container(
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFF8FAFC),
+                              borderRadius: BorderRadius.circular(13),
+                              border: Border.all(
+                                color: accent.withValues(alpha: 0.28),
+                              ),
+                            ),
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 34,
+                                  height: 34,
+                                  decoration: BoxDecoration(
+                                    color: accent.withValues(alpha: 0.12),
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  child: Icon(
+                                    Icons.notifications_active_rounded,
+                                    size: 16,
+                                    color: accent,
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        tr(
+                                          '${n.thresholdPercent}% Threshold Reached · ${n.monthLabel}',
+                                          'Batas ${n.thresholdPercent}% Tercapai · ${n.monthLabel}',
+                                        ),
+                                        style: GoogleFonts.plusJakartaSans(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w800,
+                                          color: PinotColors.darkNavy,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        '${formatRupiah(n.spentRp)} / ${formatRupiah(n.limitRp)} (${n.usagePercent}%) · $hh:$mm',
+                                        style: GoogleFonts.sourceCodePro(
+                                          fontSize: 10.5,
+                                          color: PinotColors.slateText,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
   Widget _buildBudgetAlertBanner(CashFlowStore store) {
-    final over = store.isOverBudget;
-    final bg = over ? PinotColors.expenseBg : PinotColors.warningBg;
-    final fg = over ? PinotColors.expenseDark : PinotColors.warningDark;
-    final iconColor = over ? PinotColors.expenseRed : PinotColors.warningAmber;
+    final reached = store.activeReachedThreshold ?? 80;
+    final over = store.isOverBudget || reached >= 100;
+    final isHigh = reached >= 75;
+    final bg = over
+        ? PinotColors.expenseBg
+        : (isHigh ? PinotColors.warningBg : PinotColors.lightBlue);
+    final fg = over
+        ? PinotColors.expenseDark
+        : (isHigh ? PinotColors.warningDark : PinotColors.secondary);
+    final iconColor = over
+        ? PinotColors.expenseRed
+        : (isHigh ? PinotColors.warningAmber : PinotColors.primary);
     final diffText = formatRupiah(store.budgetRemainingRp.abs());
 
     return Container(
@@ -305,12 +596,12 @@ class _HomePageState extends State<HomePage> {
                 Text(
                   over
                       ? tr(
-                          'Over Monthly Budget (${store.budgetUsagePercent}%)',
-                          'Melewati Budget Bulanan (${store.budgetUsagePercent}%)',
+                          'Budget Limit Reached (${store.budgetUsagePercent}%)',
+                          'Batas Budget Tercapai (${store.budgetUsagePercent}%)',
                         )
                       : tr(
-                          'Budget Alert · ${store.budgetUsagePercent}% Used',
-                          'Peringatan Budget · ${store.budgetUsagePercent}% Terpakai',
+                          'Budget Alert · $reached%+ (${store.budgetUsagePercent}% Used)',
+                          'Peringatan Budget · $reached%+ (${store.budgetUsagePercent}% Terpakai)',
                         ),
                   style: GoogleFonts.plusJakartaSans(
                     fontSize: 12,
@@ -320,7 +611,7 @@ class _HomePageState extends State<HomePage> {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  over
+                  store.budgetRemainingRp < 0
                       ? tr(
                           'Exceeded limit by $diffText this month.',
                           'Melebihi batas sebesar $diffText bulan ini.',

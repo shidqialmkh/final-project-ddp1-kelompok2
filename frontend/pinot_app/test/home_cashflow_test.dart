@@ -71,4 +71,41 @@ void main() {
     store.selectMonth(curr.year + 1, 1);
     expect(store.selectedMonth, curr);
   });
+
+  test('CashFlowStore triggers in-app budget notification when crossing threshold', () {
+    final store = CashFlowStore.instance;
+    final originalBudget = store.monthlyBudgetRp;
+    store.clearNotifications();
+    store.setMonthlyBudget(2000000);
+
+    // Ensure 75% is enabled
+    if (!store.alertThresholds.contains(75)) {
+      store.toggleAlertThreshold(75);
+    }
+
+    final bigTx = PinotTransaction(
+      id: 'test_alert_tx',
+      title: 'Test Threshold Crossing',
+      amountRp: 1000000,
+      type: TransactionType.expense,
+      categoryId: 'shopping',
+      date: DateTime.now(),
+      paymentMethod: 'QRIS',
+    );
+
+    store.addTransaction(bigTx);
+    expect(store.notifications.isNotEmpty, isTrue);
+    expect(store.unreadNotificationCount, greaterThanOrEqualTo(1));
+    final pending = store.consumePendingPopupAlert();
+    expect(pending, isNotNull);
+    expect(store.hasPendingPopupAlert, isFalse);
+
+    store.markAllNotificationsRead();
+    expect(store.unreadNotificationCount, 0);
+
+    // Cleanup
+    store.deleteTransaction('test_alert_tx');
+    store.clearNotifications();
+    store.setMonthlyBudget(originalBudget);
+  });
 }

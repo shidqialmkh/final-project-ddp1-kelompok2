@@ -25,6 +25,67 @@ class _MainShellState extends State<MainShell> {
   void initState() {
     super.initState();
     _currentIndex = widget.initialIndex;
+    _store.addListener(_onStoreChanged);
+  }
+
+  @override
+  void dispose() {
+    _store.removeListener(_onStoreChanged);
+    super.dispose();
+  }
+
+  void _onStoreChanged() {
+    if (!mounted || !_store.hasPendingPopupAlert) return;
+    final alert = _store.consumePendingPopupAlert();
+    if (alert == null) return;
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final isCritical = alert.thresholdPercent >= 90;
+      final bg = isCritical ? PinotColors.expenseRed : PinotColors.warningAmber;
+      final msg = alert.thresholdPercent >= 100
+          ? tr(
+              'Budget limit reached (${alert.usagePercent}%) · ${formatRupiah(alert.spentRp)} / ${formatRupiah(alert.limitRp)}',
+              'Budget bulanan tercapai (${alert.usagePercent}%) · ${formatRupiah(alert.spentRp)} / ${formatRupiah(alert.limitRp)}',
+            )
+          : tr(
+              'Budget alert: ${alert.thresholdPercent}% reached (${alert.usagePercent}%) · ${formatRupiah(alert.spentRp)} spent',
+              'Peringatan budget: melewati ${alert.thresholdPercent}% (${alert.usagePercent}%) · ${formatRupiah(alert.spentRp)} terpakai',
+            );
+
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            behavior: SnackBarBehavior.floating,
+            backgroundColor: bg,
+            duration: const Duration(seconds: 4),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
+            content: Row(
+              children: [
+                const Icon(
+                  Icons.notifications_active_rounded,
+                  color: Colors.white,
+                  size: 18,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    msg,
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+    });
   }
 
   @override
@@ -139,30 +200,131 @@ class _SettingPlaceholderView extends StatelessWidget {
   Widget build(BuildContext context) {
     final locale = AppLocale.instance;
 
-    return SafeArea(
-      child: SingleChildScrollView(
-        physics: const ClampingScrollPhysics(),
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
+    return ListenableBuilder(
+      listenable: Listenable.merge([store, locale]),
+      builder: (context, _) {
+        final activeThresholds = store.alertThresholds;
+
+        return SafeArea(
+          child: SingleChildScrollView(
+            physics: const ClampingScrollPhysics(),
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const PinotLogo(size: 36),
-                const SizedBox(width: 10),
+                Row(
+                  children: [
+                    const PinotLogo(size: 36),
+                    const SizedBox(width: 10),
+                    Text(
+                      tr('Settings', 'Pengaturan'),
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 22,
+                        fontWeight: FontWeight.w800,
+                        color: PinotColors.darkNavy,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 20),
+
+                // Alert Thresholds Card (matches 50% / 75% / 90% / 100% chip UI)
                 Text(
-                  tr('Settings', 'Pengaturan'),
+                  tr('Alert Thresholds', 'Batas Peringatan Budget'),
                   style: GoogleFonts.plusJakartaSans(
-                    fontSize: 22,
+                    fontSize: 15,
                     fontWeight: FontWeight.w800,
                     color: PinotColors.darkNavy,
                   ),
                 ),
-              ],
-            ),
-            const SizedBox(height: 20),
+                const SizedBox(height: 10),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(18),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(color: PinotColors.cardBorder),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        tr(
+                          'Notify me when monthly spending reaches:',
+                          'Beri tahu saya saat pengeluaran bulanan mencapai:',
+                        ),
+                        style: GoogleFonts.instrumentSans(
+                          fontSize: 13,
+                          height: 1.4,
+                          color: PinotColors.slateText,
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: CashFlowStore.availableAlertThresholds.map((
+                          pct,
+                        ) {
+                          final enabled = activeThresholds.contains(pct);
+                          return InkWell(
+                            onTap: () => store.toggleAlertThreshold(pct),
+                            borderRadius: BorderRadius.circular(24),
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 160),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 11,
+                                vertical: 8,
+                              ),
+                              decoration: BoxDecoration(
+                                color: enabled
+                                    ? PinotColors.lightBlue
+                                    : const Color(0xFFF1F5F9),
+                                borderRadius: BorderRadius.circular(24),
+                                border: Border.all(
+                                  color: enabled
+                                      ? PinotColors.primary.withValues(
+                                          alpha: 0.28,
+                                        )
+                                      : PinotColors.cardBorder,
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    enabled
+                                        ? Icons.check_circle_rounded
+                                        : Icons.radio_button_unchecked_rounded,
+                                    size: 16,
+                                    color: enabled
+                                        ? PinotColors.primary
+                                        : PinotColors.slateText,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    '$pct%',
+                                    style: GoogleFonts.plusJakartaSans(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: enabled
+                                          ? PinotColors.secondary
+                                          : PinotColors.slateText,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 18),
 
-            // Language Preference Card (ID / EN)
+                // Language Preference Card (ID / EN)
             Container(
               width: double.infinity,
               padding: const EdgeInsets.all(18),
@@ -359,9 +521,11 @@ class _SettingPlaceholderView extends StatelessWidget {
                 ],
               ),
             ),
-          ],
-        ),
-      ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }

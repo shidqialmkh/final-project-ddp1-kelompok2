@@ -271,6 +271,41 @@ class MonthComparisonSummary {
   }
 }
 
+class BudgetAlertNotification {
+  final String id;
+  final int thresholdPercent;
+  final int usagePercent;
+  final int spentRp;
+  final int limitRp;
+  final String monthLabel;
+  final DateTime createdAt;
+  final bool isRead;
+
+  const BudgetAlertNotification({
+    required this.id,
+    required this.thresholdPercent,
+    required this.usagePercent,
+    required this.spentRp,
+    required this.limitRp,
+    required this.monthLabel,
+    required this.createdAt,
+    this.isRead = false,
+  });
+
+  BudgetAlertNotification copyWith({bool? isRead}) {
+    return BudgetAlertNotification(
+      id: id,
+      thresholdPercent: thresholdPercent,
+      usagePercent: usagePercent,
+      spentRp: spentRp,
+      limitRp: limitRp,
+      monthLabel: monthLabel,
+      createdAt: createdAt,
+      isRead: isRead ?? this.isRead,
+    );
+  }
+}
+
 String formatRupiah(int amount, {bool signed = false, TransactionType? type}) {
   final absVal = amount.abs();
   final digits = absVal.toString();
@@ -352,9 +387,14 @@ class CashFlowStore extends ChangeNotifier {
 
   final PinotPersistenceAdapter _persistence = PinotPersistenceAdapter();
 
+  static const List<int> availableAlertThresholds = [50, 75, 90, 100];
+
   DateTime _selectedMonth = DateTime(DateTime.now().year, DateTime.now().month);
   AnalyticsPeriod _analyticsPeriod = AnalyticsPeriod.weekly;
   int _monthlyBudgetRp = 2500000;
+  final Set<int> _alertThresholds = {50, 75, 90, 100};
+  final List<BudgetAlertNotification> _notifications = [];
+  BudgetAlertNotification? _pendingPopupAlert;
   String _userName = 'Nadia Kusuma';
   bool _isPythonEngineConnected = false;
   Map<String, dynamic>? _pythonAnalytics;
@@ -431,6 +471,12 @@ class CashFlowStore extends ChangeNotifier {
   DateTime get selectedMonth => _selectedMonth;
   AnalyticsPeriod get analyticsPeriod => _analyticsPeriod;
   int get monthlyBudgetRp => _monthlyBudgetRp;
+  Set<int> get alertThresholds => Set.unmodifiable(_alertThresholds);
+  List<BudgetAlertNotification> get notifications =>
+      List.unmodifiable(_notifications);
+  int get unreadNotificationCount =>
+      _notifications.where((n) => !n.isRead).length;
+  bool get hasPendingPopupAlert => _pendingPopupAlert != null;
   String get userName => _userName;
   bool get isPythonEngineConnected => _isPythonEngineConnected;
   List<PinotCategory> get categories => List.unmodifiable(_categories);
@@ -456,6 +502,11 @@ class CashFlowStore extends ChangeNotifier {
     _transactions.clear();
     _categories.removeWhere((category) => category.isCustom);
     _monthlyBudgetRp = 2500000;
+    _alertThresholds
+      ..clear()
+      ..addAll(availableAlertThresholds);
+    _notifications.clear();
+    _pendingPopupAlert = null;
     _userName = 'Nadia Kusuma';
     _isPythonEngineConnected = false;
     _pythonAnalytics = null;
@@ -486,6 +537,18 @@ class CashFlowStore extends ChangeNotifier {
       final pyBudget = (data['monthly_budget_rp'] as num?)?.toInt();
       if (pyBudget != null && pyBudget >= 0) {
         _monthlyBudgetRp = pyBudget;
+      }
+
+      final pyThresholds = data['alert_thresholds'] as List<dynamic>?;
+      if (pyThresholds != null) {
+        _alertThresholds
+          ..clear()
+          ..addAll(
+            pyThresholds
+                .map((e) => (e as num?)?.toInt())
+                .whereType<int>()
+                .where((v) => v >= 1 && v <= 200),
+          );
       }
 
       final pyCats = data['categories'] as List<dynamic>?;
@@ -1044,10 +1107,124 @@ class CashFlowStore extends ChangeNotifier {
     return newCat;
   }
 
+  void toggleAlertThreshold(int percent) {
+    if (_alertThresholds.contains(percent)) {
+      _alertThresholds.remove(percent);
+    } else {
+      _alertThresholds.add(percent);
+    }
+    final sorted = _alertThresholds.toList()..sort();
+    unawaited(
+      _persistence.requestPythonJson(
+        'POST',
+        '/api/profile',
+        body: {'alert_thresholds': sorted},
+      ),
+    );
+    notifyListeners();
+  }
+
+  BudgetAlertNotification? consumePendingPopupAlert() {
+    final alert = _pendingPopupAlert;
+    _pendingPopupAlert = null;
+    return alert;
+  }
+
+  void markAllNotificationsRead() {
+    bool changed = false;
+    for (int i = 0; i < _notifications.length; i++) {
+      if (!_notifications[i].isRead) {
+        _notifications[i] = _notifications[i].copyWith(isRead: true);
+        changed = true;
+      }
+    }
+    if (changed) notifyListeners();
+  }
+
+  void clearNotifications() {
+    if (_notifications.isEmpty) return;
+    _notifications.clear();
+    notifyListeners();
+  }
+
+  /// Highest enabled threshold (e.g. 50, 75, 90, 100) that the selected month's
+  /// spending has reached, or `null` if none are active/reached.
+  int? get activeReachedThreshold {
+    if (_monthlyBudgetRp <= 0 || _alertThresholds.isEmpty) return null;
+    final pct = budgetUsagePercent;
+    final reached = _alertThresholds.where((t) => pct >= t).toList()..sort();
+    return reached.isEmpty ? null : reached.last;
+  }
+
+  int _expensePercentForMonth(int year, int month) {
+    if (_monthlyBudgetRp <= 0) return 0;
+    final spent = _transactions
+        .where(
+          (t) =>
+              t.type == TransactionType.expense &&
+              t.date.year == year &&
+              t.date.month == month,
+        )
+        .fold<int>(0, (sum, t) => sum + t.amountRp);
+    return ((spent * 100) / _monthlyBudgetRp).round();
+  }
+
+  int _expenseTotalForMonth(int year, int month) {
+    return _transactions
+        .where(
+          (t) =>
+              t.type == TransactionType.expense &&
+              t.date.year == year &&
+              t.date.month == month,
+        )
+        .fold<int>(0, (sum, t) => sum + t.amountRp);
+  }
+
+  void _checkThresholdCrossing({
+    required int year,
+    required int month,
+    required int previousPercent,
+  }) {
+    if (_monthlyBudgetRp <= 0 || _alertThresholds.isEmpty) return;
+    final newPercent = _expensePercentForMonth(year, month);
+    if (newPercent <= previousPercent) return;
+
+    final crossed =
+        _alertThresholds
+            .where((t) => previousPercent < t && newPercent >= t)
+            .toList()
+          ..sort();
+    if (crossed.isEmpty) return;
+
+    final highestCrossed = crossed.last;
+    final spentRp = _expenseTotalForMonth(year, month);
+    final alert = BudgetAlertNotification(
+      id: 'alert_${year}_${month}_${highestCrossed}_${DateTime.now().microsecondsSinceEpoch}',
+      thresholdPercent: highestCrossed,
+      usagePercent: newPercent,
+      spentRp: spentRp,
+      limitRp: _monthlyBudgetRp,
+      monthLabel: AppLocale.instance.monthYear(year, month),
+      createdAt: DateTime.now(),
+    );
+    _notifications.insert(0, alert);
+    _pendingPopupAlert = alert;
+  }
+
   void addTransaction(PinotTransaction tx) {
+    final prevPct = tx.type == TransactionType.expense
+        ? _expensePercentForMonth(tx.date.year, tx.date.month)
+        : 0;
     _transactions.insert(0, tx);
     _sortTransactions();
     _pythonAnalytics = null;
+    if (tx.type == TransactionType.expense) {
+      _checkThresholdCrossing(
+        year: tx.date.year,
+        month: tx.date.month,
+        previousPercent: prevPct,
+      );
+    }
     notifyListeners();
     unawaited(_syncTxAndRefresh(tx.toJson(), isUpdate: false));
   }
@@ -1055,9 +1232,19 @@ class CashFlowStore extends ChangeNotifier {
   void updateTransaction(PinotTransaction updated) {
     final index = _transactions.indexWhere((t) => t.id == updated.id);
     if (index != -1) {
+      final prevPct = updated.type == TransactionType.expense
+          ? _expensePercentForMonth(updated.date.year, updated.date.month)
+          : 0;
       _transactions[index] = updated;
       _sortTransactions();
       _pythonAnalytics = null;
+      if (updated.type == TransactionType.expense) {
+        _checkThresholdCrossing(
+          year: updated.date.year,
+          month: updated.date.month,
+          previousPercent: prevPct,
+        );
+      }
       notifyListeners();
       unawaited(_syncTxAndRefresh(updated.toJson(), isUpdate: true));
     }
