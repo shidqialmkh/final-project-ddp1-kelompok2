@@ -39,6 +39,8 @@ class _HomePageState extends State<HomePage> {
   DateTime? _compareMonthB;
   double _whatIfDailyCutRp = 0;
   int? _selectedStreakDayIndex;
+  double _heroDragDx = 0;
+  bool _isDraggingHero = false;
 
   @override
   void dispose() {
@@ -684,24 +686,80 @@ class _HomePageState extends State<HomePage> {
     final hidden = store.hideBalance;
     final heroTextColor = p.isDark ? const Color(0xFFE0E0E0) : Colors.white;
 
-    return GestureDetector(
-      onHorizontalDragEnd: (details) {
-        final vx = details.primaryVelocity ?? 0;
-        if (vx.abs() < 260) return;
-        HapticFeedback.selectionClick();
-        if (vx < 0) {
-          store.shiftMonth(1);
-        } else {
-          store.shiftMonth(-1);
-        }
-        setState(() {
-          _selectedBarIndex = null;
-          _selectedCategoryId = null;
-        });
-      },
-      child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.all(20),
+    void switchHeroMonth(int delta) {
+      if (delta > 0 && !store.canGoToNextMonth) {
+        HapticFeedback.lightImpact();
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              behavior: SnackBarBehavior.floating,
+              duration: const Duration(seconds: 2),
+              backgroundColor: PinotColors.darkNavy,
+              content: Text(
+                tr(
+                  'Already on the latest month (${store.selectedMonthLabel})',
+                  'Sudah di bulan terbaru (${store.selectedMonthLabel})',
+                ),
+                style: GoogleFonts.instrumentSans(fontSize: 12),
+              ),
+            ),
+          );
+        return;
+      }
+      HapticFeedback.selectionClick();
+      store.shiftMonth(delta);
+      setState(() {
+        _selectedBarIndex = null;
+        _selectedCategoryId = null;
+      });
+    }
+
+    return MouseRegion(
+      cursor: _isDraggingHero
+          ? SystemMouseCursors.grabbing
+          : SystemMouseCursors.grab,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onHorizontalDragStart: (_) {
+          setState(() {
+            _isDraggingHero = true;
+            _heroDragDx = 0;
+          });
+        },
+        onHorizontalDragUpdate: (details) {
+          setState(() {
+            _heroDragDx = (_heroDragDx + details.delta.dx * 0.65).clamp(
+              -48.0,
+              48.0,
+            );
+          });
+        },
+        onHorizontalDragCancel: () {
+          setState(() {
+            _isDraggingHero = false;
+            _heroDragDx = 0;
+          });
+        },
+        onHorizontalDragEnd: (details) {
+          final vx = details.primaryVelocity ?? 0;
+          final dx = _heroDragDx;
+          setState(() {
+            _isDraggingHero = false;
+            _heroDragDx = 0;
+          });
+          if (dx <= -24 || vx <= -150) {
+            switchHeroMonth(1);
+          } else if (dx >= 24 || vx >= 150) {
+            switchHeroMonth(-1);
+          }
+        },
+        child: AnimatedContainer(
+          duration: Duration(milliseconds: _isDraggingHero ? 0 : 200),
+          curve: Curves.easeOutCubic,
+          transform: Matrix4.translationValues(_heroDragDx, 0, 0),
+          width: double.infinity,
+          padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         gradient: LinearGradient(
           colors: p.isDark
@@ -853,25 +911,59 @@ class _HomePageState extends State<HomePage> {
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
+              InkWell(
+                onTap: () => switchHeroMonth(-1),
+                borderRadius: BorderRadius.circular(12),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
+                  ),
+                  child: Icon(
+                    Icons.chevron_left_rounded,
+                    size: 16,
+                    color: heroTextColor.withValues(alpha: 0.85),
+                  ),
+                ),
+              ),
               Icon(
                 Icons.swipe_rounded,
                 size: 12,
-                color: heroTextColor.withValues(alpha: 0.65),
+                color: heroTextColor.withValues(alpha: 0.72),
               ),
               const SizedBox(width: 5),
               Text(
                 tr(
-                  'Swipe card left/right to switch month',
-                  'Geser kartu kiri/kanan untuk ganti bulan',
+                  'Swipe or tap arrows · ${store.selectedMonthLabel}',
+                  'Geser atau ketuk panah · ${store.selectedMonthLabel}',
                 ),
                 style: GoogleFonts.instrumentSans(
-                  fontSize: 10,
-                  color: heroTextColor.withValues(alpha: 0.65),
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w600,
+                  color: heroTextColor.withValues(alpha: 0.78),
+                ),
+              ),
+              InkWell(
+                onTap: () => switchHeroMonth(1),
+                borderRadius: BorderRadius.circular(12),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
+                  ),
+                  child: Icon(
+                    Icons.chevron_right_rounded,
+                    size: 16,
+                    color: heroTextColor.withValues(
+                      alpha: store.canGoToNextMonth ? 0.85 : 0.30,
+                    ),
+                  ),
                 ),
               ),
             ],
           ),
         ],
+      ),
       ),
       ),
     );
@@ -1431,133 +1523,487 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Future<void> _showAddSavingsGoalSheet(
+  Future<void> _confirmDeleteSavingsGoal(
     BuildContext context,
     CashFlowStore store,
+    PinotSavingsGoal goal,
   ) async {
-    final titleCtrl = TextEditingController();
-    final targetCtrl = TextEditingController();
-    final initialCtrl = TextEditingController(text: '0');
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) {
+        final p = PinotPalette.of(ctx);
+        return AlertDialog(
+          backgroundColor: p.modalBg,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+          ),
+          title: Text(
+            tr('Delete Savings Goal?', 'Hapus Target Tabungan?'),
+            style: GoogleFonts.plusJakartaSans(
+              fontSize: 16,
+              fontWeight: FontWeight.w800,
+              color: p.textPrimary,
+            ),
+          ),
+          content: Text(
+            tr(
+              'Remove "${goal.title}" (${formatRupiah(goal.savedRp)} / ${formatRupiah(goal.targetRp)})?',
+              'Hapus target "${goal.title}" (${formatRupiah(goal.savedRp)} / ${formatRupiah(goal.targetRp)})?',
+            ),
+            style: GoogleFonts.instrumentSans(
+              fontSize: 13,
+              color: p.textSecondary,
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(tr('Cancel', 'Batal')),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: p.expense,
+                foregroundColor: p.isDark
+                    ? const Color(0xFF121212)
+                    : Colors.white,
+              ),
+              child: Text(tr('Delete', 'Hapus')),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (confirmed == true && context.mounted) {
+      HapticFeedback.mediumImpact();
+      store.deleteSavingsGoal(goal.id);
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            behavior: SnackBarBehavior.floating,
+            duration: const Duration(seconds: 4),
+            backgroundColor: PinotColors.darkNavy,
+            content: Text(
+              tr('Deleted goal "${goal.title}"', 'Target "${goal.title}" dihapus'),
+              style: GoogleFonts.instrumentSans(fontSize: 12.5),
+            ),
+            action: SnackBarAction(
+              label: tr('Undo', 'Urungkan'),
+              textColor: PinotColors.secondaryBlue,
+              onPressed: () {
+                HapticFeedback.selectionClick();
+                store.restoreSavingsGoal(goal);
+              },
+            ),
+          ),
+        );
+    }
+  }
+
+  Future<void> _showCustomGoalAdjustDialog(
+    BuildContext context,
+    CashFlowStore store,
+    PinotSavingsGoal goal,
+  ) async {
+    final amountCtrl = TextEditingController();
+    bool isWithdraw = false;
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) {
+        final p = PinotPalette.of(ctx);
+        return StatefulBuilder(
+          builder: (ctx, setModalState) {
+            return AlertDialog(
+              backgroundColor: p.modalBg,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(18),
+              ),
+              title: Text(
+                tr('Adjust "${goal.title}"', 'Sesuaikan "${goal.title}"'),
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 15.5,
+                  fontWeight: FontWeight.w800,
+                  color: p.textPrimary,
+                ),
+              ),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: ChoiceChip(
+                          label: Center(child: Text(tr('+ Top Up', '+ Tambah'))),
+                          selected: !isWithdraw,
+                          onSelected: (_) =>
+                              setModalState(() => isWithdraw = false),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: ChoiceChip(
+                          label: Center(
+                            child: Text(tr('- Withdraw', '- Tarik')),
+                          ),
+                          selected: isWithdraw,
+                          onSelected: (_) =>
+                              setModalState(() => isWithdraw = true),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: amountCtrl,
+                    autofocus: true,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    decoration: InputDecoration(
+                      prefixText: 'Rp ',
+                      labelText: tr('Custom Amount', 'Nominal Kustom'),
+                      hintText: '25000',
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: Text(tr('Cancel', 'Batal')),
+                ),
+                ElevatedButton(
+                  onPressed: () {
+                    final amt =
+                        int.tryParse(
+                          amountCtrl.text.replaceAll(RegExp(r'[^0-9]'), ''),
+                        ) ??
+                        0;
+                    if (amt <= 0) return;
+                    final prevPct = goal.percent;
+                    if (isWithdraw) {
+                      final nextSaved = math.max(0, goal.savedRp - amt);
+                      store.updateSavingsGoal(
+                        goalId: goal.id,
+                        title: goal.title,
+                        targetRp: goal.targetRp,
+                        savedRp: nextSaved,
+                        color: goal.color,
+                        icon: goal.icon,
+                      );
+                    } else {
+                      store.contributeToSavingsGoal(goal.id, amt);
+                      final nextPct = goal.targetRp <= 0
+                          ? 0
+                          : (((goal.savedRp + amt) * 100) / goal.targetRp)
+                                .round();
+                      if (prevPct < 100 && nextPct >= 100) {
+                        _showMilestoneCelebration(
+                          goalTitle: goal.title,
+                          milestonePercent: 100,
+                          accent: PinotColors.incomeGreen,
+                        );
+                      } else if (prevPct < 50 && nextPct >= 50) {
+                        _showMilestoneCelebration(
+                          goalTitle: goal.title,
+                          milestonePercent: 50,
+                          accent: goal.color,
+                        );
+                      }
+                    }
+                    Navigator.pop(ctx);
+                  },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: isWithdraw
+                        ? p.expense
+                        : PinotColors.primary,
+                    foregroundColor: Colors.white,
+                  ),
+                  child: Text(tr('Apply', 'Terapkan')),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Future<void> _showSavingsGoalFormSheet(
+    BuildContext context,
+    CashFlowStore store, {
+    PinotSavingsGoal? existing,
+  }) async {
+    final titleCtrl = TextEditingController(text: existing?.title ?? '');
+    final targetCtrl = TextEditingController(
+      text: existing != null ? existing.targetRp.toString() : '',
+    );
+    final savedCtrl = TextEditingController(
+      text: existing != null ? existing.savedRp.toString() : '0',
+    );
+    const colorPalette = <Color>[
+      Color(0xFF2563EB),
+      Color(0xFF8B5CF6),
+      Color(0xFF16A34A),
+      Color(0xFFF59E0B),
+      Color(0xFFEC4899),
+      Color(0xFF0EA5E9),
+    ];
+    Color selectedColor = existing?.color ?? colorPalette.first;
+    final isEditing = existing != null;
 
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (ctx) {
-        return Padding(
-          padding: EdgeInsets.only(
-            bottom: MediaQuery.of(ctx).viewInsets.bottom,
-          ),
-          child: Container(
-            padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
-            decoration: BoxDecoration(
-              color: Theme.of(ctx).cardColor,
-              borderRadius: const BorderRadius.vertical(
-                top: Radius.circular(24),
+        final p = PinotPalette.of(ctx);
+        return StatefulBuilder(
+          builder: (ctx, setModalState) {
+            return Padding(
+              padding: EdgeInsets.only(
+                bottom: MediaQuery.of(ctx).viewInsets.bottom,
               ),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Center(
-                  child: Container(
-                    width: 40,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: PinotColors.outline.withValues(alpha: 0.6),
-                      borderRadius: BorderRadius.circular(4),
-                    ),
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
+                decoration: BoxDecoration(
+                  color: p.modalBg,
+                  borderRadius: const BorderRadius.vertical(
+                    top: Radius.circular(24),
                   ),
                 ),
-                const SizedBox(height: 14),
-                Text(
-                  tr('New Savings Goal', 'Target Tabungan Baru'),
-                  style: GoogleFonts.plusJakartaSans(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: titleCtrl,
-                  decoration: InputDecoration(
-                    labelText: tr('Goal Name', 'Nama Target'),
-                    hintText: tr(
-                      'e.g. Vacation, New Laptop',
-                      'cth. Liburan, Beli Laptop',
-                    ),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: targetCtrl,
-                  keyboardType: TextInputType.number,
-                  decoration: InputDecoration(
-                    labelText: tr('Target Amount (Rp)', 'Target Nominal (Rp)'),
-                    hintText: '2000000',
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: initialCtrl,
-                  keyboardType: TextInputType.number,
-                  decoration: InputDecoration(
-                    labelText: tr('Already Saved (Rp)', 'Sudah Terkumpul (Rp)'),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 14),
-                SizedBox(
-                  width: double.infinity,
-                  height: 46,
-                  child: ElevatedButton(
-                    onPressed: () {
-                      final target =
-                          int.tryParse(
-                            targetCtrl.text.replaceAll(RegExp(r'[^0-9]'), ''),
-                          ) ??
-                          0;
-                      final saved =
-                          int.tryParse(
-                            initialCtrl.text.replaceAll(RegExp(r'[^0-9]'), ''),
-                          ) ??
-                          0;
-                      if (titleCtrl.text.trim().isEmpty || target <= 0) return;
-                      store.addSavingsGoal(
-                        title: titleCtrl.text.trim(),
-                        targetRp: target,
-                        initialSavedRp: saved,
-                      );
-                      Navigator.pop(ctx);
-                    },
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: PinotColors.primary,
-                      foregroundColor: Colors.white,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Center(
+                        child: Container(
+                          width: 40,
+                          height: 4,
+                          decoration: BoxDecoration(
+                            color: PinotColors.outline.withValues(alpha: 0.6),
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                        ),
                       ),
-                    ),
-                    child: Text(
-                      tr('Save Goal', 'Simpan Target'),
-                      style: GoogleFonts.plusJakartaSans(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
+                      const SizedBox(height: 14),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              isEditing
+                                  ? tr(
+                                      'Edit Savings Goal',
+                                      'Ubah Target Tabungan',
+                                    )
+                                  : tr(
+                                      'New Savings Goal',
+                                      'Target Tabungan Baru',
+                                    ),
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w800,
+                                color: p.textPrimary,
+                              ),
+                            ),
+                          ),
+                          if (isEditing)
+                            TextButton.icon(
+                              onPressed: () {
+                                Navigator.pop(ctx);
+                                _confirmDeleteSavingsGoal(
+                                  context,
+                                  store,
+                                  existing,
+                                );
+                              },
+                              icon: Icon(
+                                Icons.delete_outline_rounded,
+                                size: 16,
+                                color: p.expense,
+                              ),
+                              label: Text(
+                                tr('Delete', 'Hapus'),
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: p.expense,
+                                ),
+                              ),
+                            ),
+                        ],
                       ),
-                    ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: titleCtrl,
+                        decoration: InputDecoration(
+                          labelText: tr('Goal Name', 'Nama Target'),
+                          hintText: tr(
+                            'e.g. Vacation, New Laptop',
+                            'cth. Liburan, Beli Laptop',
+                          ),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      TextField(
+                        controller: targetCtrl,
+                        keyboardType: TextInputType.number,
+                        inputFormatters: [
+                          FilteringTextInputFormatter.digitsOnly,
+                        ],
+                        decoration: InputDecoration(
+                          prefixText: 'Rp ',
+                          labelText: tr(
+                            'Target Amount (Rp)',
+                            'Target Nominal (Rp)',
+                          ),
+                          hintText: '2000000',
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      TextField(
+                        controller: savedCtrl,
+                        keyboardType: TextInputType.number,
+                        inputFormatters: [
+                          FilteringTextInputFormatter.digitsOnly,
+                        ],
+                        decoration: InputDecoration(
+                          prefixText: 'Rp ',
+                          labelText: tr(
+                            'Already Saved (Rp)',
+                            'Sudah Terkumpul (Rp)',
+                          ),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        tr('Accent Color', 'Warna Target'),
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: p.textSecondary,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 10,
+                        children: colorPalette.map((c) {
+                          final active =
+                              selectedColor.toARGB32() == c.toARGB32();
+                          return GestureDetector(
+                            onTap: () {
+                              HapticFeedback.selectionClick();
+                              setModalState(() => selectedColor = c);
+                            },
+                            child: Container(
+                              width: 30,
+                              height: 30,
+                              decoration: BoxDecoration(
+                                color: c,
+                                shape: BoxShape.circle,
+                                border: active
+                                    ? Border.all(
+                                        color: p.textPrimary,
+                                        width: 2.5,
+                                      )
+                                    : null,
+                              ),
+                              child: active
+                                  ? const Icon(
+                                      Icons.check_rounded,
+                                      size: 16,
+                                      color: Colors.white,
+                                    )
+                                  : null,
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                      const SizedBox(height: 16),
+                      SizedBox(
+                        width: double.infinity,
+                        height: 46,
+                        child: ElevatedButton(
+                          onPressed: () {
+                            final target =
+                                int.tryParse(
+                                  targetCtrl.text.replaceAll(
+                                    RegExp(r'[^0-9]'),
+                                    '',
+                                  ),
+                                ) ??
+                                0;
+                            final saved =
+                                int.tryParse(
+                                  savedCtrl.text.replaceAll(
+                                    RegExp(r'[^0-9]'),
+                                    '',
+                                  ),
+                                ) ??
+                                0;
+                            if (titleCtrl.text.trim().isEmpty || target <= 0) {
+                              return;
+                            }
+                            HapticFeedback.lightImpact();
+                            if (isEditing) {
+                              store.updateSavingsGoal(
+                                goalId: existing.id,
+                                title: titleCtrl.text.trim(),
+                                targetRp: target,
+                                savedRp: saved,
+                                color: selectedColor,
+                                icon: existing.icon,
+                              );
+                            } else {
+                              store.addSavingsGoal(
+                                title: titleCtrl.text.trim(),
+                                targetRp: target,
+                                initialSavedRp: saved,
+                                color: selectedColor,
+                              );
+                            }
+                            Navigator.pop(ctx);
+                          },
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: selectedColor,
+                            foregroundColor: Colors.white,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                          child: Text(
+                            isEditing
+                                ? tr('Save Changes', 'Simpan Perubahan')
+                                : tr('Save Goal', 'Simpan Target'),
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-              ],
-            ),
-          ),
+              ),
+            );
+          },
         );
       },
     );
@@ -1609,7 +2055,7 @@ class _HomePageState extends State<HomePage> {
                 ),
               ),
               InkWell(
-                onTap: () => _showAddSavingsGoalSheet(context, store),
+                onTap: () => _showSavingsGoalFormSheet(context, store),
                 borderRadius: BorderRadius.circular(9),
                 child: Container(
                   padding: const EdgeInsets.symmetric(
@@ -1635,7 +2081,7 @@ class _HomePageState extends State<HomePage> {
           const SizedBox(height: 12),
           if (goals.isEmpty)
             InkWell(
-              onTap: () => _showAddSavingsGoalSheet(context, store),
+              onTap: () => _showSavingsGoalFormSheet(context, store),
               borderRadius: BorderRadius.circular(14),
               child: Container(
                 width: double.infinity,
@@ -1748,6 +2194,39 @@ class _HomePageState extends State<HomePage> {
                             ),
                           ),
                         ),
+                        const SizedBox(width: 4),
+                        InkWell(
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            _showSavingsGoalFormSheet(
+                              context,
+                              store,
+                              existing: g,
+                            );
+                          },
+                          borderRadius: BorderRadius.circular(8),
+                          child: Padding(
+                            padding: const EdgeInsets.all(4),
+                            child: Icon(
+                              Icons.edit_rounded,
+                              size: 15,
+                              color: PinotPalette.of(context).textSecondary,
+                            ),
+                          ),
+                        ),
+                        InkWell(
+                          onTap: () =>
+                              _confirmDeleteSavingsGoal(context, store, g),
+                          borderRadius: BorderRadius.circular(8),
+                          child: Padding(
+                            padding: const EdgeInsets.all(4),
+                            child: Icon(
+                              Icons.delete_outline_rounded,
+                              size: 15,
+                              color: PinotPalette.of(context).expense,
+                            ),
+                          ),
+                        ),
                       ],
                     ),
                     const SizedBox(height: 8),
@@ -1828,6 +2307,35 @@ class _HomePageState extends State<HomePage> {
                             ),
                           ),
                         ],
+                        const SizedBox(width: 6),
+                        InkWell(
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            _showCustomGoalAdjustDialog(context, store, g);
+                          },
+                          borderRadius: BorderRadius.circular(8),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: PinotPalette.of(context).cardBg,
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(
+                                color: PinotPalette.of(context).border,
+                              ),
+                            ),
+                            child: Text(
+                              '±',
+                              style: GoogleFonts.sourceCodePro(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w800,
+                                color: PinotPalette.of(context).textPrimary,
+                              ),
+                            ),
+                          ),
+                        ),
                       ],
                     ),
                   ],

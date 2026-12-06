@@ -1208,6 +1208,60 @@ class CashFlowStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  void updateSavingsGoal({
+    required String goalId,
+    required String title,
+    required int targetRp,
+    required int savedRp,
+    Color? color,
+    IconData? icon,
+  }) {
+    final cleaned = title.trim();
+    if (cleaned.isEmpty || targetRp <= 0) return;
+    final idx = _savingsGoals.indexWhere((g) => g.id == goalId);
+    if (idx == -1) return;
+    final current = _savingsGoals[idx];
+    final safeSaved = savedRp < 0 ? 0 : savedRp;
+    final updated = current.copyWith(
+      title: cleaned,
+      targetRp: targetRp,
+      savedRp: safeSaved,
+      color: color ?? current.color,
+      icon: icon ?? current.icon,
+    );
+    _savingsGoals[idx] = updated;
+    playSound('success');
+    _enqueueAndSync(
+      'PUT',
+      '/api/savings-goals/$goalId',
+      body: {
+        'id': updated.id,
+        'title': updated.title,
+        'target_rp': updated.targetRp,
+        'saved_rp': updated.savedRp,
+        'color_hex': _colorToHex(updated.color),
+      },
+    );
+    notifyListeners();
+  }
+
+  void restoreSavingsGoal(PinotSavingsGoal goal) {
+    if (_savingsGoals.any((g) => g.id == goal.id)) return;
+    _savingsGoals.insert(0, goal);
+    _enqueueAndSync(
+      'POST',
+      '/api/savings-goals',
+      body: {
+        'id': goal.id,
+        'title': goal.title,
+        'target_rp': goal.targetRp,
+        'saved_rp': goal.savedRp,
+        'color_hex': _colorToHex(goal.color),
+      },
+    );
+    notifyListeners();
+  }
+
   void deleteSavingsGoal(String goalId) {
     _savingsGoals.removeWhere((g) => g.id == goalId);
     _enqueueAndSync('DELETE', '/api/savings-goals/$goalId');
