@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import 'app_locale.dart';
@@ -36,6 +37,8 @@ class _HomePageState extends State<HomePage> {
   _RecapMetric _recapMetric = _RecapMetric.expense;
   DateTime? _compareMonthA;
   DateTime? _compareMonthB;
+  double _whatIfDailyCutRp = 0;
+  int? _selectedStreakDayIndex;
 
   @override
   void dispose() {
@@ -65,36 +68,51 @@ class _HomePageState extends State<HomePage> {
         final bars = store.trendBars;
 
         return SafeArea(
-          child: ScrollConfiguration(
-            behavior: ScrollConfiguration.of(
-              context,
-            ).copyWith(overscroll: false),
-            child: SingleChildScrollView(
-              controller: _scrollController,
-              physics: const ClampingScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 30),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _buildHeader(store),
-                  const SizedBox(height: 16),
+          child: RefreshIndicator(
+            color: PinotPalette.of(context).accent,
+            onRefresh: () async {
+              HapticFeedback.lightImpact();
+              if (store.pendingSyncCount > 0) {
+                await store.retryPendingSync();
+              }
+              await store.refreshFromPythonEngine();
+            },
+            child: ScrollConfiguration(
+              behavior: ScrollConfiguration.of(
+                context,
+              ).copyWith(overscroll: false),
+              child: SingleChildScrollView(
+                controller: _scrollController,
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 30),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _buildHeader(store),
+                    const SizedBox(height: 16),
 
-                  if (store.activeReachedThreshold != null) ...[
-                    _buildBudgetAlertBanner(store),
+                    if (store.activeReachedThreshold != null) ...[
+                      _buildBudgetAlertBanner(store),
+                      const SizedBox(height: 14),
+                    ],
+
+                    _buildBalanceHeroCard(store),
                     const SizedBox(height: 14),
-                  ],
 
-                  _buildBalanceHeroCard(store),
-                  const SizedBox(height: 14),
+                    _buildQuickActions(context, store),
+                    const SizedBox(height: 10),
 
-                  _buildQuickActions(context, store),
-                  const SizedBox(height: 14),
+                    _buildQuickAddPresetsRow(context, store),
+                    const SizedBox(height: 14),
 
-                  _buildMonthlyBudgetCard(context, store),
-                  const SizedBox(height: 14),
+                    _buildMonthlyBudgetCard(context, store),
+                    const SizedBox(height: 14),
 
-                  _buildSavingsGoalsCard(context, store),
-                  const SizedBox(height: 14),
+                    _buildWeeklyStreakCard(store),
+                    const SizedBox(height: 14),
+
+                    _buildSavingsGoalsCard(context, store),
+                    const SizedBox(height: 14),
 
                   _buildCrossMonthRecapCard(context, store),
                   const SizedBox(height: 16),
@@ -205,6 +223,7 @@ class _HomePageState extends State<HomePage> {
               ],
             ),
             ),
+          ),
           ),
         );
       },
@@ -665,9 +684,24 @@ class _HomePageState extends State<HomePage> {
     final hidden = store.hideBalance;
     final heroTextColor = p.isDark ? const Color(0xFFE0E0E0) : Colors.white;
 
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(20),
+    return GestureDetector(
+      onHorizontalDragEnd: (details) {
+        final vx = details.primaryVelocity ?? 0;
+        if (vx.abs() < 260) return;
+        HapticFeedback.selectionClick();
+        if (vx < 0) {
+          store.shiftMonth(1);
+        } else {
+          store.shiftMonth(-1);
+        }
+        setState(() {
+          _selectedBarIndex = null;
+          _selectedCategoryId = null;
+        });
+      },
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         gradient: LinearGradient(
           colors: p.isDark
@@ -815,7 +849,30 @@ class _HomePageState extends State<HomePage> {
               ),
             ],
           ),
+          const SizedBox(height: 10),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                Icons.swipe_rounded,
+                size: 12,
+                color: heroTextColor.withValues(alpha: 0.65),
+              ),
+              const SizedBox(width: 5),
+              Text(
+                tr(
+                  'Swipe card left/right to switch month',
+                  'Geser kartu kiri/kanan untuk ganti bulan',
+                ),
+                style: GoogleFonts.instrumentSans(
+                  fontSize: 10,
+                  color: heroTextColor.withValues(alpha: 0.65),
+                ),
+              ),
+            ],
+          ),
         ],
+      ),
       ),
     );
   }
@@ -860,6 +917,391 @@ class _HomePageState extends State<HomePage> {
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildQuickAddPresetsRow(BuildContext context, CashFlowStore store) {
+    final p = PinotPalette.of(context);
+    final presets = <({String title, int amountRp, String categoryId, IconData icon})>[
+      (
+        title: tr('Coffee', 'Kopi'),
+        amountRp: 25000,
+        categoryId: 'dining',
+        icon: Icons.coffee_rounded,
+      ),
+      (
+        title: tr('Lunch', 'Makan Siang'),
+        amountRp: 35000,
+        categoryId: 'dining',
+        icon: Icons.restaurant_rounded,
+      ),
+      (
+        title: tr('Commute', 'Transport'),
+        amountRp: 15000,
+        categoryId: 'transport',
+        icon: Icons.directions_transit_rounded,
+      ),
+      (
+        title: tr('Parking', 'Parkir'),
+        amountRp: 5000,
+        categoryId: 'transport',
+        icon: Icons.local_parking_rounded,
+      ),
+      (
+        title: tr('Snack', 'Jajan'),
+        amountRp: 12000,
+        categoryId: 'dining',
+        icon: Icons.bakery_dining_rounded,
+      ),
+    ];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(left: 2, bottom: 6),
+          child: Row(
+            children: [
+              Icon(Icons.flash_on_rounded, size: 13, color: p.accent),
+              const SizedBox(width: 4),
+              Text(
+                tr('1-Tap Quick Log', 'Catat Cepat 1-Ketuk'),
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  color: p.textSecondary,
+                ),
+              ),
+              const Spacer(),
+              Text(
+                tr('Hold to edit', 'Tahan untuk ubah'),
+                style: GoogleFonts.instrumentSans(
+                  fontSize: 10,
+                  color: p.textSecondary,
+                ),
+              ),
+            ],
+          ),
+        ),
+        SizedBox(
+          height: 36,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: presets.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 8),
+            itemBuilder: (context, index) {
+              final item = presets[index];
+              return Material(
+                color: p.cardBg,
+                borderRadius: BorderRadius.circular(18),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(18),
+                  onTap: () {
+                    HapticFeedback.lightImpact();
+                    final tx = PinotTransaction(
+                      id: 'tx_${DateTime.now().microsecondsSinceEpoch}',
+                      title: item.title,
+                      amountRp: item.amountRp,
+                      type: TransactionType.expense,
+                      categoryId: item.categoryId,
+                      date: DateTime.now(),
+                      paymentMethod: 'QRIS',
+                      note: tr('Quick log preset', 'Catat cepat'),
+                    );
+                    store.addTransaction(tx);
+                    ScaffoldMessenger.of(context)
+                      ..hideCurrentSnackBar()
+                      ..showSnackBar(
+                        SnackBar(
+                          behavior: SnackBarBehavior.floating,
+                          duration: const Duration(seconds: 4),
+                          backgroundColor: PinotColors.darkNavy,
+                          content: Text(
+                            tr(
+                              'Logged ${item.title} (${formatCompactRupiah(item.amountRp)})',
+                              'Tercatat ${item.title} (${formatCompactRupiah(item.amountRp)})',
+                            ),
+                            style: GoogleFonts.instrumentSans(fontSize: 12.5),
+                          ),
+                          action: SnackBarAction(
+                            label: tr('Undo', 'Urungkan'),
+                            textColor: PinotColors.secondaryBlue,
+                            onPressed: () {
+                              HapticFeedback.selectionClick();
+                              store.deleteTransaction(tx.id);
+                            },
+                          ),
+                        ),
+                      );
+                  },
+                  onLongPress: () {
+                    HapticFeedback.mediumImpact();
+                    showTransactionFormSheet(
+                      context,
+                      store: store,
+                      initialType: TransactionType.expense,
+                      draftTitle: item.title,
+                      draftAmountRp: item.amountRp,
+                      draftCategoryId: item.categoryId,
+                      draftMethod: 'QRIS',
+                    );
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 11),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(color: p.border),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(item.icon, size: 13.5, color: p.accent),
+                        const SizedBox(width: 5),
+                        Text(
+                          item.title,
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: p.textPrimary,
+                          ),
+                        ),
+                        const SizedBox(width: 5),
+                        Text(
+                          formatCompactRupiah(item.amountRp)
+                              .replaceFirst('Rp ', ''),
+                          style: GoogleFonts.sourceCodePro(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w700,
+                            color: p.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildWeeklyStreakCard(CashFlowStore store) {
+    final p = PinotPalette.of(context);
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final safeLimit = store.safeDailySpendRp > 0
+        ? store.safeDailySpendRp
+        : (store.monthlyBudgetRp > 0 ? (store.monthlyBudgetRp / 30).round() : 100000);
+
+    final days = List.generate(7, (i) {
+      final day = today.subtract(Duration(days: 6 - i));
+      int spent = 0;
+      int txCount = 0;
+      for (final tx in store.allTransactions) {
+        if (tx.type == TransactionType.expense &&
+            tx.date.year == day.year &&
+            tx.date.month == day.month &&
+            tx.date.day == day.day) {
+          spent += tx.amountRp;
+          txCount++;
+        }
+      }
+      final isNoSpend = spent == 0;
+      final isUnderLimit = spent <= safeLimit;
+      return (
+        date: day,
+        spentRp: spent,
+        txCount: txCount,
+        isNoSpend: isNoSpend,
+        isUnderLimit: isUnderLimit,
+      );
+    });
+
+    int streak = 0;
+    for (int i = days.length - 1; i >= 0; i--) {
+      if (days[i].isUnderLimit) {
+        streak++;
+      } else {
+        break;
+      }
+    }
+
+    final noSpendCount = days.where((d) => d.isNoSpend).length;
+    final selectedIdx = _selectedStreakDayIndex?.clamp(0, 6);
+    final selectedDay = selectedIdx != null ? days[selectedIdx] : null;
+    const dayNamesEn = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    const dayNamesId = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: p.cardBg,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: p.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 30,
+                height: 30,
+                decoration: BoxDecoration(
+                  color: p.incomeSoftBg,
+                  borderRadius: BorderRadius.circular(9),
+                ),
+                child: Icon(
+                  Icons.local_fire_department_rounded,
+                  size: 17,
+                  color: streak > 0 ? p.income : p.textSecondary,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      tr(
+                        '$streak-Day Smart Spend Streak',
+                        'Streak Hemat $streak Hari',
+                      ),
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w800,
+                        color: p.textPrimary,
+                      ),
+                    ),
+                    Text(
+                      tr(
+                        '$noSpendCount no-spend days · Daily safe limit ${formatCompactRupiah(safeLimit)}',
+                        '$noSpendCount hari tanpa jajan · Batas aman ${formatCompactRupiah(safeLimit)}/hari',
+                      ),
+                      style: GoogleFonts.instrumentSans(
+                        fontSize: 11,
+                        color: p.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: List.generate(days.length, (i) {
+              final d = days[i];
+              final isSelected = selectedIdx == i;
+              final weekdayIdx = (d.date.weekday - 1).clamp(0, 6);
+              final dayLabel = AppLocale.instance.isIndonesian
+                  ? dayNamesId[weekdayIdx]
+                  : dayNamesEn[weekdayIdx];
+              final dotColor = d.isNoSpend
+                  ? p.income
+                  : (d.isUnderLimit ? p.accent : p.expense);
+              final dotBg = d.isNoSpend
+                  ? p.incomeSoftBg
+                  : (d.isUnderLimit ? p.accentSoftBg : p.expenseSoftBg);
+
+              return Expanded(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () {
+                    HapticFeedback.selectionClick();
+                    setState(() {
+                      _selectedStreakDayIndex = isSelected ? null : i;
+                    });
+                  },
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 180),
+                    margin: const EdgeInsets.symmetric(horizontal: 2.5),
+                    padding: const EdgeInsets.symmetric(vertical: 7),
+                    decoration: BoxDecoration(
+                      color: isSelected ? dotBg : p.nestedBg,
+                      borderRadius: BorderRadius.circular(11),
+                      border: Border.all(
+                        color: isSelected
+                            ? dotColor
+                            : dotColor.withValues(alpha: 0.25),
+                        width: isSelected ? 1.5 : 1,
+                      ),
+                    ),
+                    child: Column(
+                      children: [
+                        Text(
+                          dayLabel,
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                            color: isSelected ? dotColor : p.textSecondary,
+                          ),
+                        ),
+                        const SizedBox(height: 5),
+                        Container(
+                          width: 22,
+                          height: 22,
+                          decoration: BoxDecoration(
+                            color: dotBg,
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            d.isNoSpend
+                                ? Icons.star_rounded
+                                : (d.isUnderLimit
+                                      ? Icons.check_rounded
+                                      : Icons.priority_high_rounded),
+                            size: 13,
+                            color: dotColor,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            }),
+          ),
+          if (selectedDay != null) ...[
+            const SizedBox(height: 10),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+              decoration: BoxDecoration(
+                color: p.nestedBg,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: p.border),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '${AppLocale.instance.formatDate(selectedDay.date)} · '
+                      '${selectedDay.isNoSpend ? tr('No-Spend Day!', 'Hari Tanpa Jajan!') : tr('${selectedDay.txCount} expenses', '${selectedDay.txCount} transaksi')}',
+                      style: GoogleFonts.instrumentSans(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: p.textPrimary,
+                      ),
+                    ),
+                  ),
+                  Text(
+                    formatRupiah(selectedDay.spentRp),
+                    style: GoogleFonts.sourceCodePro(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: selectedDay.isUnderLimit ? p.income : p.expense,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
     );
   }
 
@@ -1343,8 +1785,28 @@ class _HomePageState extends State<HomePage> {
                         for (final addAmt in const [50000, 100000]) ...[
                           const SizedBox(width: 6),
                           InkWell(
-                            onTap: () =>
-                                store.contributeToSavingsGoal(g.id, addAmt),
+                            onTap: () {
+                              final prevPct = g.percent;
+                              HapticFeedback.lightImpact();
+                              store.contributeToSavingsGoal(g.id, addAmt);
+                              final nextPct = g.targetRp <= 0
+                                  ? 0
+                                  : (((g.savedRp + addAmt) * 100) / g.targetRp)
+                                        .round();
+                              if (prevPct < 100 && nextPct >= 100) {
+                                _showMilestoneCelebration(
+                                  goalTitle: g.title,
+                                  milestonePercent: 100,
+                                  accent: PinotColors.incomeGreen,
+                                );
+                              } else if (prevPct < 50 && nextPct >= 50) {
+                                _showMilestoneCelebration(
+                                  goalTitle: g.title,
+                                  milestonePercent: 50,
+                                  accent: g.color,
+                                );
+                              }
+                            },
                             borderRadius: BorderRadius.circular(8),
                             child: Container(
                               padding: const EdgeInsets.symmetric(
@@ -1375,6 +1837,28 @@ class _HomePageState extends State<HomePage> {
         ],
       ),
     );
+  }
+
+  void _showMilestoneCelebration({
+    required String goalTitle,
+    required int milestonePercent,
+    required Color accent,
+  }) {
+    HapticFeedback.heavyImpact();
+    widget.store.playSound('success');
+    final overlay = Overlay.maybeOf(context, rootOverlay: true);
+    if (overlay == null) return;
+
+    late OverlayEntry entry;
+    entry = OverlayEntry(
+      builder: (ctx) => _MilestoneCelebrationOverlay(
+        goalTitle: goalTitle,
+        milestonePercent: milestonePercent,
+        accent: accent,
+        onComplete: () => entry.remove(),
+      ),
+    );
+    overlay.insert(entry);
   }
 
   Future<void> _showRecapMonthPicker(
@@ -2265,7 +2749,7 @@ class _HomePageState extends State<HomePage> {
           if (highlighted != null) ...[
             const SizedBox(height: 4),
             Text(
-              '${highlighted.fullLabel} · Tap any bar to inspect',
+              '${highlighted.fullLabel} · ${tr('Tap or drag across bars to inspect', 'Ketuk atau geser di atas grafik untuk inspeksi')}',
               style: GoogleFonts.instrumentSans(
                 fontSize: 11,
                 color: PinotColors.slateText,
@@ -2275,83 +2759,107 @@ class _HomePageState extends State<HomePage> {
           const SizedBox(height: 16),
           SizedBox(
             height: 132,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: List.generate(bars.length, (index) {
-                final item = bars[index];
-                final isSelected = index == activeIdx;
-                final ratio = item.expenseRp / maxExpense;
-                final barHeight = item.expenseRp > 0
-                    ? math.max(14.0, ratio * 90.0)
-                    : 8.0;
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                void scrubAt(double localX) {
+                  if (bars.isEmpty || constraints.maxWidth <= 0) return;
+                  final idx = ((localX / constraints.maxWidth) * bars.length)
+                      .floor()
+                      .clamp(0, bars.length - 1);
+                  if (_selectedBarIndex != idx) {
+                    HapticFeedback.selectionClick();
+                    setState(() => _selectedBarIndex = idx);
+                  }
+                }
 
-                return Expanded(
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () => setState(() => _selectedBarIndex = index),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [
-                        Text(
-                          item.expenseRp > 0
-                              ? formatCompactRupiah(
-                                  item.expenseRp,
-                                ).replaceFirst('Rp ', '')
-                              : '-',
-                          style: GoogleFonts.sourceCodePro(
-                            fontSize: 9.5,
-                            fontWeight: isSelected
-                                ? FontWeight.w700
-                                : FontWeight.w500,
-                            color: isSelected
-                                ? PinotColors.primary
-                                : PinotColors.slateText,
-                          ),
-                        ),
-                        const SizedBox(height: 5),
-                        AnimatedContainer(
-                          duration: const Duration(milliseconds: 220),
-                          height: barHeight,
-                          margin: const EdgeInsets.symmetric(horizontal: 6),
-                          decoration: BoxDecoration(
-                            gradient: isSelected
-                                ? const LinearGradient(
-                                    colors: [
-                                      PinotColors.primary,
-                                      PinotColors.secondary,
-                                    ],
-                                    begin: Alignment.topCenter,
-                                    end: Alignment.bottomCenter,
-                                  )
-                                : null,
-                            color: isSelected
-                                ? null
-                                : (item.expenseRp > 0
-                                      ? PinotColors.secondaryBlue.withValues(
-                                          alpha: 0.34,
+                return GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onHorizontalDragStart: (d) => scrubAt(d.localPosition.dx),
+                  onHorizontalDragUpdate: (d) => scrubAt(d.localPosition.dx),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: List.generate(bars.length, (index) {
+                      final item = bars[index];
+                      final isSelected = index == activeIdx;
+                      final ratio = item.expenseRp / maxExpense;
+                      final barHeight = item.expenseRp > 0
+                          ? math.max(14.0, ratio * 90.0)
+                          : 8.0;
+
+                      return Expanded(
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            setState(() => _selectedBarIndex = index);
+                          },
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.end,
+                            children: [
+                              Text(
+                                item.expenseRp > 0
+                                    ? formatCompactRupiah(
+                                        item.expenseRp,
+                                      ).replaceFirst('Rp ', '')
+                                    : '-',
+                                style: GoogleFonts.sourceCodePro(
+                                  fontSize: 9.5,
+                                  fontWeight: isSelected
+                                      ? FontWeight.w700
+                                      : FontWeight.w500,
+                                  color: isSelected
+                                      ? PinotColors.primary
+                                      : PinotColors.slateText,
+                                ),
+                              ),
+                              const SizedBox(height: 5),
+                              AnimatedContainer(
+                                duration: const Duration(milliseconds: 180),
+                                height: barHeight,
+                                margin: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                ),
+                                decoration: BoxDecoration(
+                                  gradient: isSelected
+                                      ? const LinearGradient(
+                                          colors: [
+                                            PinotColors.primary,
+                                            PinotColors.secondary,
+                                          ],
+                                          begin: Alignment.topCenter,
+                                          end: Alignment.bottomCenter,
                                         )
-                                      : const Color(0xFFEFF3F9)),
-                            borderRadius: BorderRadius.circular(8),
+                                      : null,
+                                  color: isSelected
+                                      ? null
+                                      : (item.expenseRp > 0
+                                            ? PinotColors.secondaryBlue
+                                                  .withValues(alpha: 0.34)
+                                            : const Color(0xFFEFF3F9)),
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                              ),
+                              const SizedBox(height: 7),
+                              Text(
+                                item.label,
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 10,
+                                  fontWeight: isSelected
+                                      ? FontWeight.w800
+                                      : FontWeight.w600,
+                                  color: isSelected
+                                      ? PinotColors.darkNavy
+                                      : PinotColors.slateText,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                        const SizedBox(height: 7),
-                        Text(
-                          item.label,
-                          style: GoogleFonts.plusJakartaSans(
-                            fontSize: 10,
-                            fontWeight: isSelected
-                                ? FontWeight.w800
-                                : FontWeight.w600,
-                            color: isSelected
-                                ? PinotColors.darkNavy
-                                : PinotColors.slateText,
-                          ),
-                        ),
-                      ],
-                    ),
+                      );
+                    }),
                   ),
                 );
-              }),
+              },
             ),
           ),
         ],
@@ -2972,6 +3480,156 @@ class _HomePageState extends State<HomePage> {
                 ),
               ],
             ),
+          if (hasData) _buildWhatIfSimulator(store, p),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildWhatIfSimulator(CashFlowStore store, PinotPalette p) {
+    final cutPerDay = _whatIfDailyCutRp.round();
+    final now = DateTime.now();
+    final daysInMonth = DateTime(
+      store.selectedMonth.year,
+      store.selectedMonth.month + 1,
+      0,
+    ).day;
+    final remainingDays = (store.selectedMonth.year == now.year &&
+            store.selectedMonth.month == now.month)
+        ? math.max(1, daysInMonth - now.day + 1)
+        : 30;
+    final extraMonthlySaved = cutPerDay * remainingDays;
+    final baseProjected = store.projectedMonthlyExpenseRp;
+    final simulatedProjected = math.max(0, baseProjected - extraMonthlySaved);
+    final baseScore = store.financialHealthScore;
+    final budgetRef = store.monthlyBudgetRp > 0
+        ? store.monthlyBudgetRp
+        : math.max(1, baseProjected);
+    final scoreBoost = cutPerDay <= 0
+        ? 0
+        : ((extraMonthlySaved / budgetRef) * 28).round().clamp(1, 20);
+    final simulatedScore = (baseScore + scoreBoost).clamp(0, 100);
+
+    final activeGoals = store.savingsGoals.where((g) => !g.isCompleted).toList();
+    final topGoal = activeGoals.isNotEmpty ? activeGoals.first : null;
+    String? goalHint;
+    if (topGoal != null && cutPerDay > 0) {
+      final remainingGoal = math.max(0, topGoal.targetRp - topGoal.savedRp);
+      final daysToGoal = (remainingGoal / cutPerDay).ceil();
+      goalHint = tr(
+        '"${topGoal.title}" funded in ~$daysToGoal days at this pace',
+        'Target "${topGoal.title}" bisa tercapai dalam ~$daysToGoal hari',
+      );
+    }
+
+    return Container(
+      margin: const EdgeInsets.only(top: 12),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: p.nestedBg,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: cutPerDay > 0
+              ? p.accent.withValues(alpha: 0.4)
+              : p.border,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.tune_rounded, size: 15, color: p.accent),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  tr('What-If Savings Simulator', 'Simulasi Hemat (What-If)'),
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w800,
+                    color: p.textPrimary,
+                  ),
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: cutPerDay > 0 ? p.incomeSoftBg : p.cardBg,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  cutPerDay > 0
+                      ? '-${formatCompactRupiah(cutPerDay)}/${tr('day', 'hari')}'
+                      : tr('Slide to simulate', 'Geser slider'),
+                  style: GoogleFonts.sourceCodePro(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w700,
+                    color: cutPerDay > 0 ? p.income : p.textSecondary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          SliderTheme(
+            data: SliderTheme.of(context).copyWith(
+              trackHeight: 4,
+              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7),
+              overlayShape: const RoundSliderOverlayShape(overlayRadius: 15),
+              activeTrackColor: p.accent,
+              inactiveTrackColor: p.border,
+              thumbColor: p.accent,
+            ),
+            child: Slider(
+              value: _whatIfDailyCutRp,
+              min: 0,
+              max: 100000,
+              divisions: 20,
+              onChanged: (val) {
+                if (val != _whatIfDailyCutRp) {
+                  HapticFeedback.selectionClick();
+                  setState(() => _whatIfDailyCutRp = val);
+                }
+              },
+            ),
+          ),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  tr(
+                    'Projected: ${formatCompactRupiah(simulatedProjected)}',
+                    'Proyeksi: ${formatCompactRupiah(simulatedProjected)}',
+                  ),
+                  style: GoogleFonts.sourceCodePro(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w700,
+                    color: p.textPrimary,
+                  ),
+                ),
+              ),
+              Text(
+                cutPerDay > 0
+                    ? '+${formatCompactRupiah(extraMonthlySaved)} · ${tr('Score', 'Skor')} $baseScore→$simulatedScore'
+                    : '${tr('Score', 'Skor')} $baseScore/100',
+                style: GoogleFonts.sourceCodePro(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w700,
+                  color: cutPerDay > 0 ? p.income : p.textSecondary,
+                ),
+              ),
+            ],
+          ),
+          if (goalHint != null) ...[
+            const SizedBox(height: 5),
+            Text(
+              goalHint,
+              style: GoogleFonts.instrumentSans(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w600,
+                color: p.accent,
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -3071,6 +3729,112 @@ class _HomePageState extends State<HomePage> {
                     height: 1.45,
                     color: p.textPrimary,
                   ),
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    if (topCat != null)
+                      InkWell(
+                        borderRadius: BorderRadius.circular(10),
+                        onTap: () {
+                          HapticFeedback.selectionClick();
+                          if (widget.onOpenCashFlowCategory != null) {
+                            widget.onOpenCashFlowCategory!(topCat.category.id);
+                          } else {
+                            widget.onOpenCashFlow();
+                          }
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 6,
+                          ),
+                          decoration: BoxDecoration(
+                            color: p.cardBg,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: p.accent.withValues(alpha: 0.35),
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.filter_list_rounded,
+                                size: 13,
+                                color: p.accent,
+                              ),
+                              const SizedBox(width: 5),
+                              Text(
+                                tr(
+                                  'Inspect ${AppLocale.instance.categoryLabel(topCat.category.id, topCat.category.name)}',
+                                  'Lihat ${AppLocale.instance.categoryLabel(topCat.category.id, topCat.category.name)}',
+                                ),
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: p.accent,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    InkWell(
+                      borderRadius: BorderRadius.circular(10),
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        if (topCat == null && store.monthlyIncomeRp == 0) {
+                          showTransactionFormSheet(
+                            context,
+                            store: store,
+                            initialType: TransactionType.income,
+                          );
+                        } else {
+                          showBudgetLimitDialog(context, store: store);
+                        }
+                      },
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: p.accent,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              topCat == null && store.monthlyIncomeRp == 0
+                                  ? Icons.add_rounded
+                                  : Icons.tune_rounded,
+                              size: 13,
+                              color: p.isDark
+                                  ? const Color(0xFF121212)
+                                  : Colors.white,
+                            ),
+                            const SizedBox(width: 5),
+                            Text(
+                              topCat == null && store.monthlyIncomeRp == 0
+                                  ? tr('Add Income', 'Tambah Pemasukan')
+                                  : tr('Adjust Budget', 'Atur Budget'),
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                color: p.isDark
+                                    ? const Color(0xFF121212)
+                                    : Colors.white,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -3362,7 +4126,7 @@ class _BalanceSubTile extends StatelessWidget {
   }
 }
 
-class _QuickActionButton extends StatelessWidget {
+class _QuickActionButton extends StatefulWidget {
   final String label;
   final PinotVectorIcon icon;
   final bool isPrimary;
@@ -3380,66 +4144,288 @@ class _QuickActionButton extends StatelessWidget {
   });
 
   @override
+  State<_QuickActionButton> createState() => _QuickActionButtonState();
+}
+
+class _QuickActionButtonState extends State<_QuickActionButton> {
+  bool _pressed = false;
+
+  @override
   Widget build(BuildContext context) {
     final p = PinotPalette.of(context);
-    final fg = isPrimary
+    final fg = widget.isPrimary
         ? (p.isDark ? const Color(0xFF121212) : Colors.white)
         : (p.isDark
-              ? (accentColor == PinotColors.incomeGreen
+              ? (widget.accentColor == PinotColors.incomeGreen
                     ? p.income
-                    : (accentColor == PinotColors.expenseRed
+                    : (widget.accentColor == PinotColors.expenseRed
                           ? p.expense
                           : p.accent))
-              : (accentColor ?? PinotColors.primary));
+              : (widget.accentColor ?? PinotColors.primary));
 
-    return Material(
-      color: isPrimary ? p.accent : p.cardBg,
-      borderRadius: BorderRadius.circular(15),
-      child: InkWell(
-        onTap: onTap,
+    return AnimatedScale(
+      scale: _pressed ? 0.95 : 1.0,
+      duration: const Duration(milliseconds: 110),
+      curve: Curves.easeOutCubic,
+      child: Material(
+        color: widget.isPrimary ? p.accent : p.cardBg,
         borderRadius: BorderRadius.circular(15),
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(15),
-            border: isPrimary ? null : Border.all(color: p.border),
-          ),
-          child: Column(
-            children: [
-              Container(
-                width: 32,
-                height: 32,
-                decoration: BoxDecoration(
-                  color: isPrimary
-                      ? (p.isDark
-                            ? const Color(0xFF121212).withValues(alpha: 0.14)
-                            : Colors.white.withValues(alpha: 0.18))
-                      : (p.isDark
-                            ? p.nestedBg
-                            : (badgeBg ?? PinotColors.lightBlue)),
-                  borderRadius: BorderRadius.circular(10),
+        child: InkWell(
+          onTapDown: (_) => setState(() => _pressed = true),
+          onTapUp: (_) => setState(() => _pressed = false),
+          onTapCancel: () => setState(() => _pressed = false),
+          onTap: () {
+            HapticFeedback.lightImpact();
+            widget.onTap();
+          },
+          borderRadius: BorderRadius.circular(15),
+          child: Container(
+            padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(15),
+              border: widget.isPrimary ? null : Border.all(color: p.border),
+            ),
+            child: Column(
+              children: [
+                Container(
+                  width: 32,
+                  height: 32,
+                  decoration: BoxDecoration(
+                    color: widget.isPrimary
+                        ? (p.isDark
+                              ? const Color(0xFF121212).withValues(alpha: 0.14)
+                              : Colors.white.withValues(alpha: 0.18))
+                        : (p.isDark
+                              ? p.nestedBg
+                              : (widget.badgeBg ?? PinotColors.lightBlue)),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Center(
+                    child: PinotIcon(widget.icon, size: 17, color: fg),
+                  ),
                 ),
-                child: Center(child: PinotIcon(icon, size: 17, color: fg)),
-              ),
-              const SizedBox(height: 7),
-              Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: GoogleFonts.plusJakartaSans(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
-                  color: isPrimary
-                      ? (p.isDark ? const Color(0xFF121212) : Colors.white)
-                      : p.textPrimary,
+                const SizedBox(height: 7),
+                Text(
+                  widget.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: widget.isPrimary
+                        ? (p.isDark ? const Color(0xFF121212) : Colors.white)
+                        : p.textPrimary,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
     );
   }
+}
+
+class _MilestoneCelebrationOverlay extends StatefulWidget {
+  final String goalTitle;
+  final int milestonePercent;
+  final Color accent;
+  final VoidCallback onComplete;
+
+  const _MilestoneCelebrationOverlay({
+    required this.goalTitle,
+    required this.milestonePercent,
+    required this.accent,
+    required this.onComplete,
+  });
+
+  @override
+  State<_MilestoneCelebrationOverlay> createState() =>
+      _MilestoneCelebrationOverlayState();
+}
+
+class _MilestoneCelebrationOverlayState
+    extends State<_MilestoneCelebrationOverlay>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1900),
+    )..forward();
+    _controller.addStatusListener((status) {
+      if (status == AnimationStatus.completed && mounted) {
+        widget.onComplete();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isFull = widget.milestonePercent >= 100;
+    return IgnorePointer(
+      child: AnimatedBuilder(
+        animation: _controller,
+        builder: (context, _) {
+          final t = _controller.value;
+          final fade = t < 0.15
+              ? (t / 0.15)
+              : (t > 0.8 ? (1.0 - (t - 0.8) / 0.2) : 1.0);
+          return Stack(
+            children: [
+              Positioned.fill(
+                child: CustomPaint(
+                  painter: _ConfettiBurstPainter(progress: t),
+                ),
+              ),
+              Positioned(
+                top: MediaQuery.of(context).padding.top + 28,
+                left: 24,
+                right: 24,
+                child: Opacity(
+                  opacity: fade.clamp(0.0, 1.0),
+                  child: Transform.scale(
+                    scale: 0.92 + (0.08 * math.sin(math.min(1.0, t * 4) * math.pi / 2)),
+                    child: Material(
+                      color: Colors.transparent,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 12,
+                        ),
+                        decoration: BoxDecoration(
+                          color: PinotColors.darkNavy,
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(
+                            color: widget.accent.withValues(alpha: 0.8),
+                            width: 1.5,
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: PinotColors.darkNavy.withValues(alpha: 0.28),
+                              blurRadius: 20,
+                              offset: const Offset(0, 10),
+                            ),
+                          ],
+                        ),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 36,
+                              height: 36,
+                              decoration: BoxDecoration(
+                                color: widget.accent.withValues(alpha: 0.2),
+                                shape: BoxShape.circle,
+                              ),
+                              child: Icon(
+                                isFull
+                                    ? Icons.emoji_events_rounded
+                                    : Icons.celebration_rounded,
+                                color: widget.accent,
+                                size: 20,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    isFull
+                                        ? tr(
+                                            'Goal Achieved! 100%',
+                                            'Target Tercapai! 100%',
+                                          )
+                                        : tr(
+                                            'Halfway There! 50% Reached',
+                                            'Setengah Jalan! Tercapai 50%',
+                                          ),
+                                    style: GoogleFonts.plusJakartaSans(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w800,
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    widget.goalTitle,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: GoogleFonts.instrumentSans(
+                                      fontSize: 11.5,
+                                      color: const Color(0xFFCBD5E1),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _ConfettiBurstPainter extends CustomPainter {
+  final double progress;
+
+  _ConfettiBurstPainter({required this.progress});
+
+  static const _colors = [
+    PinotColors.primary,
+    PinotColors.incomeGreen,
+    PinotColors.warningAmber,
+    Color(0xFFEC4899),
+    Color(0xFF0EA5E9),
+  ];
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final origin = Offset(size.width / 2, size.height * 0.22);
+    final opacity = (1.0 - progress).clamp(0.0, 1.0);
+    for (int i = 0; i < 24; i++) {
+      final angle = (i / 24) * math.pi * 2;
+      final speed = 110 + (i % 4) * 45;
+      final dx = math.cos(angle) * speed * progress;
+      final dy =
+          math.sin(angle) * speed * progress + (220 * progress * progress);
+      final paint = Paint()
+        ..color = _colors[i % _colors.length].withValues(alpha: opacity);
+      canvas.save();
+      canvas.translate(origin.dx + dx, origin.dy + dy);
+      canvas.rotate(progress * 6 + i);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          const Rect.fromLTWH(-4, -2.5, 8, 5),
+          const Radius.circular(2),
+        ),
+        paint,
+      );
+      canvas.restore();
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _ConfettiBurstPainter oldDelegate) =>
+      oldDelegate.progress != progress;
 }
 
 class _ComparisonBarRow extends StatelessWidget {

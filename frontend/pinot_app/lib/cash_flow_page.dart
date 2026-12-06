@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import 'app_locale.dart';
@@ -132,15 +133,28 @@ class _CashFlowPageState extends State<CashFlowPage> {
               ),
               const SizedBox(height: 8),
               Expanded(
-                child: filtered.isEmpty
-                    ? _buildEmptyState(context, store)
-                    : ScrollConfiguration(
-                        behavior: ScrollConfiguration.of(
-                          context,
-                        ).copyWith(overscroll: false),
-                        child: ListView.builder(
-                          physics: const ClampingScrollPhysics(),
+                child: RefreshIndicator(
+                  color: PinotPalette.of(context).accent,
+                  onRefresh: () async {
+                    HapticFeedback.lightImpact();
+                    if (store.pendingSyncCount > 0) {
+                      await store.retryPendingSync();
+                    }
+                    await store.refreshFromPythonEngine();
+                  },
+                  child: filtered.isEmpty
+                      ? ListView(
+                          physics: const AlwaysScrollableScrollPhysics(),
                           padding: const EdgeInsets.fromLTRB(20, 4, 20, 28),
+                          children: [_buildEmptyState(context, store)],
+                        )
+                      : ScrollConfiguration(
+                          behavior: ScrollConfiguration.of(
+                            context,
+                          ).copyWith(overscroll: false),
+                          child: ListView.builder(
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            padding: const EdgeInsets.fromLTRB(20, 4, 20, 28),
                         itemCount: grouped.length,
                         itemBuilder: (context, sectionIdx) {
                           final dateLabel = grouped.keys.elementAt(sectionIdx);
@@ -293,6 +307,7 @@ class _CashFlowPageState extends State<CashFlowPage> {
                                               return true;
                                             },
                                             onDismissed: (_) {
+                                              HapticFeedback.mediumImpact();
                                               store.deleteTransaction(tx.id);
                                               ScaffoldMessenger.of(context)
                                                 ..hideCurrentSnackBar()
@@ -300,6 +315,9 @@ class _CashFlowPageState extends State<CashFlowPage> {
                                                   SnackBar(
                                                     behavior: SnackBarBehavior
                                                         .floating,
+                                                    duration: const Duration(
+                                                      seconds: 4,
+                                                    ),
                                                     content: Text(
                                                       tr(
                                                         'Deleted "${tx.title}"',
@@ -309,12 +327,14 @@ class _CashFlowPageState extends State<CashFlowPage> {
                                                     action: SnackBarAction(
                                                       label: tr(
                                                         'Undo',
-                                                        'Batal',
+                                                        'Urungkan',
                                                       ),
-                                                      onPressed: () =>
-                                                          store.addTransaction(
-                                                            tx,
-                                                          ),
+                                                      onPressed: () {
+                                                        HapticFeedback.selectionClick();
+                                                        store.addTransaction(
+                                                          tx,
+                                                        );
+                                                      },
                                                     ),
                                                   ),
                                                 );
@@ -357,6 +377,7 @@ class _CashFlowPageState extends State<CashFlowPage> {
                         },
                       ),
                     ),
+                ),
               ),
             ],
           ),

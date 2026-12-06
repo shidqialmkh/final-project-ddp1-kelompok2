@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import 'app_locale.dart';
@@ -344,7 +345,27 @@ class _MainShellState extends State<MainShell> {
             children: [
               if (_store.hasSyncIssue) _buildSyncStatusBanner(context, p),
               Expanded(
-                child: IndexedStack(index: _currentIndex, children: pages),
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 220),
+                  switchInCurve: Curves.easeOutCubic,
+                  switchOutCurve: Curves.easeInCubic,
+                  transitionBuilder: (child, animation) {
+                    return FadeTransition(
+                      opacity: animation,
+                      child: SlideTransition(
+                        position: Tween<Offset>(
+                          begin: const Offset(0, 0.02),
+                          end: Offset.zero,
+                        ).animate(animation),
+                        child: child,
+                      ),
+                    );
+                  },
+                  child: KeyedSubtree(
+                    key: ValueKey<int>(_currentIndex),
+                    child: pages[_currentIndex],
+                  ),
+                ),
               ),
             ],
           ),
@@ -379,8 +400,12 @@ class _MainShellState extends State<MainShell> {
                 height: 68,
                 elevation: 0,
                 selectedIndex: _currentIndex,
-                onDestinationSelected: (idx) =>
-                    setState(() => _currentIndex = idx),
+                onDestinationSelected: (idx) {
+                  if (idx != _currentIndex) {
+                    HapticFeedback.selectionClick();
+                    setState(() => _currentIndex = idx);
+                  }
+                },
                 destinations: [
                   NavigationDestination(
                     icon: const PinotIcon(

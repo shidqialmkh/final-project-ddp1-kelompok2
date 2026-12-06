@@ -277,10 +277,62 @@ class _TransactionFormSheetState extends State<_TransactionFormSheet> {
     }
   }
 
+  int _evaluateAmountExpression(String raw) {
+    final cleaned = raw
+        .replaceAll(' ', '')
+        .replaceAll('.', '')
+        .replaceAll(',', '')
+        .replaceAll('×', '*')
+        .replaceAll('x', '*')
+        .replaceAll('X', '*');
+    if (cleaned.isEmpty) return 0;
+    final direct = int.tryParse(cleaned);
+    if (direct != null) return direct > 0 ? direct : 0;
+
+    // Parse simple + and - terms, each supporting * multiplication
+    try {
+      final addParts = cleaned.split('+');
+      int total = 0;
+      for (final part in addParts) {
+        if (part.isEmpty) continue;
+        final subParts = part.split('-');
+        for (int i = 0; i < subParts.length; i++) {
+          final term = subParts[i];
+          if (term.isEmpty) continue;
+          int termVal = 1;
+          for (final factor in term.split('*')) {
+            if (factor.isEmpty) continue;
+            final v = int.tryParse(factor);
+            if (v == null) return 0;
+            termVal *= v;
+          }
+          total += (i == 0 ? termVal : -termVal);
+        }
+      }
+      return total > 0 ? total : 0;
+    } catch (_) {
+      return 0;
+    }
+  }
+
+  bool get _hasMathOperator =>
+      RegExp(r'[+\-*×xX]').hasMatch(_amountCtrl.text.trim());
+
+  void _addQuickNominal(int deltaRp) {
+    HapticFeedback.selectionClick();
+    final current = _evaluateAmountExpression(_amountCtrl.text);
+    final next = current + deltaRp;
+    setState(() {
+      _amountCtrl.text = next.toString();
+      _amountCtrl.selection = TextSelection.collapsed(
+        offset: _amountCtrl.text.length,
+      );
+    });
+  }
+
   void _save() {
     if (!_formKey.currentState!.validate()) return;
-    final cleanDigits = _amountCtrl.text.replaceAll(RegExp(r'[^0-9]'), '');
-    final parsedAmount = int.tryParse(cleanDigits) ?? 0;
+    final parsedAmount = _evaluateAmountExpression(_amountCtrl.text);
     if (parsedAmount <= 0) return;
 
     final tx = PinotTransaction(
@@ -478,19 +530,26 @@ class _TransactionFormSheetState extends State<_TransactionFormSheet> {
               ),
               const SizedBox(height: 14),
 
-              _fieldLabel(tr('Amount (IDR)', 'Nominal (Rp)')),
+              _fieldLabel(
+                tr('Amount (IDR · supports + - *)', 'Nominal (Rp · bisa + - *)'),
+              ),
               TextFormField(
                 controller: _amountCtrl,
-                keyboardType: TextInputType.number,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                keyboardType: const TextInputType.numberWithOptions(
+                  signed: false,
+                  decimal: false,
+                ),
+                inputFormatters: [
+                  FilteringTextInputFormatter.allow(RegExp(r'[0-9+\-*×xX ]')),
+                ],
+                onChanged: (_) => setState(() {}),
                 style: GoogleFonts.sourceCodePro(
                   fontSize: 15,
                   fontWeight: FontWeight.w700,
-                  color: PinotColors.darkNavy,
+                  color: p.textPrimary,
                 ),
                 validator: (val) {
-                  final digits = (val ?? '').replaceAll(RegExp(r'[^0-9]'), '');
-                  final parsed = int.tryParse(digits) ?? 0;
+                  final parsed = _evaluateAmountExpression(val ?? '');
                   if (parsed <= 0) {
                     return tr(
                       'Enter a valid Rupiah amount greater than 0',
@@ -500,43 +559,131 @@ class _TransactionFormSheetState extends State<_TransactionFormSheet> {
                   return null;
                 },
                 decoration: _inputDecoration(
-                  hint: '38000',
+                  hint: '38000 atau 25000+13000',
                   prefixText: 'Rp ',
                   vIcon: PinotVectorIcon.walletIncome,
                 ),
               ),
+              if (_hasMathOperator) ...[
+                const SizedBox(height: 6),
+                Builder(
+                  builder: (_) {
+                    final calcVal = _evaluateAmountExpression(_amountCtrl.text);
+                    return Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: p.accentSoftBg,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text(
+                            '= ${formatRupiah(calcVal)}',
+                            style: GoogleFonts.sourceCodePro(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                              color: p.accent,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        if (calcVal > 0)
+                          InkWell(
+                            borderRadius: BorderRadius.circular(8),
+                            onTap: () {
+                              HapticFeedback.selectionClick();
+                              setState(() {
+                                _amountCtrl.text = calcVal.toString();
+                                _amountCtrl.selection = TextSelection.collapsed(
+                                  offset: _amountCtrl.text.length,
+                                );
+                              });
+                            },
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 4,
+                              ),
+                              child: Text(
+                                tr('Apply =', 'Terapkan ='),
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: p.accent,
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    );
+                  },
+                ),
+              ],
               const SizedBox(height: 8),
               Wrap(
                 spacing: 8,
                 runSpacing: 6,
-                children: [25000, 50000, 100000, 250000].map((preset) {
-                  return InkWell(
-                    borderRadius: BorderRadius.circular(20),
-                    onTap: () {
-                      setState(() => _amountCtrl.text = preset.toString());
-                    },
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 5,
+                children: [
+                  ...[10000, 25000, 50000, 100000].map((delta) {
+                    return InkWell(
+                      borderRadius: BorderRadius.circular(20),
+                      onTap: () => _addQuickNominal(delta),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: p.nestedBg,
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(color: p.border),
+                        ),
+                        child: Text(
+                          '+${formatCompactRupiah(delta)}',
+                          style: GoogleFonts.sourceCodePro(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: p.textSecondary,
+                          ),
+                        ),
                       ),
-                      decoration: BoxDecoration(
-                        color: PinotColors.background,
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(color: PinotColors.cardBorder),
-                      ),
-                      child: Text(
-                        formatCompactRupiah(preset),
-                        style: GoogleFonts.sourceCodePro(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          color: PinotColors.slateText,
+                    );
+                  }),
+                  if (_amountCtrl.text.trim().isNotEmpty)
+                    InkWell(
+                      borderRadius: BorderRadius.circular(20),
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        setState(() => _amountCtrl.clear());
+                      },
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: p.expenseSoftBg,
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(
+                            color: p.expense.withValues(alpha: 0.35),
+                          ),
+                        ),
+                        child: Text(
+                          'C',
+                          style: GoogleFonts.sourceCodePro(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                            color: p.expense,
+                          ),
                         ),
                       ),
                     ),
-                  );
-                }).toList(),
+                ],
               ),
+              _buildLiveBudgetImpactPreview(p),
               const SizedBox(height: 16),
 
               Row(
@@ -757,6 +904,109 @@ class _TransactionFormSheetState extends State<_TransactionFormSheet> {
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildLiveBudgetImpactPreview(PinotPalette p) {
+    if (_type != TransactionType.expense) return const SizedBox.shrink();
+    final budget = widget.store.monthlyBudgetRp;
+    if (budget <= 0) return const SizedBox.shrink();
+
+    final parsed = _evaluateAmountExpression(_amountCtrl.text);
+    if (parsed <= 0) return const SizedBox.shrink();
+
+    final isSameSelectedMonth =
+        _selectedDate.year == widget.store.selectedMonth.year &&
+        _selectedDate.month == widget.store.selectedMonth.month;
+    if (!isSameSelectedMonth) return const SizedBox.shrink();
+
+    int baseExpense = widget.store.monthlyExpenseRp;
+    final ex = widget.existing;
+    if (ex != null &&
+        ex.type == TransactionType.expense &&
+        ex.date.year == widget.store.selectedMonth.year &&
+        ex.date.month == widget.store.selectedMonth.month) {
+      baseExpense = (baseExpense - ex.amountRp).clamp(0, 1 << 60);
+    }
+
+    final projectedExpense = baseExpense + parsed;
+    final currentPct = ((baseExpense * 100) / budget).round();
+    final projectedPct = ((projectedExpense * 100) / budget).round();
+    final remainingAfter = budget - projectedExpense;
+    final barColor = projectedPct >= 100
+        ? p.expense
+        : (projectedPct >= 75 ? p.warning : p.accent);
+    final softBg = projectedPct >= 100
+        ? p.expenseSoftBg
+        : (projectedPct >= 75 ? p.warningSoftBg : p.accentSoftBg);
+
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 220),
+      margin: const EdgeInsets.only(top: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: softBg,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: barColor.withValues(alpha: 0.35)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.bolt_rounded, size: 14, color: barColor),
+              const SizedBox(width: 5),
+              Expanded(
+                child: Text(
+                  tr(
+                    'Budget impact: $currentPct% → $projectedPct%',
+                    'Dampak budget: $currentPct% → $projectedPct%',
+                  ),
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w800,
+                    color: p.textPrimary,
+                  ),
+                ),
+              ),
+              Text(
+                remainingAfter >= 0
+                    ? tr(
+                        '${formatCompactRupiah(remainingAfter)} left',
+                        'Sisa ${formatCompactRupiah(remainingAfter)}',
+                      )
+                    : tr(
+                        'Over ${formatCompactRupiah(-remainingAfter)}',
+                        'Lebih ${formatCompactRupiah(-remainingAfter)}',
+                      ),
+                style: GoogleFonts.sourceCodePro(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  color: barColor,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(6),
+            child: TweenAnimationBuilder<double>(
+              tween: Tween(
+                begin: (baseExpense / budget).clamp(0.0, 1.0),
+                end: (projectedExpense / budget).clamp(0.0, 1.0),
+              ),
+              duration: const Duration(milliseconds: 260),
+              curve: Curves.easeOutCubic,
+              builder: (context, value, _) => LinearProgressIndicator(
+                value: value,
+                minHeight: 6,
+                backgroundColor: p.cardBg.withValues(alpha: 0.75),
+                valueColor: AlwaysStoppedAnimation<Color>(barColor),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -2040,17 +2290,29 @@ Future<void> confirmDeleteTransaction(
   );
 
   if (confirmed == true && context.mounted) {
+    HapticFeedback.mediumImpact();
     store.deleteTransaction(tx.id);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        behavior: SnackBarBehavior.floating,
-        backgroundColor: PinotColors.darkNavy,
-        content: Text(
-          tr('Deleted "${tx.title}"', '"${tx.title}" dihapus'),
-          style: GoogleFonts.instrumentSans(fontSize: 13),
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          duration: const Duration(seconds: 4),
+          backgroundColor: PinotColors.darkNavy,
+          content: Text(
+            tr('Deleted "${tx.title}"', '"${tx.title}" dihapus'),
+            style: GoogleFonts.instrumentSans(fontSize: 13),
+          ),
+          action: SnackBarAction(
+            label: tr('Undo', 'Urungkan'),
+            textColor: PinotColors.secondaryBlue,
+            onPressed: () {
+              HapticFeedback.selectionClick();
+              store.addTransaction(tx);
+            },
+          ),
         ),
-      ),
-    );
+      );
   }
 }
 
