@@ -15,12 +15,11 @@ class PythonApiException implements Exception {
   String toString() => message;
 }
 
-/// Desktop & Mobile adapter: communicates directly with the PINOT Python Engine
-/// (`python3 backend/cashflow_api.py` on port 8050) and holds the active session
-/// token in memory.
+/// Desktop & Mobile adapter: communicates with the PINOT Python API and holds
+/// the active session token in memory.
 class PinotPersistenceAdapter {
   static String get _host => Platform.isAndroid ? '10.0.2.2' : '127.0.0.1';
-  static String get baseUrl => 'http://$_host:8050';
+  static String get baseUrl => 'http://$_host:5001';
 
   bool get _isRunningFlutterTest =>
       Platform.environment.containsKey('FLUTTER_TEST');

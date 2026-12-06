@@ -64,10 +64,10 @@ class PinotPersistenceAdapter {
     try {
       final host = _jsHostname?.toDart.trim() ?? '';
       if (host.isNotEmpty && host != 'localhost') {
-        return 'http://$host:8050';
+        return 'http://$host:5001';
       }
     } catch (_) {}
-    return 'http://127.0.0.1:8050';
+    return 'http://127.0.0.1:5001';
   }
   static const String _storageKey = 'pinot_kelompok2_cashflow_v1';
   static const String _pendingSyncPrefix = 'pinot_kelompok2_pending_sync_v1_';

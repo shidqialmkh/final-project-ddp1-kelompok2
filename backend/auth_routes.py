@@ -1,11 +1,18 @@
-"""Flask routes backed by the same PINOT authentication store as the core API."""
+"""Flask routes backed by the same PINOT account and data stores as the core API."""
+
+from datetime import datetime
 
 from flask import Blueprint, jsonify, request
 
-from backend.cashflow_api import CashFlowRepository, DEFAULT_DB_PATH
+from backend.cashflow_api import (
+    CashFlowRepository,
+    DEFAULT_DB_PATH,
+    user_repository_for,
+)
 
 
 auth_bp = Blueprint("auth", __name__, url_prefix="/api/auth")
+api_bp = Blueprint("api", __name__, url_prefix="/api")
 auth_repository: CashFlowRepository | None = None
 
 
@@ -19,6 +26,90 @@ def _repository() -> CashFlowRepository:
 def _bearer_token() -> str:
     scheme, _, token = request.headers.get("Authorization", "").partition(" ")
     return token.strip() if scheme.lower() == "bearer" else ""
+
+
+@api_bp.get("/bootstrap")
+def bootstrap():
+    repository = _repository()
+    user = repository.get_session_user(_bearer_token())
+    if user is None:
+        return jsonify(success=False, message="Please sign in to continue."), 401
+
+    now = datetime.now()
+    year = request.args.get("year", default=now.year, type=int)
+    month = request.args.get("month", default=now.month, type=int)
+    if year is None or month is None or not 1 <= month <= 12:
+        return jsonify(success=False, message="Invalid year or month."), 400
+    period = request.args.get("period", default="weekly")
+
+    account_repository = user_repository_for(repository, user)
+    return jsonify(
+        account_repository.build_bootstrap_payload(year, month, period=period)
+    )
+
+
+@api_bp.route("/profile", methods=["GET", "POST", "PUT"])
+def profile():
+    repository = _repository()
+    user = repository.get_session_user(_bearer_token())
+    if user is None:
+        return jsonify(success=False, message="Please sign in to continue."), 401
+
+    if request.method == "GET":
+        return jsonify(success=True, user=user), 200
+
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify(success=False, message="A valid JSON object is required."), 400
+    if "user_id" in data:
+        return jsonify(success=False, message="User ID cannot be changed."), 400
+
+    if request.method == "POST":
+        if "preferences" in data and not isinstance(data["preferences"], dict):
+            return jsonify(success=False, message="Preferences must be an object."), 400
+        if "alert_thresholds" in data and not isinstance(
+            data["alert_thresholds"], list
+        ):
+            return jsonify(success=False, message="Alert thresholds must be a list."), 400
+        monthly_budget = data.get("monthly_budget_rp")
+        if monthly_budget is not None and (
+            not isinstance(monthly_budget, int) or monthly_budget < 0
+        ):
+            return jsonify(success=False, message="Monthly budget must be non-negative."), 400
+
+        account_repository = user_repository_for(repository, user)
+        if "user_name" in data:
+            account_repository.set_user_name(str(data["user_name"]))
+        if monthly_budget is not None:
+            account_repository.set_monthly_budget(monthly_budget)
+        if "alert_thresholds" in data:
+            account_repository.set_alert_thresholds(data["alert_thresholds"])
+        if "preferences" in data:
+            account_repository.update_preferences(data["preferences"])
+        return jsonify(
+            success=True,
+            user_name=account_repository.get_user_name(),
+            monthly_budget_rp=account_repository.get_monthly_budget(),
+            alert_thresholds=account_repository.get_alert_thresholds(),
+            preferences=account_repository.get_preferences(),
+        ), 200
+
+    full_name = data.get("full_name")
+    email = data.get("email")
+    if not isinstance(full_name, str) or not isinstance(email, str):
+        return jsonify(success=False, message="Name and email are required."), 400
+
+    try:
+        updated_user = repository.update_account_profile(
+            str(user["id"]), full_name, email
+        )
+    except ValueError as exc:
+        return jsonify(success=False, message=str(exc)), 400
+
+    user_repository_for(repository, updated_user).set_user_name(
+        str(updated_user["full_name"])
+    )
+    return jsonify(success=True, user=updated_user), 200
 
 
 @auth_bp.post("/register")

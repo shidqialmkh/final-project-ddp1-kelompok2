@@ -236,10 +236,7 @@ class _TransactionFormSheetState extends State<_TransactionFormSheet> {
                             color: c,
                             shape: BoxShape.circle,
                             border: active
-                                ? Border.all(
-                                    color: dp.textPrimary,
-                                    width: 2.5,
-                                  )
+                                ? Border.all(color: dp.textPrimary, width: 2.5)
                                 : null,
                           ),
                           child: active
@@ -352,9 +349,7 @@ class _TransactionFormSheetState extends State<_TransactionFormSheet> {
     if (parsedAmount <= 0) return;
 
     final tx = PinotTransaction(
-      id:
-          widget.existing?.id ??
-          'tx_${DateTime.now().microsecondsSinceEpoch}',
+      id: widget.existing?.id ?? 'tx_${DateTime.now().microsecondsSinceEpoch}',
       title: _titleCtrl.text.trim(),
       amountRp: parsedAmount,
       type: _type,
@@ -450,9 +445,7 @@ class _TransactionFormSheetState extends State<_TransactionFormSheet> {
                   decoration: BoxDecoration(
                     color: p.accentSoftBg,
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: p.accent.withValues(alpha: 0.4),
-                    ),
+                    border: Border.all(color: p.accent.withValues(alpha: 0.4)),
                   ),
                   child: Row(
                     children: [
@@ -510,7 +503,10 @@ class _TransactionFormSheetState extends State<_TransactionFormSheet> {
 
               _fieldLabel(
                 _type == TransactionType.expense
-                    ? tr('Merchant / Expense Title', 'Merchant / Nama Pengeluaran')
+                    ? tr(
+                        'Merchant / Expense Title',
+                        'Merchant / Nama Pengeluaran',
+                      )
                     : tr('Income Source', 'Sumber Pemasukan'),
               ),
               TextFormField(
@@ -521,7 +517,10 @@ class _TransactionFormSheetState extends State<_TransactionFormSheet> {
                 ),
                 validator: (val) {
                   if (val == null || val.trim().isEmpty) {
-                    return tr('Title cannot be empty', 'Judul tidak boleh kosong');
+                    return tr(
+                      'Title cannot be empty',
+                      'Judul tidak boleh kosong',
+                    );
                   }
                   return null;
                 },
@@ -541,7 +540,10 @@ class _TransactionFormSheetState extends State<_TransactionFormSheet> {
               const SizedBox(height: 14),
 
               _fieldLabel(
-                tr('Amount (IDR · supports + - *)', 'Nominal (Rp · bisa + - *)'),
+                tr(
+                  'Amount (IDR · supports + - *)',
+                  'Nominal (Rp · bisa + - *)',
+                ),
               ),
               TextFormField(
                 controller: _amountCtrl,
@@ -850,8 +852,9 @@ class _TransactionFormSheetState extends State<_TransactionFormSheet> {
                                     (m) => DropdownMenuItem(
                                       value: m,
                                       child: Text(
-                                        AppLocale.instance
-                                            .paymentMethodLabel(m),
+                                        AppLocale.instance.paymentMethodLabel(
+                                          m,
+                                        ),
                                       ),
                                     ),
                                   )
@@ -1132,10 +1135,7 @@ class _TransactionFormSheetState extends State<_TransactionFormSheet> {
       ),
       focusedErrorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(11),
-        borderSide: BorderSide(
-          color: p.expense,
-          width: 1.5,
-        ),
+        borderSide: BorderSide(color: p.expense, width: 1.5),
       ),
     );
   }
@@ -1178,425 +1178,757 @@ Future<void> showQrisScannerSheet(
   Map<String, dynamic>? scannedDraft;
   String selectedDraftCategoryId = 'transfer';
 
-  final chosen =
-      await showModalBottomSheet<
-        ({String title, int amount, String category, String method})
-      >(
-        context: context,
-        isScrollControlled: true,
-        backgroundColor: Colors.transparent,
-        builder: (ctx) {
-          return StatefulBuilder(
-            builder: (ctx, setSheetState) {
-              Future<void> processPickedReceipt(
-                Map<String, String>? picked,
-              ) async {
-                if (picked == null) return;
-                final fileName = picked['filename'] ?? 'receipt.png';
-                final b64 = picked['base64'] ?? '';
-                if (b64.isEmpty) {
-                  setSheetState(() {
-                    scanError = tr(
-                      'Selected file is empty. Try another image/PDF or enter the transaction manually.',
-                      'File yang dipilih kosong. Coba gambar/PDF lain atau masukkan transaksi secara manual.',
-                    );
-                  });
-                  return;
-                }
+  final chosen = await showModalBottomSheet<({String title, int amount, String category, String method})>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: Colors.transparent,
+    builder: (ctx) {
+      return StatefulBuilder(
+        builder: (ctx, setSheetState) {
+          Future<void> processPickedReceipt(Map<String, String>? picked) async {
+            if (picked == null) return;
+            final fileName = picked['filename'] ?? 'receipt.png';
+            final b64 = picked['base64'] ?? '';
+            if (b64.isEmpty) {
+              setSheetState(() {
+                scanError = tr(
+                  'Selected file is empty. Try another image/PDF or enter the transaction manually.',
+                  'File yang dipilih kosong. Coba gambar/PDF lain atau masukkan transaksi secara manual.',
+                );
+              });
+              return;
+            }
 
-                Uint8List? decodedImg;
-                if (!fileName.toLowerCase().endsWith('.pdf')) {
-                  try {
-                    decodedImg = base64Decode(b64);
-                  } catch (_) {}
-                }
+            Uint8List? decodedImg;
+            if (!fileName.toLowerCase().endsWith('.pdf')) {
+              try {
+                decodedImg = base64Decode(b64);
+              } catch (_) {}
+            }
 
-                setSheetState(() {
-                  isScanningFile = true;
-                  scanError = null;
-                  uploadedFileName = fileName;
-                  previewImageBytes = decodedImg;
-                });
+            setSheetState(() {
+              isScanningFile = true;
+              scanError = null;
+              uploadedFileName = fileName;
+              previewImageBytes = decodedImg;
+            });
 
-                try {
-                  final res = await store.scanReceiptFile(
-                    filename: fileName,
-                    fileBase64: b64,
-                    autoSave: autoSaveToExpense,
-                    autoSaveMinConfidence: 0.58,
-                  );
-                  final draft =
-                      (res['draft'] as Map?)?.cast<String, dynamic>() ??
-                      <String, dynamic>{};
-                  final detectedCatId =
-                      (draft['category_id'] ?? 'transfer').toString();
-
-                  if (!ctx.mounted) return;
-
-                  if (res['saved_transaction'] != null) {
-                    final savedTitle =
-                        (draft['title'] ?? tr('Receipt', 'Bukti Transaksi'))
-                            .toString();
-                    final savedAmount =
-                        (draft['amount_rp'] as num?)?.toInt() ?? 0;
-                    final cat = store.getCategoryById(detectedCatId);
-                    final catName = AppLocale.instance.categoryLabel(
-                      cat.id,
-                      cat.name,
-                    );
-                    Navigator.pop(ctx);
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          backgroundColor: PinotColors.incomeDark,
-                          content: Text(
-                            tr(
-                              'Auto-logged to $catName: $savedTitle · -${formatRupiah(savedAmount)}',
-                              'Otomatis masuk $catName: $savedTitle · -${formatRupiah(savedAmount)}',
-                            ),
-                          ),
-                        ),
-                      );
-                    }
-                    return;
-                  }
-
-                  draftTitleCtrl.text =
-                      (draft['title'] ?? '').toString().trim();
-                  final detectedAmt =
-                      (draft['amount_rp'] as num?)?.toInt() ?? 0;
-                  draftAmountCtrl.text =
-                      detectedAmt > 0 ? detectedAmt.toString() : '';
-
-                  setSheetState(() {
-                    isScanningFile = false;
-                    scannedDraft = draft;
-                    selectedDraftCategoryId = detectedCatId;
-                  });
-                } on PythonApiException catch (e) {
-                  if (!ctx.mounted) return;
-                  setSheetState(() {
-                    isScanningFile = false;
-                    scannedDraft = null;
-                    scanError = e.message;
-                  });
-                } catch (_) {
-                  if (!ctx.mounted) return;
-                  setSheetState(() {
-                    isScanningFile = false;
-                    scannedDraft = null;
-                    scanError = tr(
-                      'Could not read receipt text. Ensure the image is clear or enter the transaction manually.',
-                      'Gagal membaca teks struk/bukti transaksi. Pastikan gambar terlihat jelas atau masukkan transaksi secara manual.',
-                    );
-                  });
-                }
-              }
-
-              final expenseCategories = store.categoriesByType(
-                TransactionType.expense,
+            try {
+              final res = await store.scanReceiptFile(
+                filename: fileName,
+                fileBase64: b64,
+                autoSave: autoSaveToExpense,
+                autoSaveMinConfidence: 0.58,
               );
-              final p = PinotPalette.of(ctx);
-              final inset = MediaQuery.of(ctx).viewInsets.bottom;
-              return Container(
-                padding: EdgeInsets.fromLTRB(20, 14, 20, inset + 22),
-                decoration: BoxDecoration(
-                  color: p.modalBg,
-                  borderRadius: const BorderRadius.vertical(
-                    top: Radius.circular(24),
-                  ),
-                ),
-                child: SingleChildScrollView(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Center(
-                        child: Container(
-                          width: 42,
-                          height: 4,
-                          decoration: BoxDecoration(
-                            color: p.border,
-                            borderRadius: BorderRadius.circular(4),
-                          ),
+              final draft =
+                  (res['draft'] as Map?)?.cast<String, dynamic>() ??
+                  <String, dynamic>{};
+              final detectedCatId = (draft['category_id'] ?? 'transfer')
+                  .toString();
+
+              if (!ctx.mounted) return;
+
+              if (res['saved_transaction'] != null) {
+                final savedTitle =
+                    (draft['title'] ?? tr('Receipt', 'Bukti Transaksi'))
+                        .toString();
+                final savedAmount = (draft['amount_rp'] as num?)?.toInt() ?? 0;
+                final cat = store.getCategoryById(detectedCatId);
+                final catName = AppLocale.instance.categoryLabel(
+                  cat.id,
+                  cat.name,
+                );
+                Navigator.pop(ctx);
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      backgroundColor: PinotColors.incomeDark,
+                      content: Text(
+                        tr(
+                          'Auto-logged to $catName: $savedTitle · -${formatRupiah(savedAmount)}',
+                          'Otomatis masuk $catName: $savedTitle · -${formatRupiah(savedAmount)}',
                         ),
                       ),
-                      const SizedBox(height: 16),
-                      Row(
-                        children: [
-                          PinotIconBadge(
-                            icon: PinotVectorIcon.qrisScan,
-                            iconColor: p.accent,
-                            backgroundColor: p.accentSoftBg,
-                            boxSize: 38,
-                            iconSize: 18,
+                    ),
+                  );
+                }
+                return;
+              }
+
+              draftTitleCtrl.text = (draft['title'] ?? '').toString().trim();
+              final detectedAmt = (draft['amount_rp'] as num?)?.toInt() ?? 0;
+              draftAmountCtrl.text = detectedAmt > 0
+                  ? detectedAmt.toString()
+                  : '';
+
+              setSheetState(() {
+                isScanningFile = false;
+                scannedDraft = draft;
+                selectedDraftCategoryId = detectedCatId;
+              });
+            } on PythonApiException catch (e) {
+              if (!ctx.mounted) return;
+              setSheetState(() {
+                isScanningFile = false;
+                scannedDraft = null;
+                scanError = e.message;
+              });
+            } catch (_) {
+              if (!ctx.mounted) return;
+              setSheetState(() {
+                isScanningFile = false;
+                scannedDraft = null;
+                scanError = tr(
+                  'Could not read receipt text. Ensure the image is clear or enter the transaction manually.',
+                  'Gagal membaca teks struk/bukti transaksi. Pastikan gambar terlihat jelas atau masukkan transaksi secara manual.',
+                );
+              });
+            }
+          }
+
+          final expenseCategories = store.categoriesByType(
+            TransactionType.expense,
+          );
+          final p = PinotPalette.of(ctx);
+          final inset = MediaQuery.of(ctx).viewInsets.bottom;
+          return Container(
+            padding: EdgeInsets.fromLTRB(20, 14, 20, inset + 22),
+            decoration: BoxDecoration(
+              color: p.modalBg,
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(24),
+              ),
+            ),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 42,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: p.border,
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      PinotIconBadge(
+                        icon: PinotVectorIcon.qrisScan,
+                        iconColor: p.accent,
+                        backgroundColor: p.accentSoftBg,
+                        boxSize: 38,
+                        iconSize: 18,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              tr(
+                                'Scan Receipt, QRIS & Transfer Proof',
+                                'Scan Struk, QRIS & Bukti Transfer',
+                              ),
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w800,
+                                color: p.textPrimary,
+                              ),
+                            ),
+                            Text(
+                              tr(
+                                'Snap a printed receipt or upload a QRIS / transfer screenshot',
+                                'Foto struk belanja kasir atau upload screenshot transfer & QRIS',
+                              ),
+                              style: GoogleFonts.instrumentSans(
+                                fontSize: 11,
+                                color: p.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+
+                  // SCAN CAMERA + UPLOAD CARD
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: p.accentSoftBg,
+                      borderRadius: BorderRadius.circular(15),
+                      border: Border.all(
+                        color: p.accent.withValues(alpha: 0.35),
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    tr(
+                                      'Auto-log to Expenses',
+                                      'Langsung catat ke Pengeluaran',
+                                    ),
+                                    style: GoogleFonts.plusJakartaSans(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                      color: PinotPalette.of(ctx).textPrimary,
+                                    ),
+                                  ),
+                                  Text(
+                                    autoSaveToExpense
+                                        ? tr(
+                                            'Saves automatically when merchant/category is recognized',
+                                            'Otomatis simpan jika toko/kategori dikenali',
+                                          )
+                                        : tr(
+                                            'Preview and confirm category before saving',
+                                            'Tampilkan pratinjau & pilih kategori dulu',
+                                          ),
+                                    style: GoogleFonts.instrumentSans(
+                                      fontSize: 10.5,
+                                      color: PinotColors.slateText,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Switch(
+                              value: autoSaveToExpense,
+                              activeThumbColor: PinotColors.primary,
+                              onChanged: isScanningFile
+                                  ? null
+                                  : (val) {
+                                      setSheetState(() {
+                                        autoSaveToExpense = val;
+                                      });
+                                    },
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        if (isScanningFile)
+                          Container(
+                            width: double.infinity,
+                            height: 46,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: PinotColors.primary.withValues(
+                                alpha: 0.12,
+                              ),
+                              borderRadius: BorderRadius.circular(11),
+                            ),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: PinotColors.primary,
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Text(
+                                  tr(
+                                    'Reading Receipt / Payment Proof...',
+                                    'Membaca Struk / Bukti Transaksi...',
+                                  ),
+                                  style: GoogleFonts.plusJakartaSans(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    color: PinotColors.primary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          )
+                        else
+                          Row(
+                            children: [
+                              Expanded(
+                                child: SizedBox(
+                                  height: 46,
+                                  child: ElevatedButton.icon(
+                                    onPressed: () async {
+                                      final captured = await store
+                                          .captureReceiptCamera();
+                                      await processPickedReceipt(captured);
+                                    },
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: PinotColors.primary,
+                                      foregroundColor: Colors.white,
+                                      elevation: 0,
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                      ),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(11),
+                                      ),
+                                    ),
+                                    icon: const Icon(
+                                      Icons.camera_alt_rounded,
+                                      size: 17,
+                                    ),
+                                    label: Text(
+                                      tr('Scan Receipt', 'Scan Struk'),
+                                      style: GoogleFonts.plusJakartaSans(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: SizedBox(
+                                  height: 46,
+                                  child: OutlinedButton.icon(
+                                    onPressed: () async {
+                                      final picked = await store
+                                          .pickReceiptFile();
+                                      await processPickedReceipt(picked);
+                                    },
+                                    style: OutlinedButton.styleFrom(
+                                      backgroundColor: PinotPalette.of(ctx)
+                                          .nestedBg,
+                                      foregroundColor: PinotPalette.of(ctx)
+                                          .accent,
+                                      side: BorderSide(
+                                        color: PinotPalette.of(ctx).accent,
+                                      ),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                      ),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(11),
+                                      ),
+                                    ),
+                                    icon: const Icon(
+                                      Icons.upload_file_rounded,
+                                      size: 17,
+                                    ),
+                                    label: Text(
+                                      tr('Upload Proof', 'Upload Bukti'),
+                                      style: GoogleFonts.plusJakartaSans(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
-                          const SizedBox(width: 10),
-                          Expanded(
+                        if (scanError != null) ...[
+                          const SizedBox(height: 10),
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: p.expenseSoftBg,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: p.expense.withValues(alpha: 0.4),
+                              ),
+                            ),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  tr(
-                                    'Scan Receipt, QRIS & Transfer Proof',
-                                    'Scan Struk, QRIS & Bukti Transfer',
-                                  ),
-                                  style: GoogleFonts.plusJakartaSans(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w800,
-                                    color: p.textPrimary,
+                                  scanError!,
+                                  style: GoogleFonts.instrumentSans(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: p.isDark
+                                        ? p.expense
+                                        : PinotColors.expenseDark,
                                   ),
                                 ),
-                                Text(
-                                  tr(
-                                    'Snap a printed receipt or upload a QRIS / transfer screenshot',
-                                    'Foto struk belanja kasir atau upload screenshot transfer & QRIS',
-                                  ),
-                                  style: GoogleFonts.instrumentSans(
-                                    fontSize: 11,
-                                    color: p.textSecondary,
+                                const SizedBox(height: 8),
+                                Align(
+                                  alignment: Alignment.centerRight,
+                                  child: TextButton.icon(
+                                    onPressed: () {
+                                      openManualAfterClose = true;
+                                      Navigator.pop(ctx);
+                                    },
+                                    style: TextButton.styleFrom(
+                                      foregroundColor: p.accent,
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 4,
+                                      ),
+                                      minimumSize: const Size(0, 30),
+                                    ),
+                                    icon: const Icon(
+                                      Icons.edit_note_rounded,
+                                      size: 16,
+                                    ),
+                                    label: Text(
+                                      tr('Enter Manually', 'Input Manual'),
+                                      style: GoogleFonts.plusJakartaSans(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
                                   ),
                                 ),
                               ],
                             ),
                           ),
                         ],
-                      ),
-                      const SizedBox(height: 16),
-
-                      // SCAN CAMERA + UPLOAD CARD
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: p.accentSoftBg,
-                          borderRadius: BorderRadius.circular(15),
-                          border: Border.all(
-                            color: p.accent.withValues(alpha: 0.35),
-                          ),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        tr(
-                                          'Auto-log to Expenses',
-                                          'Langsung catat ke Pengeluaran',
-                                        ),
-                                        style: GoogleFonts.plusJakartaSans(
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.w700,
-                                          color: PinotPalette.of(ctx).textPrimary,
-                                        ),
-                                      ),
-                                      Text(
-                                        autoSaveToExpense
-                                            ? tr(
-                                                'Saves automatically when merchant/category is recognized',
-                                                'Otomatis simpan jika toko/kategori dikenali',
-                                              )
-                                            : tr(
-                                                'Preview and confirm category before saving',
-                                                'Tampilkan pratinjau & pilih kategori dulu',
-                                              ),
-                                        style: GoogleFonts.instrumentSans(
-                                          fontSize: 10.5,
-                                          color: PinotColors.slateText,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                Switch(
-                                  value: autoSaveToExpense,
-                                  activeThumbColor: PinotColors.primary,
-                                  onChanged: isScanningFile
-                                      ? null
-                                      : (val) {
-                                          setSheetState(() {
-                                            autoSaveToExpense = val;
-                                          });
-                                        },
-                                ),
-                              ],
+                        if (scannedDraft != null && !isScanningFile) ...[
+                          const SizedBox(height: 12),
+                          Container(
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: p.cardBg,
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(color: p.border),
                             ),
-                            const SizedBox(height: 10),
-                            if (isScanningFile)
-                              Container(
-                                width: double.infinity,
-                                height: 46,
-                                alignment: Alignment.center,
-                                decoration: BoxDecoration(
-                                  color: PinotColors.primary.withValues(
-                                    alpha: 0.12,
-                                  ),
-                                  borderRadius: BorderRadius.circular(11),
-                                ),
-                                child: Row(
-                                  mainAxisAlignment: MainAxisAlignment.center,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
                                   children: [
-                                    const SizedBox(
-                                      width: 16,
-                                      height: 16,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                        color: PinotColors.primary,
+                                    if (previewImageBytes != null) ...[
+                                      ClipRRect(
+                                        borderRadius: BorderRadius.circular(8),
+                                        child: Image.memory(
+                                          previewImageBytes!,
+                                          width: 44,
+                                          height: 44,
+                                          fit: BoxFit.cover,
+                                        ),
                                       ),
-                                    ),
-                                    const SizedBox(width: 10),
-                                    Text(
-                                      tr(
-                                        'Reading Receipt / Payment Proof...',
-                                        'Membaca Struk / Bukti Transaksi...',
-                                      ),
-                                      style: GoogleFonts.plusJakartaSans(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w700,
-                                        color: PinotColors.primary,
+                                      const SizedBox(width: 10),
+                                    ],
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            tr(
+                                              'Review & Correct OCR Result',
+                                              'Tinjau & Koreksi Hasil OCR',
+                                            ),
+                                            style: GoogleFonts.plusJakartaSans(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w800,
+                                              color: p.textPrimary,
+                                            ),
+                                          ),
+                                          Text(
+                                            '${AppLocale.instance.paymentMethodLabel((scannedDraft!['payment_method'] ?? 'QRIS').toString())} · ${uploadedFileName ?? ''}',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: GoogleFonts.instrumentSans(
+                                              fontSize: 10.5,
+                                              color: p.textSecondary,
+                                            ),
+                                          ),
+                                        ],
                                       ),
                                     ),
                                   ],
                                 ),
-                              )
-                            else
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: SizedBox(
-                                      height: 46,
-                                      child: ElevatedButton.icon(
-                                        onPressed: () async {
-                                          final captured =
-                                              await store
-                                                  .captureReceiptCamera();
-                                          await processPickedReceipt(captured);
-                                        },
-                                        style: ElevatedButton.styleFrom(
-                                          backgroundColor: PinotColors.primary,
-                                          foregroundColor: Colors.white,
-                                          elevation: 0,
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 10,
-                                          ),
-                                          shape: RoundedRectangleBorder(
-                                            borderRadius: BorderRadius.circular(
-                                              11,
-                                            ),
-                                          ),
-                                        ),
-                                        icon: const Icon(
-                                          Icons.camera_alt_rounded,
-                                          size: 17,
-                                        ),
-                                        label: Text(
-                                          tr('Scan Receipt', 'Scan Struk'),
-                                          style: GoogleFonts.plusJakartaSans(
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.w700,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: SizedBox(
-                                      height: 46,
-                                      child: OutlinedButton.icon(
-                                        onPressed: () async {
-                                          final picked =
-                                              await store.pickReceiptFile();
-                                          await processPickedReceipt(picked);
-                                        },
-                                        style: OutlinedButton.styleFrom(
-                                          backgroundColor:
-                                              PinotPalette.of(ctx).nestedBg,
-                                          foregroundColor:
-                                              PinotPalette.of(ctx).accent,
-                                          side: BorderSide(
-                                            color: PinotPalette.of(ctx).accent,
-                                          ),
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 10,
-                                          ),
-                                          shape: RoundedRectangleBorder(
-                                            borderRadius: BorderRadius.circular(
-                                              11,
-                                            ),
-                                          ),
-                                        ),
-                                        icon: const Icon(
-                                          Icons.upload_file_rounded,
-                                          size: 17,
-                                        ),
-                                        label: Text(
-                                          tr('Upload Proof', 'Upload Bukti'),
-                                          style: GoogleFonts.plusJakartaSans(
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.w700,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            if (scanError != null) ...[
-                              const SizedBox(height: 10),
-                              Container(
-                                width: double.infinity,
-                                padding: const EdgeInsets.all(10),
-                                decoration: BoxDecoration(
-                                  color: p.expenseSoftBg,
-                                  borderRadius: BorderRadius.circular(10),
-                                  border: Border.all(
-                                    color: p.expense.withValues(alpha: 0.4),
+                                const SizedBox(height: 10),
+                                Text(
+                                  tr('Merchant / Title', 'Merchant / Judul'),
+                                  style: GoogleFonts.plusJakartaSans(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: p.textSecondary,
                                   ),
                                 ),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                const SizedBox(height: 4),
+                                TextField(
+                                  controller: draftTitleCtrl,
+                                  style: GoogleFonts.instrumentSans(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: p.textPrimary,
+                                  ),
+                                  decoration: InputDecoration(
+                                    isDense: true,
+                                    filled: true,
+                                    fillColor: p.nestedBg,
+                                    hintText: tr(
+                                      'Enter merchant name',
+                                      'Masukkan nama merchant',
+                                    ),
+                                    contentPadding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 9,
+                                    ),
+                                    border: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(9),
+                                      borderSide: BorderSide(color: p.border),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                Text(
+                                  tr('Amount (IDR)', 'Nominal (Rp)'),
+                                  style: GoogleFonts.plusJakartaSans(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: p.textSecondary,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                TextField(
+                                  controller: draftAmountCtrl,
+                                  keyboardType: TextInputType.number,
+                                  inputFormatters: [
+                                    FilteringTextInputFormatter.digitsOnly,
+                                  ],
+                                  style: GoogleFonts.sourceCodePro(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                    color: p.textPrimary,
+                                  ),
+                                  decoration: InputDecoration(
+                                    isDense: true,
+                                    prefixText: 'Rp ',
+                                    filled: true,
+                                    fillColor: p.nestedBg,
+                                    hintText: '25000',
+                                    contentPadding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 9,
+                                    ),
+                                    border: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(9),
+                                      borderSide: BorderSide(color: p.border),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 10),
+                                Text(
+                                  tr(
+                                    'Category (tap to change):',
+                                    'Kategori (ketuk untuk ubah):',
+                                  ),
+                                  style: GoogleFonts.plusJakartaSans(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: p.textSecondary,
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                Wrap(
+                                  spacing: 6,
+                                  runSpacing: 6,
+                                  children: expenseCategories.map((cat) {
+                                    final selected =
+                                        cat.id == selectedDraftCategoryId;
+                                    return InkWell(
+                                      onTap: () {
+                                        setSheetState(() {
+                                          selectedDraftCategoryId = cat.id;
+                                        });
+                                      },
+                                      borderRadius: BorderRadius.circular(18),
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 9,
+                                          vertical: 5,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: selected
+                                              ? cat.color.withValues(
+                                                  alpha: 0.14,
+                                                )
+                                              : p.nestedBg,
+                                          borderRadius: BorderRadius.circular(
+                                            18,
+                                          ),
+                                          border: Border.all(
+                                            color: selected
+                                                ? cat.color
+                                                : p.border,
+                                            width: selected ? 1.4 : 1,
+                                          ),
+                                        ),
+                                        child: Text(
+                                          AppLocale.instance.categoryLabel(
+                                            cat.id,
+                                            cat.name,
+                                          ),
+                                          style: GoogleFonts.plusJakartaSans(
+                                            fontSize: 10.5,
+                                            fontWeight: selected
+                                                ? FontWeight.w800
+                                                : FontWeight.w600,
+                                            color: selected
+                                                ? cat.color
+                                                : p.textPrimary,
+                                          ),
+                                        ),
+                                      ),
+                                    );
+                                  }).toList(),
+                                ),
+                                const SizedBox(height: 12),
+                                Row(
                                   children: [
-                                    Text(
-                                      scanError!,
-                                      style: GoogleFonts.instrumentSans(
-                                        fontSize: 11.5,
-                                        fontWeight: FontWeight.w600,
-                                        color: p.isDark
-                                            ? p.expense
-                                            : PinotColors.expenseDark,
+                                    Expanded(
+                                      child: OutlinedButton(
+                                        onPressed: () {
+                                          final editedTitle = draftTitleCtrl
+                                              .text
+                                              .trim();
+                                          final editedAmount =
+                                              int.tryParse(
+                                                draftAmountCtrl.text.replaceAll(
+                                                  RegExp(r'[^0-9]'),
+                                                  '',
+                                                ),
+                                              ) ??
+                                              0;
+                                          Navigator.pop(ctx, (
+                                            title: editedTitle.isNotEmpty
+                                                ? editedTitle
+                                                : (scannedDraft!['title'] ??
+                                                          tr(
+                                                            'Receipt',
+                                                            'Bukti Transaksi',
+                                                          ))
+                                                      .toString(),
+                                            amount: editedAmount > 0
+                                                ? editedAmount
+                                                : ((scannedDraft!['amount_rp']
+                                                              as num?)
+                                                          ?.toInt() ??
+                                                      25000),
+                                            category: selectedDraftCategoryId,
+                                            method:
+                                                (scannedDraft!['payment_method'] ??
+                                                        'QRIS')
+                                                    .toString(),
+                                          ));
+                                        },
+                                        style: OutlinedButton.styleFrom(
+                                          foregroundColor: p.textPrimary,
+                                          side: BorderSide(color: p.border),
+                                          shape: RoundedRectangleBorder(
+                                            borderRadius: BorderRadius.circular(
+                                              9,
+                                            ),
+                                          ),
+                                        ),
+                                        child: Text(
+                                          tr('Full Form', 'Edit Detail'),
+                                          style: GoogleFonts.plusJakartaSans(
+                                            fontSize: 11.5,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
                                       ),
                                     ),
-                                    const SizedBox(height: 8),
-                                    Align(
-                                      alignment: Alignment.centerRight,
-                                      child: TextButton.icon(
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: ElevatedButton(
                                         onPressed: () {
-                                          openManualAfterClose = true;
+                                          final title = draftTitleCtrl.text
+                                              .trim();
+                                          final amount =
+                                              int.tryParse(
+                                                draftAmountCtrl.text.replaceAll(
+                                                  RegExp(r'[^0-9]'),
+                                                  '',
+                                                ),
+                                              ) ??
+                                              0;
+                                          if (title.isEmpty || amount <= 0) {
+                                            setSheetState(() {
+                                              scanError = tr(
+                                                'Please fill in a valid merchant name and Rupiah amount (> 0) before saving.',
+                                                'Lengkapi nama merchant dan nominal Rupiah (> 0) sebelum menyimpan.',
+                                              );
+                                            });
+                                            return;
+                                          }
+                                          final method =
+                                              (scannedDraft!['payment_method'] ??
+                                                      'QRIS')
+                                                  .toString();
+                                          final noteVal =
+                                              (scannedDraft!['note'] ?? '')
+                                                  .toString()
+                                                  .trim();
+                                          store.addTransaction(
+                                            PinotTransaction(
+                                              id: 'tx_${DateTime.now().microsecondsSinceEpoch}',
+                                              title: title,
+                                              amountRp: amount,
+                                              type: TransactionType.expense,
+                                              categoryId:
+                                                  selectedDraftCategoryId,
+                                              date: DateTime.now(),
+                                              paymentMethod: method,
+                                              note: noteVal.isNotEmpty
+                                                  ? noteVal
+                                                  : 'Auto-imported from ${uploadedFileName ?? 'receipt'}',
+                                              isAutoScanned: true,
+                                            ),
+                                          );
+                                          final cat = store.getCategoryById(
+                                            selectedDraftCategoryId,
+                                          );
+                                          final catName = AppLocale.instance
+                                              .categoryLabel(cat.id, cat.name);
                                           Navigator.pop(ctx);
+                                          if (context.mounted) {
+                                            ScaffoldMessenger.of(
+                                              context,
+                                            ).showSnackBar(
+                                              SnackBar(
+                                                backgroundColor:
+                                                    PinotColors.incomeDark,
+                                                content: Text(
+                                                  tr(
+                                                    'Saved to $catName: $title · -${formatRupiah(amount)}',
+                                                    'Tercatat ke $catName: $title · -${formatRupiah(amount)}',
+                                                  ),
+                                                ),
+                                              ),
+                                            );
+                                          }
                                         },
-                                        style: TextButton.styleFrom(
-                                          foregroundColor: p.accent,
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 10,
-                                            vertical: 4,
+                                        style: ElevatedButton.styleFrom(
+                                          backgroundColor:
+                                              PinotColors.incomeGreen,
+                                          foregroundColor: Colors.white,
+                                          elevation: 0,
+                                          shape: RoundedRectangleBorder(
+                                            borderRadius: BorderRadius.circular(
+                                              9,
+                                            ),
                                           ),
-                                          minimumSize: const Size(0, 30),
                                         ),
-                                        icon: const Icon(
-                                          Icons.edit_note_rounded,
-                                          size: 16,
-                                        ),
-                                        label: Text(
+                                        child: Text(
                                           tr(
-                                            'Enter Manually',
-                                            'Input Manual',
+                                            'Save Expense',
+                                            'Simpan Pengeluaran',
                                           ),
                                           style: GoogleFonts.plusJakartaSans(
                                             fontSize: 11.5,
@@ -1607,567 +1939,195 @@ Future<void> showQrisScannerSheet(
                                     ),
                                   ],
                                 ),
-                              ),
-                            ],
-                            if (scannedDraft != null && !isScanningFile) ...[
-                              const SizedBox(height: 12),
-                              Container(
-                                padding: const EdgeInsets.all(12),
-                                decoration: BoxDecoration(
-                                  color: p.cardBg,
-                                  borderRadius: BorderRadius.circular(12),
-                                  border: Border.all(color: p.border),
-                                ),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Row(
-                                      children: [
-                                        if (previewImageBytes != null) ...[
-                                          ClipRRect(
-                                            borderRadius: BorderRadius.circular(
-                                              8,
-                                            ),
-                                            child: Image.memory(
-                                              previewImageBytes!,
-                                              width: 44,
-                                              height: 44,
-                                              fit: BoxFit.cover,
-                                            ),
-                                          ),
-                                          const SizedBox(width: 10),
-                                        ],
-                                        Expanded(
-                                          child: Column(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.start,
-                                            children: [
-                                              Text(
-                                                tr(
-                                                  'Review & Correct OCR Result',
-                                                  'Tinjau & Koreksi Hasil OCR',
-                                                ),
-                                                style:
-                                                    GoogleFonts.plusJakartaSans(
-                                                      fontSize: 12,
-                                                      fontWeight:
-                                                          FontWeight.w800,
-                                                      color: p.textPrimary,
-                                                    ),
-                                              ),
-                                              Text(
-                                                '${AppLocale.instance.paymentMethodLabel((scannedDraft!['payment_method'] ?? 'QRIS').toString())} · ${uploadedFileName ?? ''}',
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                                style:
-                                                    GoogleFonts.instrumentSans(
-                                                      fontSize: 10.5,
-                                                      color: p.textSecondary,
-                                                    ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                    const SizedBox(height: 10),
-                                    Text(
-                                      tr('Merchant / Title', 'Merchant / Judul'),
-                                      style: GoogleFonts.plusJakartaSans(
-                                        fontSize: 10.5,
-                                        fontWeight: FontWeight.w700,
-                                        color: p.textSecondary,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 4),
-                                    TextField(
-                                      controller: draftTitleCtrl,
-                                      style: GoogleFonts.instrumentSans(
-                                        fontSize: 12.5,
-                                        fontWeight: FontWeight.w600,
-                                        color: p.textPrimary,
-                                      ),
-                                      decoration: InputDecoration(
-                                        isDense: true,
-                                        filled: true,
-                                        fillColor: p.nestedBg,
-                                        hintText: tr(
-                                          'Enter merchant name',
-                                          'Masukkan nama merchant',
-                                        ),
-                                        contentPadding:
-                                            const EdgeInsets.symmetric(
-                                              horizontal: 10,
-                                              vertical: 9,
-                                            ),
-                                        border: OutlineInputBorder(
-                                          borderRadius:
-                                              BorderRadius.circular(9),
-                                          borderSide:
-                                              BorderSide(color: p.border),
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(height: 8),
-                                    Text(
-                                      tr('Amount (IDR)', 'Nominal (Rp)'),
-                                      style: GoogleFonts.plusJakartaSans(
-                                        fontSize: 10.5,
-                                        fontWeight: FontWeight.w700,
-                                        color: p.textSecondary,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 4),
-                                    TextField(
-                                      controller: draftAmountCtrl,
-                                      keyboardType: TextInputType.number,
-                                      inputFormatters: [
-                                        FilteringTextInputFormatter.digitsOnly,
-                                      ],
-                                      style: GoogleFonts.sourceCodePro(
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w700,
-                                        color: p.textPrimary,
-                                      ),
-                                      decoration: InputDecoration(
-                                        isDense: true,
-                                        prefixText: 'Rp ',
-                                        filled: true,
-                                        fillColor: p.nestedBg,
-                                        hintText: '25000',
-                                        contentPadding:
-                                            const EdgeInsets.symmetric(
-                                              horizontal: 10,
-                                              vertical: 9,
-                                            ),
-                                        border: OutlineInputBorder(
-                                          borderRadius:
-                                              BorderRadius.circular(9),
-                                          borderSide:
-                                              BorderSide(color: p.border),
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(height: 10),
-                                    Text(
-                                      tr(
-                                        'Category (tap to change):',
-                                        'Kategori (ketuk untuk ubah):',
-                                      ),
-                                      style: GoogleFonts.plusJakartaSans(
-                                        fontSize: 10.5,
-                                        fontWeight: FontWeight.w700,
-                                        color: p.textSecondary,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 6),
-                                    Wrap(
-                                      spacing: 6,
-                                      runSpacing: 6,
-                                      children: expenseCategories.map((cat) {
-                                        final selected =
-                                            cat.id == selectedDraftCategoryId;
-                                        return InkWell(
-                                          onTap: () {
-                                            setSheetState(() {
-                                              selectedDraftCategoryId = cat.id;
-                                            });
-                                          },
-                                          borderRadius: BorderRadius.circular(
-                                            18,
-                                          ),
-                                          child: Container(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 9,
-                                              vertical: 5,
-                                            ),
-                                            decoration: BoxDecoration(
-                                              color: selected
-                                                  ? cat.color.withValues(
-                                                      alpha: 0.14,
-                                                    )
-                                                  : p.nestedBg,
-                                              borderRadius:
-                                                  BorderRadius.circular(18),
-                                              border: Border.all(
-                                                color: selected
-                                                    ? cat.color
-                                                    : p.border,
-                                                width: selected ? 1.4 : 1,
-                                              ),
-                                            ),
-                                            child: Text(
-                                              AppLocale.instance.categoryLabel(
-                                                cat.id,
-                                                cat.name,
-                                              ),
-                                              style:
-                                                  GoogleFonts.plusJakartaSans(
-                                                    fontSize: 10.5,
-                                                    fontWeight: selected
-                                                        ? FontWeight.w800
-                                                        : FontWeight.w600,
-                                                    color: selected
-                                                        ? cat.color
-                                                        : p.textPrimary,
-                                                  ),
-                                            ),
-                                          ),
-                                        );
-                                      }).toList(),
-                                    ),
-                                    const SizedBox(height: 12),
-                                    Row(
-                                      children: [
-                                        Expanded(
-                                          child: OutlinedButton(
-                                            onPressed: () {
-                                              final editedTitle =
-                                                  draftTitleCtrl.text.trim();
-                                              final editedAmount =
-                                                  int.tryParse(
-                                                    draftAmountCtrl.text
-                                                        .replaceAll(
-                                                          RegExp(r'[^0-9]'),
-                                                          '',
-                                                        ),
-                                                  ) ??
-                                                  0;
-                                              Navigator.pop(ctx, (
-                                                title: editedTitle.isNotEmpty
-                                                    ? editedTitle
-                                                    : (scannedDraft!['title'] ??
-                                                              tr(
-                                                                'Receipt',
-                                                                'Bukti Transaksi',
-                                                              ))
-                                                          .toString(),
-                                                amount: editedAmount > 0
-                                                    ? editedAmount
-                                                    : ((scannedDraft!['amount_rp']
-                                                                  as num?)
-                                                              ?.toInt() ??
-                                                          25000),
-                                                category:
-                                                    selectedDraftCategoryId,
-                                                method:
-                                                    (scannedDraft!['payment_method'] ??
-                                                            'QRIS')
-                                                        .toString(),
-                                              ));
-                                            },
-                                            style: OutlinedButton.styleFrom(
-                                              foregroundColor: p.textPrimary,
-                                              side: BorderSide(color: p.border),
-                                              shape: RoundedRectangleBorder(
-                                                borderRadius:
-                                                    BorderRadius.circular(9),
-                                              ),
-                                            ),
-                                            child: Text(
-                                              tr(
-                                                'Full Form',
-                                                'Edit Detail',
-                                              ),
-                                              style:
-                                                  GoogleFonts.plusJakartaSans(
-                                                    fontSize: 11.5,
-                                                    fontWeight: FontWeight.w700,
-                                                  ),
-                                            ),
-                                          ),
-                                        ),
-                                        const SizedBox(width: 8),
-                                        Expanded(
-                                          child: ElevatedButton(
-                                            onPressed: () {
-                                              final title =
-                                                  draftTitleCtrl.text.trim();
-                                              final amount =
-                                                  int.tryParse(
-                                                    draftAmountCtrl.text
-                                                        .replaceAll(
-                                                          RegExp(r'[^0-9]'),
-                                                          '',
-                                                        ),
-                                                  ) ??
-                                                  0;
-                                              if (title.isEmpty ||
-                                                  amount <= 0) {
-                                                setSheetState(() {
-                                                  scanError = tr(
-                                                    'Please fill in a valid merchant name and Rupiah amount (> 0) before saving.',
-                                                    'Lengkapi nama merchant dan nominal Rupiah (> 0) sebelum menyimpan.',
-                                                  );
-                                                });
-                                                return;
-                                              }
-                                              final method =
-                                                  (scannedDraft!['payment_method'] ??
-                                                          'QRIS')
-                                                      .toString();
-                                              final noteVal =
-                                                  (scannedDraft!['note'] ?? '')
-                                                      .toString()
-                                                      .trim();
-                                              store.addTransaction(
-                                                PinotTransaction(
-                                                  id: 'tx_${DateTime.now().microsecondsSinceEpoch}',
-                                                  title: title,
-                                                  amountRp: amount,
-                                                  type: TransactionType.expense,
-                                                  categoryId:
-                                                      selectedDraftCategoryId,
-                                                  date: DateTime.now(),
-                                                  paymentMethod: method,
-                                                  note: noteVal.isNotEmpty
-                                                      ? noteVal
-                                                      : 'Auto-imported from ${uploadedFileName ?? 'receipt'}',
-                                                  isAutoScanned: true,
-                                                ),
-                                              );
-                                              final cat = store.getCategoryById(
-                                                selectedDraftCategoryId,
-                                              );
-                                              final catName = AppLocale.instance
-                                                  .categoryLabel(
-                                                    cat.id,
-                                                    cat.name,
-                                                  );
-                                              Navigator.pop(ctx);
-                                              if (context.mounted) {
-                                                ScaffoldMessenger.of(
-                                                  context,
-                                                ).showSnackBar(
-                                                  SnackBar(
-                                                    backgroundColor:
-                                                        PinotColors.incomeDark,
-                                                    content: Text(
-                                                      tr(
-                                                        'Saved to $catName: $title · -${formatRupiah(amount)}',
-                                                        'Tercatat ke $catName: $title · -${formatRupiah(amount)}',
-                                                      ),
-                                                    ),
-                                                  ),
-                                                );
-                                              }
-                                            },
-                                            style: ElevatedButton.styleFrom(
-                                              backgroundColor:
-                                                  PinotColors.incomeGreen,
-                                              foregroundColor: Colors.white,
-                                              elevation: 0,
-                                              shape: RoundedRectangleBorder(
-                                                borderRadius:
-                                                    BorderRadius.circular(9),
-                                              ),
-                                            ),
-                                            child: Text(
-                                              tr(
-                                                'Save Expense',
-                                                'Simpan Pengeluaran',
-                                              ),
-                                              style:
-                                                  GoogleFonts.plusJakartaSans(
-                                                    fontSize: 11.5,
-                                                    fontWeight: FontWeight.w700,
-                                                  ),
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
 
-                      const SizedBox(height: 16),
-                      Text(
-                        tr(
-                          'Synthetic Sample QRIS Receipts (Demo)',
-                          'Contoh Struk QRIS Sintetis (Demo)',
+                  const SizedBox(height: 16),
+                  Text(
+                    tr(
+                      'Synthetic Sample QRIS Receipts (Demo)',
+                      'Contoh Struk QRIS Sintetis (Demo)',
+                    ),
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: p.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  ...samples.map((s) {
+                    final cat = store.getCategoryById(s.category);
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Material(
+                        color: p.nestedBg,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(13),
+                          side: BorderSide(color: p.border),
                         ),
-                        style: GoogleFonts.plusJakartaSans(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: p.textPrimary,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      ...samples.map((s) {
-                        final cat = store.getCategoryById(s.category);
-                        return Padding(
-                          padding: const EdgeInsets.only(bottom: 8),
-                          child: Material(
-                            color: p.nestedBg,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(13),
-                              side: BorderSide(color: p.border),
-                            ),
-                            clipBehavior: Clip.antiAlias,
-                            child: ListTile(
-                              dense: true,
-                              onTap: () {
-                                Navigator.pop(ctx, (
-                                  title: s.title,
-                                  amount: s.amount,
-                                  category: s.category,
-                                  method: 'QRIS',
-                                ));
-                              },
-                              leading: PinotIconBadge(
-                                icon: categoryVectorIcon(s.category),
-                                iconColor: cat.color,
-                                backgroundColor: cat.bgColor,
-                                boxSize: 36,
-                                iconSize: 16,
-                                radius: 10,
-                              ),
-                              title: Text(
-                                s.title,
-                                style: GoogleFonts.plusJakartaSans(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w700,
-                                  color: p.textPrimary,
-                                ),
-                              ),
-                              subtitle: Text(
-                                s.desc,
-                                style: GoogleFonts.instrumentSans(
-                                  fontSize: 11,
-                                  color: p.textSecondary,
-                                ),
-                              ),
-                              trailing: Text(
-                                formatRupiah(s.amount),
-                                style: GoogleFonts.sourceCodePro(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w700,
-                                  color: p.accent,
-                                ),
-                              ),
-                            ),
-                          ),
-                        );
-                      }),
-                      const SizedBox(height: 10),
-                      Text(
-                        tr(
-                          'Or Paste Receipt / Notification Text',
-                          'Atau Tempel Teks Struk / Notifikasi',
-                        ),
-                        style: GoogleFonts.plusJakartaSans(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: PinotPalette.of(ctx).textPrimary,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      TextField(
-                        controller: rawCtrl,
-                        maxLines: 2,
-                        style: GoogleFonts.instrumentSans(
-                          fontSize: 12,
-                          color: PinotPalette.of(ctx).textPrimary,
-                        ),
-                        decoration: InputDecoration(
-                          filled: true,
-                          fillColor: PinotPalette.of(ctx).nestedBg,
-                          hintText: tr(
-                            'e.g. QRIS Kopi Tuku Rp 31.000 successful',
-                            'cth. QRIS Kopi Tuku Rp 31.000 berhasil',
-                          ),
-                          hintStyle: GoogleFonts.instrumentSans(
-                            fontSize: 12,
-                            color: PinotPalette.of(ctx).textSecondary,
-                          ),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(11),
-                            borderSide: BorderSide(
-                              color: PinotPalette.of(ctx).border,
-                            ),
-                          ),
-                          enabledBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(11),
-                            borderSide: BorderSide(
-                              color: PinotPalette.of(ctx).border,
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      SizedBox(
-                        width: double.infinity,
-                        height: 46,
-                        child: OutlinedButton(
-                          onPressed: () async {
-                            final raw = rawCtrl.text.trim();
-                            if (raw.isEmpty) {
-                              setSheetState(() {
-                                scanError = tr(
-                                  'Receipt text is empty. Paste receipt text first or enter the transaction manually.',
-                                  'Teks struk masih kosong. Tempel teks struk terlebih dahulu atau masukkan transaksi secara manual.',
-                                );
-                              });
-                              return;
-                            }
-                            final parsed = await store.parseQrisReceipt(raw);
-                            if (!ctx.mounted) return;
+                        clipBehavior: Clip.antiAlias,
+                        child: ListTile(
+                          dense: true,
+                          onTap: () {
                             Navigator.pop(ctx, (
-                              title:
-                                  (parsed['title'] ?? 'Scanned QRIS Merchant')
-                                      .toString(),
-                              amount:
-                                  (parsed['amount_rp'] as num?)?.toInt() ??
-                                  25000,
-                              category: (parsed['category_id'] ?? 'dining')
-                                  .toString(),
-                              method: (parsed['payment_method'] ?? 'QRIS')
-                                  .toString(),
+                              title: s.title,
+                              amount: s.amount,
+                              category: s.category,
+                              method: 'QRIS',
                             ));
                           },
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: PinotColors.primary,
-                            side: const BorderSide(color: PinotColors.primary),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(11),
+                          leading: PinotIconBadge(
+                            icon: categoryVectorIcon(s.category),
+                            iconColor: cat.color,
+                            backgroundColor: cat.bgColor,
+                            boxSize: 36,
+                            iconSize: 16,
+                            radius: 10,
+                          ),
+                          title: Text(
+                            s.title,
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: p.textPrimary,
                             ),
                           ),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              const PinotIcon(
-                                PinotVectorIcon.sparkInsight,
-                                size: 16,
-                                color: PinotColors.primary,
-                              ),
-                              const SizedBox(width: 7),
-                              Text(
-                                tr(
-                                  'Extract Text to Draft Form',
-                                  'Ekstrak Teks ke Form Draft',
-                                ),
-                                style: GoogleFonts.plusJakartaSans(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ],
+                          subtitle: Text(
+                            s.desc,
+                            style: GoogleFonts.instrumentSans(
+                              fontSize: 11,
+                              color: p.textSecondary,
+                            ),
+                          ),
+                          trailing: Text(
+                            formatRupiah(s.amount),
+                            style: GoogleFonts.sourceCodePro(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: p.accent,
+                            ),
                           ),
                         ),
                       ),
-                    ],
+                    );
+                  }),
+                  const SizedBox(height: 10),
+                  Text(
+                    tr(
+                      'Or Paste Receipt / Notification Text',
+                      'Atau Tempel Teks Struk / Notifikasi',
+                    ),
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: PinotPalette.of(ctx).textPrimary,
+                    ),
                   ),
-                ),
-              );
-            },
+                  const SizedBox(height: 6),
+                  TextField(
+                    controller: rawCtrl,
+                    maxLines: 2,
+                    style: GoogleFonts.instrumentSans(
+                      fontSize: 12,
+                      color: PinotPalette.of(ctx).textPrimary,
+                    ),
+                    decoration: InputDecoration(
+                      filled: true,
+                      fillColor: PinotPalette.of(ctx).nestedBg,
+                      hintText: tr(
+                        'e.g. QRIS Kopi Tuku Rp 31.000 successful',
+                        'cth. QRIS Kopi Tuku Rp 31.000 berhasil',
+                      ),
+                      hintStyle: GoogleFonts.instrumentSans(
+                        fontSize: 12,
+                        color: PinotPalette.of(ctx).textSecondary,
+                      ),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(11),
+                        borderSide: BorderSide(
+                          color: PinotPalette.of(ctx).border,
+                        ),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(11),
+                        borderSide: BorderSide(
+                          color: PinotPalette.of(ctx).border,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 46,
+                    child: OutlinedButton(
+                      onPressed: () async {
+                        final raw = rawCtrl.text.trim();
+                        if (raw.isEmpty) {
+                          setSheetState(() {
+                            scanError = tr(
+                              'Receipt text is empty. Paste receipt text first or enter the transaction manually.',
+                              'Teks struk masih kosong. Tempel teks struk terlebih dahulu atau masukkan transaksi secara manual.',
+                            );
+                          });
+                          return;
+                        }
+                        final parsed = await store.parseQrisReceipt(raw);
+                        if (!ctx.mounted) return;
+                        Navigator.pop(ctx, (
+                          title: (parsed['title'] ?? 'Scanned QRIS Merchant')
+                              .toString(),
+                          amount:
+                              (parsed['amount_rp'] as num?)?.toInt() ?? 25000,
+                          category: (parsed['category_id'] ?? 'dining')
+                              .toString(),
+                          method: (parsed['payment_method'] ?? 'QRIS')
+                              .toString(),
+                        ));
+                      },
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: PinotColors.primary,
+                        side: const BorderSide(color: PinotColors.primary),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(11),
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          const PinotIcon(
+                            PinotVectorIcon.sparkInsight,
+                            size: 16,
+                            color: PinotColors.primary,
+                          ),
+                          const SizedBox(width: 7),
+                          Text(
+                            tr(
+                              'Extract Text to Draft Form',
+                              'Ekstrak Teks ke Form Draft',
+                            ),
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           );
         },
       );
+    },
+  );
 
   rawCtrl.dispose();
   draftTitleCtrl.dispose();
@@ -2541,10 +2501,7 @@ Future<void> showPythonReportSheet(
                                   ),
                                 );
                               },
-                        icon: const Icon(
-                          Icons.table_view_rounded,
-                          size: 16,
-                        ),
+                        icon: const Icon(Icons.table_view_rounded, size: 16),
                         label: Text(
                           tr('Export Excel', 'Ekspor Excel'),
                           style: GoogleFonts.plusJakartaSans(
@@ -2592,10 +2549,7 @@ Future<void> showPythonReportSheet(
                                   ),
                                 );
                               },
-                        icon: const Icon(
-                          Icons.download_rounded,
-                          size: 16,
-                        ),
+                        icon: const Icon(Icons.download_rounded, size: 16),
                         label: Text(
                           tr('Export CSV', 'Ekspor CSV'),
                           style: GoogleFonts.plusJakartaSans(
@@ -2649,7 +2603,7 @@ Future<void> showPythonReportSheet(
                         },
                         style: OutlinedButton.styleFrom(
                           foregroundColor: PinotColors.primary,
-                          side: const BorderSide(color: PinotColors.outline),
+                          side: BorderSide(color: p.border),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(11),
                           ),

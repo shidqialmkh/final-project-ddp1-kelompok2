@@ -31,9 +31,7 @@ void main() {
     'ForgotPasswordPage explains recovery is unavailable without demo codes',
     (WidgetTester tester) async {
       AppLocale.instance.setLanguage(PinotLanguage.id);
-      await tester.pumpWidget(
-        const MaterialApp(home: ForgotPasswordPage()),
-      );
+      await tester.pumpWidget(const MaterialApp(home: ForgotPasswordPage()));
 
       expect(find.text('Pemulihan Kata Sandi'), findsOneWidget);
       expect(
@@ -100,5 +98,55 @@ void main() {
     expect(AppLocale.instance.formatDate(DateTime(2026, 12, 6)), '06 Dec 2026');
     expect(formatCompactRupiah(2500000), 'Rp 2.5M');
     expect(formatCompactRupiah(38000), 'Rp 38k');
+  });
+
+  testWidgets('transaction form text is readable in light and dark themes', (
+    WidgetTester tester,
+  ) async {
+    final store = CashFlowStore.forTesting(PinotPersistenceAdapter());
+
+    for (final mode in [ThemeMode.light, ThemeMode.dark]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          themeMode: mode,
+          theme: ThemeData(
+            useMaterial3: true,
+            brightness: Brightness.light,
+            colorScheme: ColorScheme.fromSeed(seedColor: Colors.blue),
+          ),
+          darkTheme: ThemeData(
+            useMaterial3: true,
+            brightness: Brightness.dark,
+            colorScheme: const ColorScheme.dark(),
+          ),
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: Center(
+                child: ElevatedButton(
+                  key: const ValueKey('open-transaction-form'),
+                  onPressed: () =>
+                      showTransactionFormSheet(context, store: store),
+                  child: const Text('Open transaction form'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.byKey(const ValueKey('open-transaction-form')));
+      await tester.pumpAndSettle();
+
+      final titleLabel = find.text('Merchant / Expense Title');
+      final palette = PinotPalette.of(tester.element(titleLabel));
+      final titleField = tester.widget<TextField>(find.byType(TextField).first);
+
+      expect(titleField.style?.color, palette.textPrimary);
+      expect(titleField.decoration?.fillColor, palette.nestedBg);
+      expect(tester.widget<Text>(titleLabel).style?.color, palette.textPrimary);
+
+      Navigator.of(tester.element(titleLabel)).pop();
+      await tester.pumpAndSettle();
+    }
   });
 }

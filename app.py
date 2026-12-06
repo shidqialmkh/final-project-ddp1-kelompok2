@@ -1,8 +1,19 @@
-from flask import Flask, render_template
-from backend.auth_routes import auth_bp
+from flask import Flask, render_template, request
+from backend.auth_routes import api_bp, auth_bp
 
 app = Flask(__name__)
+app.register_blueprint(api_bp)
 app.register_blueprint(auth_bp)
+
+
+@app.after_request
+def add_api_cors_headers(response):
+    if request.path.startswith("/api/"):
+        response.headers["Access-Control-Allow-Origin"] = "*"
+        response.headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization"
+        response.headers["Access-Control-Allow-Methods"] = "GET, POST, PUT, OPTIONS"
+    return response
+
 
 # Landing Page
 @app.route("/")
@@ -25,4 +36,4 @@ def forgot_password():
     return render_template("forgot_password.html")
 
 if __name__ == "__main__":
-    app.run(debug=True)
+    app.run(debug=True, port=5001)

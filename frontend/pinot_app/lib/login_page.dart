@@ -58,7 +58,10 @@ class _LoginPageState extends State<LoginPage> {
           body: SafeArea(
             child: Center(
               child: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 24,
+                  vertical: 24,
+                ),
                 child: Column(
                   children: [
                     // BACK BUTTON
@@ -76,339 +79,353 @@ class _LoginPageState extends State<LoginPage> {
                       ),
                     ),
 
-                // LOGO
-                const PinotLogo(size: 43),
+                    // LOGO
+                    const PinotLogo(size: 43),
 
-                const SizedBox(height: 10),
+                    const SizedBox(height: 10),
 
-                Text(
-                  'PINOT',
-                  style: GoogleFonts.plusJakartaSans(
-                    fontSize: 25,
-                    fontWeight: FontWeight.w700,
-                    color: p.textPrimary,
-                  ),
-                ),
+                    Text(
+                      'PINOT',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 25,
+                        fontWeight: FontWeight.w700,
+                        color: p.textPrimary,
+                      ),
+                    ),
 
-                const SizedBox(height: 5),
+                    const SizedBox(height: 5),
 
-                Text(
-                  'Spend Smart. Stay in Control.',
-                  style: GoogleFonts.instrumentSans(
-                    fontSize: 13,
-                    color: p.textSecondary,
-                  ),
-                ),
+                    Text(
+                      'Spend Smart. Stay in Control.',
+                      style: GoogleFonts.instrumentSans(
+                        fontSize: 13,
+                        color: p.textSecondary,
+                      ),
+                    ),
 
-                const SizedBox(height: 25),
+                    const SizedBox(height: 25),
 
-                // AUTHENTICATION CARD
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(18),
-                  decoration: BoxDecoration(
-                    color: p.cardBg,
-                    borderRadius: BorderRadius.circular(18),
-                    border: Border.all(color: p.border),
-                    boxShadow: p.isDark
-                        ? const []
-                        : [
-                            BoxShadow(
-                              color: darkNavy.withValues(alpha: 0.04),
-                              blurRadius: 18,
-                              offset: const Offset(0, 5),
-                            ),
-                          ],
-                  ),
-                  child: Form(
-                    key: _formKey,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        if (!isLogin) ...[
-                          _buildLabel(tr('Full name', 'Nama lengkap')),
-                          _buildInput(
-                            controller: fullNameController,
-                            hint: tr('e.g. Nadia Kusuma', 'cth. Nadia Kusuma'),
-                            icon: Icons.person_outline,
-                            validator: (value) {
-                              if (value == null || value.trim().isEmpty) {
-                                return tr(
-                                  'Full name cannot be empty',
-                                  'Nama lengkap wajib diisi',
-                                );
-                              }
-
-                              return null;
-                            },
-                          ),
-                          const SizedBox(height: 17),
-                        ],
-
-                        _buildLabel('Email'),
-                        _buildInput(
-                          controller: emailController,
-                          hint: 'nadia@domain.com',
-                          icon: Icons.mail_outline,
-                          keyboardType: TextInputType.emailAddress,
-                          validator: (value) {
-                            if (value == null || value.trim().isEmpty) {
-                              return tr(
-                                'Email cannot be empty',
-                                'Email wajib diisi',
-                              );
-                            }
-
-                            if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
-                                .hasMatch(value.trim())) {
-                              return tr(
-                                'Please enter a valid email address',
-                                'Masukkan alamat email yang valid',
-                              );
-                            }
-
-                            return null;
-                          },
-                        ),
-
-                        const SizedBox(height: 17),
-
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    // AUTHENTICATION CARD
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(18),
+                      decoration: BoxDecoration(
+                        color: p.cardBg,
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(color: p.border),
+                        boxShadow: p.isDark
+                            ? const []
+                            : [
+                                BoxShadow(
+                                  color: darkNavy.withValues(alpha: 0.04),
+                                  blurRadius: 18,
+                                  offset: const Offset(0, 5),
+                                ),
+                              ],
+                      ),
+                      child: Form(
+                        key: _formKey,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            _buildLabel(
-                              isLogin
-                                  ? tr('Password', 'Kata sandi')
-                                  : tr('Create password', 'Buat kata sandi'),
-                            ),
-                            if (isLogin)
-                              GestureDetector(
-                                onTap: () {
-                                  Navigator.push(
-                                    context,
-                                    MaterialPageRoute(
-                                      builder: (context) =>
-                                          const ForgotPasswordPage(),
-                                    ),
-                                  );
+                            if (!isLogin) ...[
+                              _buildLabel(tr('Full name', 'Nama lengkap')),
+                              _buildInput(
+                                controller: fullNameController,
+                                hint: tr(
+                                  'e.g. Nadia Kusuma',
+                                  'cth. Nadia Kusuma',
+                                ),
+                                icon: Icons.person_outline,
+                                validator: (value) {
+                                  if (value == null || value.trim().isEmpty) {
+                                    return tr(
+                                      'Full name cannot be empty',
+                                      'Nama lengkap wajib diisi',
+                                    );
+                                  }
+
+                                  return null;
                                 },
-                                child: Text(
-                                  tr('Forgot password?', 'Lupa kata sandi?'),
-                                  style: GoogleFonts.instrumentSans(
-                                    color: p.accent,
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
                               ),
-                          ],
-                        ),
+                              const SizedBox(height: 17),
+                            ],
 
-                        _buildInput(
-                          controller: passwordController,
-                          hint: isLogin
-                              ? tr(
-                                  'Enter your password',
-                                  'Masukkan kata sandi',
-                                )
-                              : tr(
-                                  'Minimum 8 characters',
-                                  'Minimal 8 karakter',
+                            _buildLabel('Email'),
+                            _buildInput(
+                              controller: emailController,
+                              hint: 'nadia@domain.com',
+                              icon: Icons.mail_outline,
+                              keyboardType: TextInputType.emailAddress,
+                              validator: (value) {
+                                if (value == null || value.trim().isEmpty) {
+                                  return tr(
+                                    'Email cannot be empty',
+                                    'Email wajib diisi',
+                                  );
+                                }
+
+                                if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
+                                    .hasMatch(value.trim())) {
+                                  return tr(
+                                    'Please enter a valid email address',
+                                    'Masukkan alamat email yang valid',
+                                  );
+                                }
+
+                                return null;
+                              },
+                            ),
+
+                            const SizedBox(height: 17),
+
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                _buildLabel(
+                                  isLogin
+                                      ? tr('Password', 'Kata sandi')
+                                      : tr(
+                                          'Create password',
+                                          'Buat kata sandi',
+                                        ),
                                 ),
-                          icon: Icons.lock_outline,
-                          validator: (value) {
-                            if (value == null || value.isEmpty) {
-                              return tr(
-                                'Password cannot be empty',
-                                'Kata sandi wajib diisi',
-                              );
-                            }
-
-                            if (value.length < 8) {
-                              return tr(
-                                'Password must be at least 8 characters',
-                                'Kata sandi minimal 8 karakter',
-                              );
-                            }
-
-                            return null;
-                          },
-                          obscureText: obscurePassword,
-                          suffix: IconButton(
-                            onPressed: () {
-                              setState(() {
-                                obscurePassword = !obscurePassword;
-                              });
-                            },
-                            icon: Icon(
-                              obscurePassword
-                                  ? Icons.visibility_off_outlined
-                                  : Icons.visibility_outlined,
-                              size: 19,
-                              color: p.textSecondary,
-                            ),
-                          ),
-                        ),
-
-                        if (!isLogin) ...[
-                          const SizedBox(height: 8),
-                          Text(
-                            tr(
-                              'Use at least 8 characters for your password.',
-                              'Gunakan minimal 8 karakter untuk kata sandi.',
-                            ),
-                            style: GoogleFonts.instrumentSans(
-                              fontSize: 10,
-                              color: p.textSecondary,
-                            ),
-                          ),
-                        ],
-                        if (!isLogin) ...[
-                          const SizedBox(height: 17),
-
-                          _buildLabel(
-                            tr('Confirm password', 'Konfirmasi kata sandi'),
-                          ),
-                          _buildInput(
-                            controller: confirmPasswordController,
-                            hint: tr(
-                              'Re-enter your password',
-                              'Ulangi kata sandi',
-                            ),
-                            icon: Icons.lock_outline,
-                            obscureText: obscurePassword,
-                            validator: (value) {
-                              if (value == null || value.isEmpty) {
-                                return tr(
-                                  'Please confirm your password',
-                                  'Konfirmasi kata sandi wajib diisi',
-                                );
-                              }
-
-                              if (value != passwordController.text) {
-                                return tr(
-                                  'Passwords do not match',
-                                  'Kata sandi tidak cocok',
-                                );
-                              }
-
-                              return null;
-                            },
-                          ),
-                        ],
-
-                        const SizedBox(height: 24),
-
-                        // MAIN BUTTON
-                        SizedBox(
-                          width: double.infinity,
-                          height: 49,
-                          child: ElevatedButton(
-                            onPressed: _isSubmitting
-                                ? null
-                                : () async {
-                                    if (!_formKey.currentState!.validate()) {
-                                      return;
-                                    }
-                                    setState(() => _isSubmitting = true);
-                                    final errorMsg = await CashFlowStore
-                                        .instance
-                                        .authenticateWithPython(
-                                          isLogin: isLogin,
-                                          fullName: fullNameController.text,
-                                          email: emailController.text,
-                                          password: passwordController.text,
-                                        );
-                                    if (!context.mounted) return;
-                                    setState(() => _isSubmitting = false);
-
-                                    if (errorMsg != null) {
-                                      ScaffoldMessenger.of(
+                                if (isLogin)
+                                  GestureDetector(
+                                    onTap: () {
+                                      Navigator.push(
                                         context,
-                                      ).showSnackBar(
-                                        SnackBar(
-                                          backgroundColor: const Color(
-                                            0xFFEF4444,
-                                          ),
-                                          content: Text(errorMsg),
+                                        MaterialPageRoute(
+                                          builder: (context) =>
+                                              const ForgotPasswordPage(),
                                         ),
                                       );
-                                      return;
-                                    }
-
-                                    Navigator.push(
-                                      context,
-                                      MaterialPageRoute(
-                                        builder: (context) => const MainShell(),
+                                    },
+                                    child: Text(
+                                      tr(
+                                        'Forgot password?',
+                                        'Lupa kata sandi?',
                                       ),
-                                    );
-                                  },
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: primary,
-                              foregroundColor: Colors.white,
-                              elevation: 0,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(11),
+                                      style: GoogleFonts.instrumentSans(
+                                        color: p.accent,
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+
+                            _buildInput(
+                              controller: passwordController,
+                              hint: isLogin
+                                  ? tr(
+                                      'Enter your password',
+                                      'Masukkan kata sandi',
+                                    )
+                                  : tr(
+                                      'Minimum 8 characters',
+                                      'Minimal 8 karakter',
+                                    ),
+                              icon: Icons.lock_outline,
+                              validator: (value) {
+                                if (value == null || value.isEmpty) {
+                                  return tr(
+                                    'Password cannot be empty',
+                                    'Kata sandi wajib diisi',
+                                  );
+                                }
+
+                                if (value.length < 8) {
+                                  return tr(
+                                    'Password must be at least 8 characters',
+                                    'Kata sandi minimal 8 karakter',
+                                  );
+                                }
+
+                                return null;
+                              },
+                              obscureText: obscurePassword,
+                              suffix: IconButton(
+                                onPressed: () {
+                                  setState(() {
+                                    obscurePassword = !obscurePassword;
+                                  });
+                                },
+                                icon: Icon(
+                                  obscurePassword
+                                      ? Icons.visibility_off_outlined
+                                      : Icons.visibility_outlined,
+                                  size: 19,
+                                  color: p.textSecondary,
+                                ),
                               ),
                             ),
-                            child: _isSubmitting
-                                ? Row(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      const SizedBox(
-                                        width: 16,
-                                        height: 16,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                          color: Colors.white,
-                                        ),
-                                      ),
-                                      const SizedBox(width: 10),
-                                      Text(
-                                        tr('Verifying...', 'Memverifikasi...'),
+
+                            if (!isLogin) ...[
+                              const SizedBox(height: 8),
+                              Text(
+                                tr(
+                                  'Use at least 8 characters for your password.',
+                                  'Gunakan minimal 8 karakter untuk kata sandi.',
+                                ),
+                                style: GoogleFonts.instrumentSans(
+                                  fontSize: 10,
+                                  color: p.textSecondary,
+                                ),
+                              ),
+                            ],
+                            if (!isLogin) ...[
+                              const SizedBox(height: 17),
+
+                              _buildLabel(
+                                tr('Confirm password', 'Konfirmasi kata sandi'),
+                              ),
+                              _buildInput(
+                                controller: confirmPasswordController,
+                                hint: tr(
+                                  'Re-enter your password',
+                                  'Ulangi kata sandi',
+                                ),
+                                icon: Icons.lock_outline,
+                                obscureText: obscurePassword,
+                                validator: (value) {
+                                  if (value == null || value.isEmpty) {
+                                    return tr(
+                                      'Please confirm your password',
+                                      'Konfirmasi kata sandi wajib diisi',
+                                    );
+                                  }
+
+                                  if (value != passwordController.text) {
+                                    return tr(
+                                      'Passwords do not match',
+                                      'Kata sandi tidak cocok',
+                                    );
+                                  }
+
+                                  return null;
+                                },
+                              ),
+                            ],
+
+                            const SizedBox(height: 24),
+
+                            // MAIN BUTTON
+                            SizedBox(
+                              width: double.infinity,
+                              height: 49,
+                              child: ElevatedButton(
+                                onPressed: _isSubmitting
+                                    ? null
+                                    : () async {
+                                        if (!_formKey.currentState!
+                                            .validate()) {
+                                          return;
+                                        }
+                                        setState(() => _isSubmitting = true);
+                                        final errorMsg = await CashFlowStore
+                                            .instance
+                                            .authenticateWithPython(
+                                              isLogin: isLogin,
+                                              fullName: fullNameController.text,
+                                              email: emailController.text,
+                                              password: passwordController.text,
+                                            );
+                                        if (!context.mounted) return;
+                                        setState(() => _isSubmitting = false);
+
+                                        if (errorMsg != null) {
+                                          ScaffoldMessenger.of(context)
+                                              .showSnackBar(
+                                                SnackBar(
+                                                  backgroundColor: const Color(
+                                                    0xFFEF4444,
+                                                  ),
+                                                  content: Text(errorMsg),
+                                                ),
+                                              );
+                                          return;
+                                        }
+
+                                        Navigator.push(
+                                          context,
+                                          MaterialPageRoute(
+                                            builder: (context) =>
+                                                const MainShell(),
+                                          ),
+                                        );
+                                      },
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: primary,
+                                  foregroundColor: Colors.white,
+                                  elevation: 0,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(11),
+                                  ),
+                                ),
+                                child: _isSubmitting
+                                    ? Row(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.center,
+                                        children: [
+                                          const SizedBox(
+                                            width: 16,
+                                            height: 16,
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 2,
+                                              color: Colors.white,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 10),
+                                          Text(
+                                            tr(
+                                              'Verifying...',
+                                              'Memverifikasi...',
+                                            ),
+                                            style: GoogleFonts.plusJakartaSans(
+                                              fontSize: 13,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
+                                        ],
+                                      )
+                                    : Text(
+                                        isLogin
+                                            ? tr('Sign In', 'Masuk')
+                                            : tr('Create Account', 'Buat Akun'),
                                         style: GoogleFonts.plusJakartaSans(
                                           fontSize: 13,
                                           fontWeight: FontWeight.w700,
                                         ),
                                       ),
-                                    ],
-                                  )
-                                : Text(
-                                    isLogin
-                                        ? tr('Sign In', 'Masuk')
-                                        : tr('Create Account', 'Buat Akun'),
-                                    style: GoogleFonts.plusJakartaSans(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                          ),
+                              ),
+                            ),
+
+                            const SizedBox(height: 19),
+                          ],
                         ),
-
-                        const SizedBox(height: 19),
-                      ],
+                      ),
                     ),
-                  ),
-                ),
 
-                const SizedBox(height: 18),
+                    const SizedBox(height: 18),
 
-                Text(
-                  tr(
-                    'Passwords are stored locally as PBKDF2-SHA256 hashes in SQLite.',
-                    'Kata sandi disimpan lokal sebagai hash PBKDF2-SHA256 di SQLite.',
-                  ),
-                  textAlign: TextAlign.center,
-                  style: GoogleFonts.instrumentSans(
-                    fontSize: 10,
-                    color: p.textSecondary,
-                  ),
+                    Text(
+                      tr(
+                        'Passwords are stored locally as PBKDF2-SHA256 hashes in SQLite.',
+                        'Kata sandi disimpan lokal sebagai hash PBKDF2-SHA256 di SQLite.',
+                      ),
+                      textAlign: TextAlign.center,
+                      style: GoogleFonts.instrumentSans(
+                        fontSize: 10,
+                        color: p.textSecondary,
+                      ),
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
-        ),
-      ),
         );
       },
     );

@@ -16,11 +16,7 @@ class CashFlowPage extends StatefulWidget {
   final CashFlowStore store;
   final String? initialCategoryId;
 
-  const CashFlowPage({
-    super.key,
-    required this.store,
-    this.initialCategoryId,
-  });
+  const CashFlowPage({super.key, required this.store, this.initialCategoryId});
 
   @override
   State<CashFlowPage> createState() => _CashFlowPageState();
@@ -161,264 +157,292 @@ class _CashFlowPageState extends State<CashFlowPage> {
                           children: [_buildEmptyState(context, store)],
                         )
                       : ScrollConfiguration(
-                          behavior: ScrollConfiguration.of(
-                            context,
-                          ).copyWith(overscroll: false),
+                          behavior: ScrollConfiguration.of(context)
+                              .copyWith(overscroll: false),
                           child: ListView.builder(
                             physics: const AlwaysScrollableScrollPhysics(),
                             padding: const EdgeInsets.fromLTRB(20, 4, 20, 28),
-                        itemCount: grouped.length,
-                        itemBuilder: (context, sectionIdx) {
-                          final dateLabel = grouped.keys.elementAt(sectionIdx);
-                          final dayItems = grouped[dateLabel]!;
-                          final dayNet = dayItems.fold<int>(
-                            0,
-                            (sum, t) =>
-                                sum +
-                                (t.type == TransactionType.income
-                                    ? t.amountRp
-                                    : -t.amountRp),
-                          );
+                            itemCount: grouped.length,
+                            itemBuilder: (context, sectionIdx) {
+                              final dateLabel = grouped.keys.elementAt(
+                                sectionIdx,
+                              );
+                              final dayItems = grouped[dateLabel]!;
+                              final dayNet = dayItems.fold<int>(
+                                0,
+                                (sum, t) =>
+                                    sum +
+                                    (t.type == TransactionType.income
+                                        ? t.amountRp
+                                        : -t.amountRp),
+                              );
 
-                          return Padding(
-                            padding: const EdgeInsets.only(bottom: 14),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 4,
-                                    vertical: 6,
-                                  ),
-                                  child: Row(
-                                    mainAxisAlignment:
-                                        MainAxisAlignment.spaceBetween,
-                                    children: [
-                                      Text(
-                                        dateLabel,
-                                        style: GoogleFonts.plusJakartaSans(
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.w700,
-                                          color: PinotColors.slateText,
-                                        ),
+                              return Padding(
+                                padding: const EdgeInsets.only(bottom: 14),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 4,
+                                        vertical: 6,
                                       ),
-                                      Text(
-                                        formatRupiah(dayNet, signed: true),
-                                        style: GoogleFonts.sourceCodePro(
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.w700,
-                                          color: dayNet >= 0
-                                              ? PinotColors.incomeGreen
-                                              : PinotColors.slateText,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                Container(
-                                  decoration: BoxDecoration(
-                                    color: PinotPalette.of(context).cardBg,
-                                    borderRadius: BorderRadius.circular(18),
-                                    border: Border.all(
-                                      color: PinotPalette.of(context).border,
-                                    ),
-                                    boxShadow: PinotPalette.of(context).isDark
-                                        ? const []
-                                        : [
-                                            BoxShadow(
-                                              color: PinotColors.darkNavy
-                                                  .withValues(alpha: 0.025),
-                                              blurRadius: 12,
-                                              offset: const Offset(0, 3),
-                                            ),
-                                          ],
-                                  ),
-                                  child: Column(
-                                    children: List.generate(dayItems.length, (
-                                      idx,
-                                    ) {
-                                      final tx = dayItems[idx];
-                                      return Column(
+                                      child: Row(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.spaceBetween,
                                         children: [
-                                          Dismissible(
-                                            key: ValueKey('tx_swipe_${tx.id}'),
-                                            background: Container(
-                                              alignment: Alignment.centerLeft,
-                                              padding: const EdgeInsets.only(
-                                                left: 20,
-                                              ),
-                                              decoration: BoxDecoration(
-                                                color: PinotColors.primary,
-                                                borderRadius:
-                                                    BorderRadius.circular(14),
-                                              ),
-                                              child: Row(
-                                                children: [
-                                                  const Icon(
-                                                    Icons.edit_rounded,
-                                                    color: Colors.white,
-                                                    size: 18,
-                                                  ),
-                                                  const SizedBox(width: 6),
-                                                  Text(
-                                                    tr('Edit', 'Ubah'),
-                                                    style:
-                                                        GoogleFonts.plusJakartaSans(
-                                                          color: Colors.white,
-                                                          fontSize: 12,
-                                                          fontWeight:
-                                                              FontWeight.w700,
-                                                        ),
-                                                  ),
-                                                ],
-                                              ),
-                                            ),
-                                            secondaryBackground: Container(
-                                              alignment: Alignment.centerRight,
-                                              padding: const EdgeInsets.only(
-                                                right: 20,
-                                              ),
-                                              decoration: BoxDecoration(
-                                                color: PinotColors.expenseRed,
-                                                borderRadius:
-                                                    BorderRadius.circular(14),
-                                              ),
-                                              child: Row(
-                                                mainAxisAlignment:
-                                                    MainAxisAlignment.end,
-                                                children: [
-                                                  Text(
-                                                    tr('Delete', 'Hapus'),
-                                                    style:
-                                                        GoogleFonts.plusJakartaSans(
-                                                          color: Colors.white,
-                                                          fontSize: 12,
-                                                          fontWeight:
-                                                              FontWeight.w700,
-                                                        ),
-                                                  ),
-                                                  const SizedBox(width: 6),
-                                                  const Icon(
-                                                    Icons.delete_outline_rounded,
-                                                    color: Colors.white,
-                                                    size: 18,
-                                                  ),
-                                                ],
-                                              ),
-                                            ),
-                                            confirmDismiss: (direction) async {
-                                              if (direction ==
-                                                  DismissDirection.startToEnd) {
-                                                await showTransactionFormSheet(
-                                                  context,
-                                                  store: store,
-                                                  existing: tx,
-                                                );
-                                                return false;
-                                              }
-                                              return true;
-                                            },
-                                            onDismissed: (_) {
-                                              HapticFeedback.mediumImpact();
-                                              store.deleteTransaction(tx.id);
-                                              showPinotToast(
-                                                context,
-                                                message: tr(
-                                                  'Deleted "${tx.title}"',
-                                                  '"${tx.title}" dihapus',
-                                                ),
-                                                subtitle: formatRupiah(
-                                                  tx.amountRp,
-                                                  type: tx.type,
-                                                ),
-                                                tone: PinotToastTone.danger,
-                                                actionLabel: tr(
-                                                  'Undo',
-                                                  'Urungkan',
-                                                ),
-                                                onAction: () =>
-                                                    store.addTransaction(tx),
-                                              );
-                                            },
-                                            child: _TransactionRowTile(
-                                              tx: tx,
-                                              category: store.getCategoryById(
-                                                tx.categoryId,
-                                              ),
-                                              isExpanded: _expandedTxId == tx.id,
-                                              onToggleExpand: () {
-                                                HapticFeedback.selectionClick();
-                                                setState(() {
-                                                  _expandedTxId =
-                                                      _expandedTxId == tx.id
-                                                      ? null
-                                                      : tx.id;
-                                                });
-                                              },
-                                              onEdit: () =>
-                                                  showTransactionFormSheet(
-                                                    context,
-                                                    store: store,
-                                                    existing: tx,
-                                                  ),
-                                              onDuplicate: () {
-                                                HapticFeedback.lightImpact();
-                                                final copy = tx.copyWith(
-                                                  id: 'tx_${DateTime.now().microsecondsSinceEpoch}',
-                                                  date: DateTime.now(),
-                                                );
-                                                store.addTransaction(copy);
-                                                setState(
-                                                  () => _expandedTxId = null,
-                                                );
-                                                showPinotToast(
-                                                  context,
-                                                  message: tr(
-                                                    'Duplicated "${tx.title}"',
-                                                    '"${tx.title}" diduplikasi',
-                                                  ),
-                                                  subtitle: formatRupiah(
-                                                    copy.amountRp,
-                                                    type: copy.type,
-                                                  ),
-                                                  tone: PinotToastTone.success,
-                                                  actionLabel: tr(
-                                                    'Undo',
-                                                    'Urungkan',
-                                                  ),
-                                                  onAction: () =>
-                                                      store.deleteTransaction(
-                                                        copy.id,
-                                                      ),
-                                                );
-                                              },
-                                              onDelete: () =>
-                                                  confirmDeleteTransaction(
-                                                    context,
-                                                    store: store,
-                                                    tx: tx,
-                                                  ),
+                                          Text(
+                                            dateLabel,
+                                            style: GoogleFonts.plusJakartaSans(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w700,
+                                              color: PinotPalette.of(context)
+                                                  .textSecondary,
                                             ),
                                           ),
-                                          if (idx < dayItems.length - 1)
-                                            Divider(
-                                              height: 1,
-                                              indent: 64,
-                                              color: PinotPalette.of(
-                                                context,
-                                              ).border,
+                                          Text(
+                                            formatRupiah(dayNet, signed: true),
+                                            style: GoogleFonts.sourceCodePro(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w700,
+                                              color: dayNet >= 0
+                                                  ? PinotColors.incomeGreen
+                                                  : PinotPalette.of(context)
+                                                        .textSecondary,
                                             ),
+                                          ),
                                         ],
-                                      );
-                                    }),
-                                  ),
+                                      ),
+                                    ),
+                                    Container(
+                                      decoration: BoxDecoration(
+                                        color: PinotPalette.of(context).cardBg,
+                                        borderRadius: BorderRadius.circular(18),
+                                        border: Border.all(
+                                          color: PinotPalette.of(context)
+                                              .border,
+                                        ),
+                                        boxShadow:
+                                            PinotPalette.of(context).isDark
+                                            ? const []
+                                            : [
+                                                BoxShadow(
+                                                  color: PinotColors.darkNavy
+                                                      .withValues(alpha: 0.025),
+                                                  blurRadius: 12,
+                                                  offset: const Offset(0, 3),
+                                                ),
+                                              ],
+                                      ),
+                                      child: Column(
+                                        children: List.generate(dayItems.length, (
+                                          idx,
+                                        ) {
+                                          final tx = dayItems[idx];
+                                          return Column(
+                                            children: [
+                                              Dismissible(
+                                                key: ValueKey(
+                                                  'tx_swipe_${tx.id}',
+                                                ),
+                                                background: Container(
+                                                  alignment:
+                                                      Alignment.centerLeft,
+                                                  padding:
+                                                      const EdgeInsets.only(
+                                                        left: 20,
+                                                      ),
+                                                  decoration: BoxDecoration(
+                                                    color: PinotColors.primary,
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                          14,
+                                                        ),
+                                                  ),
+                                                  child: Row(
+                                                    children: [
+                                                      const Icon(
+                                                        Icons.edit_rounded,
+                                                        color: Colors.white,
+                                                        size: 18,
+                                                      ),
+                                                      const SizedBox(width: 6),
+                                                      Text(
+                                                        tr('Edit', 'Ubah'),
+                                                        style:
+                                                            GoogleFonts.plusJakartaSans(
+                                                              color:
+                                                                  Colors.white,
+                                                              fontSize: 12,
+                                                              fontWeight:
+                                                                  FontWeight
+                                                                      .w700,
+                                                            ),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                ),
+                                                secondaryBackground: Container(
+                                                  alignment:
+                                                      Alignment.centerRight,
+                                                  padding:
+                                                      const EdgeInsets.only(
+                                                        right: 20,
+                                                      ),
+                                                  decoration: BoxDecoration(
+                                                    color:
+                                                        PinotColors.expenseRed,
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                          14,
+                                                        ),
+                                                  ),
+                                                  child: Row(
+                                                    mainAxisAlignment:
+                                                        MainAxisAlignment.end,
+                                                    children: [
+                                                      Text(
+                                                        tr('Delete', 'Hapus'),
+                                                        style:
+                                                            GoogleFonts.plusJakartaSans(
+                                                              color:
+                                                                  Colors.white,
+                                                              fontSize: 12,
+                                                              fontWeight:
+                                                                  FontWeight
+                                                                      .w700,
+                                                            ),
+                                                      ),
+                                                      const SizedBox(width: 6),
+                                                      const Icon(
+                                                        Icons
+                                                            .delete_outline_rounded,
+                                                        color: Colors.white,
+                                                        size: 18,
+                                                      ),
+                                                    ],
+                                                  ),
+                                                ),
+                                                confirmDismiss: (direction) async {
+                                                  if (direction ==
+                                                      DismissDirection
+                                                          .startToEnd) {
+                                                    await showTransactionFormSheet(
+                                                      context,
+                                                      store: store,
+                                                      existing: tx,
+                                                    );
+                                                    return false;
+                                                  }
+                                                  return true;
+                                                },
+                                                onDismissed: (_) {
+                                                  HapticFeedback.mediumImpact();
+                                                  store.deleteTransaction(
+                                                    tx.id,
+                                                  );
+                                                  showPinotToast(
+                                                    context,
+                                                    message: tr(
+                                                      'Deleted "${tx.title}"',
+                                                      '"${tx.title}" dihapus',
+                                                    ),
+                                                    subtitle: formatRupiah(
+                                                      tx.amountRp,
+                                                      type: tx.type,
+                                                    ),
+                                                    tone: PinotToastTone.danger,
+                                                    actionLabel: tr(
+                                                      'Undo',
+                                                      'Urungkan',
+                                                    ),
+                                                    onAction: () => store
+                                                        .addTransaction(tx),
+                                                  );
+                                                },
+                                                child: _TransactionRowTile(
+                                                  tx: tx,
+                                                  category: store
+                                                      .getCategoryById(
+                                                        tx.categoryId,
+                                                      ),
+                                                  isExpanded:
+                                                      _expandedTxId == tx.id,
+                                                  onToggleExpand: () {
+                                                    HapticFeedback.selectionClick();
+                                                    setState(() {
+                                                      _expandedTxId =
+                                                          _expandedTxId == tx.id
+                                                          ? null
+                                                          : tx.id;
+                                                    });
+                                                  },
+                                                  onEdit: () =>
+                                                      showTransactionFormSheet(
+                                                        context,
+                                                        store: store,
+                                                        existing: tx,
+                                                      ),
+                                                  onDuplicate: () {
+                                                    HapticFeedback.lightImpact();
+                                                    final copy = tx.copyWith(
+                                                      id: 'tx_${DateTime.now().microsecondsSinceEpoch}',
+                                                      date: DateTime.now(),
+                                                    );
+                                                    store.addTransaction(copy);
+                                                    setState(
+                                                      () =>
+                                                          _expandedTxId = null,
+                                                    );
+                                                    showPinotToast(
+                                                      context,
+                                                      message: tr(
+                                                        'Duplicated "${tx.title}"',
+                                                        '"${tx.title}" diduplikasi',
+                                                      ),
+                                                      subtitle: formatRupiah(
+                                                        copy.amountRp,
+                                                        type: copy.type,
+                                                      ),
+                                                      tone: PinotToastTone
+                                                          .success,
+                                                      actionLabel: tr(
+                                                        'Undo',
+                                                        'Urungkan',
+                                                      ),
+                                                      onAction: () => store
+                                                          .deleteTransaction(
+                                                            copy.id,
+                                                          ),
+                                                    );
+                                                  },
+                                                  onDelete: () =>
+                                                      confirmDeleteTransaction(
+                                                        context,
+                                                        store: store,
+                                                        tx: tx,
+                                                      ),
+                                                ),
+                                              ),
+                                              if (idx < dayItems.length - 1)
+                                                Divider(
+                                                  height: 1,
+                                                  indent: 64,
+                                                  color: PinotPalette.of(
+                                                    context,
+                                                  ).border,
+                                                ),
+                                            ],
+                                          );
+                                        }),
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                              ],
-                            ),
-                          );
-                        },
-                      ),
-                    ),
+                              );
+                            },
+                          ),
+                        ),
                 ),
               ),
             ],
@@ -690,10 +714,7 @@ class _CashFlowPageState extends State<CashFlowPage> {
     return TextField(
       controller: _searchCtrl,
       onChanged: (_) => setState(() {}),
-      style: GoogleFonts.instrumentSans(
-        fontSize: 13,
-        color: p.textPrimary,
-      ),
+      style: GoogleFonts.instrumentSans(fontSize: 13, color: p.textPrimary),
       decoration: InputDecoration(
         hintText: tr(
           'Search merchant, category, QRIS, or note...',
@@ -951,7 +972,7 @@ class _FlowMetricColumn extends StatelessWidget {
                 label,
                 style: GoogleFonts.instrumentSans(
                   fontSize: 11,
-                  color: PinotColors.slateText,
+                  color: PinotPalette.of(context).textSecondary,
                 ),
               ),
               const SizedBox(height: 2),
@@ -998,9 +1019,7 @@ class _FilterChipPill extends StatelessWidget {
         decoration: BoxDecoration(
           color: selected ? p.accent : p.cardBg,
           borderRadius: BorderRadius.circular(20),
-          border: Border.all(
-            color: selected ? p.accent : p.border,
-          ),
+          border: Border.all(color: selected ? p.accent : p.border),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -1066,7 +1085,11 @@ class _TransactionRowTile extends StatelessWidget {
                 PinotIconBadge(
                   icon: categoryVectorIcon(category.id),
                   iconColor: p.isDark
-                      ? Color.lerp(category.color, const Color(0xFFE0E0E0), 0.25)!
+                      ? Color.lerp(
+                          category.color,
+                          const Color(0xFFE0E0E0),
+                          0.25,
+                        )!
                       : category.color,
                   backgroundColor: p.isDark
                       ? category.color.withValues(alpha: 0.16)

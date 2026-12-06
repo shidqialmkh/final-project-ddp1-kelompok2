@@ -49,6 +49,7 @@ try:
         resolve_session,
         revoke_session,
         reset_password_with_token,
+        validate_email,
     )
     from backend.ocr_engine import (
         _ensure_macos_ocr_binary,
@@ -83,6 +84,7 @@ except ImportError:
         resolve_session,
         revoke_session,
         reset_password_with_token,
+        validate_email,
     )
     from ocr_engine import (  # type: ignore[no-redef]
         _ensure_macos_ocr_binary,
@@ -672,6 +674,8 @@ class CashFlowRepository:
             "theme_mode": "system",
             "language": "en",
             "sound_enabled": True,
+            "budget_alerts_enabled": True,
+            "transaction_reminders_enabled": False,
             "hide_balance": False,
             "onboarding_completed": False,
             "last_budget_confirmed_month": "",
@@ -699,6 +703,14 @@ class CashFlowRepository:
             current["language"] = patch["language"]
         if "sound_enabled" in patch:
             current["sound_enabled"] = bool(patch["sound_enabled"])
+        if "budget_alerts_enabled" in patch:
+            current["budget_alerts_enabled"] = bool(
+                patch["budget_alerts_enabled"]
+            )
+        if "transaction_reminders_enabled" in patch:
+            current["transaction_reminders_enabled"] = bool(
+                patch["transaction_reminders_enabled"]
+            )
         if "hide_balance" in patch:
             current["hide_balance"] = bool(patch["hide_balance"])
         if "onboarding_completed" in patch:
@@ -805,6 +817,34 @@ class CashFlowRepository:
             revoked = revoke_session(conn, token)
             conn.commit()
             return revoked
+
+    def update_account_profile(
+        self, user_id: str, full_name: str, email: str
+    ) -> dict[str, Any]:
+        clean_name = full_name.strip()
+        if not clean_name:
+            raise ValueError("Full name cannot be empty.")
+        clean_email = validate_email(email)
+
+        with self._connect() as conn:
+            try:
+                cursor = conn.execute(
+                    "UPDATE users SET full_name = ?, email = ? WHERE id = ?",
+                    (clean_name, clean_email, user_id),
+                )
+                if cursor.rowcount != 1:
+                    raise ValueError("Account was not found.")
+                conn.commit()
+            except sqlite3.IntegrityError as exc:
+                raise ValueError(
+                    "Email is already registered. Please use another email."
+                ) from exc
+
+            row = conn.execute(
+                "SELECT id, full_name, email, created_at FROM users WHERE id = ?",
+                (user_id,),
+            ).fetchone()
+            return dict(row)
 
     # ------------------------------------------------------------------
     # Categories
@@ -1361,6 +1401,20 @@ class CashFlowRepository:
         }
 
 
+def user_repository_for(
+    repository: CashFlowRepository, user: dict[str, Any]
+) -> CashFlowRepository:
+    """Return the established per-account data repository for an auth user."""
+    user_db_dir = Path(repository.db_path).parent / "user_data"
+    user_db_dir.mkdir(parents=True, exist_ok=True)
+    user_db_path = user_db_dir / f"{user['id']}.sqlite3"
+    is_new = not user_db_path.exists()
+    user_repo = CashFlowRepository(user_db_path)
+    if is_new:
+        user_repo.set_user_name(str(user["full_name"]))
+    return user_repo
+
+
 def make_handler(repo: CashFlowRepository) -> type[BaseHTTPRequestHandler]:
     class PinotApiHandler(BaseHTTPRequestHandler):
         def _send_cors(self) -> None:
@@ -1376,14 +1430,7 @@ def make_handler(repo: CashFlowRepository) -> type[BaseHTTPRequestHandler]:
             return token.strip() if scheme.lower() == "bearer" else ""
 
         def _user_repository(self, user: dict[str, Any]) -> CashFlowRepository:
-            user_db_dir = Path(repo.db_path).parent / "user_data"
-            user_db_dir.mkdir(parents=True, exist_ok=True)
-            user_db_path = user_db_dir / f"{user['id']}.sqlite3"
-            is_new = not user_db_path.exists()
-            user_repo = CashFlowRepository(user_db_path)
-            if is_new:
-                user_repo.set_user_name(str(user["full_name"]))
-            return user_repo
+            return user_repository_for(repo, user)
 
         def _authenticated_repo(self) -> tuple[CashFlowRepository | None, dict[str, Any] | None]:
             user = repo.get_session_user(self._bearer_token())

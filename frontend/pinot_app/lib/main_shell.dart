@@ -11,6 +11,7 @@ import 'cashflow_store.dart';
 import 'home_page.dart';
 import 'pinot_icons.dart';
 import 'pinot_logo.dart';
+import 'settings_information_page.dart';
 import 'transaction_sheets.dart';
 
 class MainShell extends StatefulWidget {
@@ -81,7 +82,9 @@ class _MainShellState extends State<MainShell> {
 
     final isOver = alert.thresholdPercent >= 100 || alert.usagePercent >= 100;
     final isHigh = alert.thresholdPercent >= 75;
-    _store.playSound(isOver || alert.thresholdPercent >= 90 ? 'critical' : 'warning');
+    _store.playSound(
+      isOver || alert.thresholdPercent >= 90 ? 'critical' : 'warning',
+    );
     final accent = isOver
         ? PinotColors.expenseRed
         : (isHigh ? PinotColors.warningAmber : PinotColors.primary);
@@ -109,16 +112,17 @@ class _MainShellState extends State<MainShell> {
             tween: Tween(begin: -24, end: 0),
             duration: const Duration(milliseconds: 240),
             curve: Curves.easeOutCubic,
-            builder: (context, dy, child) => Transform.translate(
-              offset: Offset(0, dy),
-              child: child,
-            ),
+            builder: (context, dy, child) =>
+                Transform.translate(offset: Offset(0, dy), child: child),
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
               decoration: BoxDecoration(
                 color: PinotColors.darkNavy,
                 borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: accent.withValues(alpha: 0.7), width: 1.2),
+                border: Border.all(
+                  color: accent.withValues(alpha: 0.7),
+                  width: 1.2,
+                ),
                 boxShadow: [
                   BoxShadow(
                     color: PinotColors.darkNavy.withValues(alpha: 0.25),
@@ -267,7 +271,10 @@ class _MainShellState extends State<MainShell> {
                   : () => unawaited(_store.retryPendingSync()),
               style: TextButton.styleFrom(
                 foregroundColor: p.accent,
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
                 minimumSize: const Size(0, 28),
               ),
               child: _store.isSyncing
@@ -513,6 +520,192 @@ class _FloatingDockItem extends StatelessWidget {
       ),
     );
   }
+}
+
+Future<void> _showEditProfileDialog(
+  BuildContext context,
+  CashFlowStore store,
+) async {
+  final formKey = GlobalKey<FormState>();
+  final nameController = TextEditingController(text: store.userName);
+  final emailController = TextEditingController(text: store.userEmail);
+  var isSaving = false;
+
+  try {
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) {
+          final p = PinotPalette.of(dialogContext);
+          return AlertDialog(
+            backgroundColor: p.modalBg,
+            title: Text(
+              tr('Edit Profile', 'Edit Profil'),
+              style: GoogleFonts.plusJakartaSans(
+                fontWeight: FontWeight.w800,
+                color: p.textPrimary,
+              ),
+            ),
+            content: Form(
+              key: formKey,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 360),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextFormField(
+                      controller: nameController,
+                      textCapitalization: TextCapitalization.words,
+                      decoration: InputDecoration(
+                        labelText: tr('Full name', 'Nama lengkap'),
+                      ),
+                      validator: (value) =>
+                          value == null || value.trim().isEmpty
+                          ? tr(
+                              'Name cannot be empty.',
+                              'Nama tidak boleh kosong.',
+                            )
+                          : null,
+                    ),
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: emailController,
+                      keyboardType: TextInputType.emailAddress,
+                      decoration: InputDecoration(
+                        labelText: tr('Email', 'Email'),
+                      ),
+                      validator: (value) {
+                        final email = value?.trim() ?? '';
+                        if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
+                            .hasMatch(email)) {
+                          return tr(
+                            'Enter a valid email address.',
+                            'Masukkan alamat email yang valid.',
+                          );
+                        }
+                        return null;
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: isSaving
+                    ? null
+                    : () => Navigator.of(dialogContext).pop(),
+                child: Text(tr('Cancel', 'Batal')),
+              ),
+              FilledButton(
+                onPressed: isSaving
+                    ? null
+                    : () async {
+                        if (!formKey.currentState!.validate()) return;
+                        setDialogState(() => isSaving = true);
+                        final error = await store.updateProfileWithPython(
+                          fullName: nameController.text,
+                          email: emailController.text,
+                        );
+                        if (!dialogContext.mounted) return;
+                        setDialogState(() => isSaving = false);
+                        if (error != null) {
+                          ScaffoldMessenger.of(context)
+                              .showSnackBar(SnackBar(content: Text(error)));
+                          return;
+                        }
+                        Navigator.of(dialogContext).pop();
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              tr(
+                                'Profile updated.',
+                                'Profil berhasil diperbarui.',
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                child: isSaving
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : Text(tr('Save', 'Simpan')),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  } finally {
+    nameController.dispose();
+    emailController.dispose();
+  }
+}
+
+String _profileInitials(String name) {
+  final parts = name
+      .trim()
+      .split(RegExp(r'\s+'))
+      .where((part) => part.isNotEmpty);
+  if (parts.isEmpty) return '?';
+  final names = parts.toList();
+  if (names.length == 1) return names.first.substring(0, 1).toUpperCase();
+  return '${names.first.substring(0, 1)}${names.last.substring(0, 1)}'
+      .toUpperCase();
+}
+
+Widget _settingsToggleRow({
+  required PinotPalette palette,
+  required IconData icon,
+  required String title,
+  required String description,
+  required bool value,
+  required ValueChanged<bool> onChanged,
+}) {
+  return Row(
+    children: [
+      Container(
+        width: 32,
+        height: 32,
+        decoration: BoxDecoration(
+          color: palette.accentSoftBg,
+          borderRadius: BorderRadius.circular(9),
+        ),
+        child: Icon(icon, size: 16, color: palette.accent),
+      ),
+      const SizedBox(width: 10),
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              title,
+              style: GoogleFonts.plusJakartaSans(
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                color: palette.textPrimary,
+              ),
+            ),
+            Text(
+              description,
+              style: GoogleFonts.instrumentSans(
+                fontSize: 11,
+                color: palette.textSecondary,
+              ),
+            ),
+          ],
+        ),
+      ),
+      Switch(
+        value: value,
+        activeThumbColor: palette.accent,
+        onChanged: onChanged,
+      ),
+    ],
+  );
 }
 
 /// Setting view with Account, Language (ID / EN), and Sign Out controls.
@@ -793,6 +986,152 @@ class _SettingPlaceholderView extends StatelessWidget {
                 ),
                 const SizedBox(height: 20),
 
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(20),
+                  decoration: BoxDecoration(
+                    color: p.cardBg,
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(color: p.border),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        tr('Profile Information', 'Informasi Profil'),
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w800,
+                          color: p.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          CircleAvatar(
+                            radius: 25,
+                            backgroundColor: p.accentSoftBg,
+                            child: Text(
+                              _profileInitials(store.userName),
+                              style: GoogleFonts.plusJakartaSans(
+                                fontWeight: FontWeight.w800,
+                                color: p.accent,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  store.userName,
+                                  style: GoogleFonts.plusJakartaSans(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w800,
+                                    color: p.textPrimary,
+                                  ),
+                                ),
+                                const SizedBox(height: 3),
+                                Text(
+                                  store.userEmail.isEmpty
+                                      ? tr(
+                                          'Email unavailable',
+                                          'Email tidak tersedia',
+                                        )
+                                      : store.userEmail,
+                                  style: GoogleFonts.instrumentSans(
+                                    fontSize: 12,
+                                    color: p.textSecondary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      SizedBox(
+                        width: double.infinity,
+                        height: 40,
+                        child: OutlinedButton.icon(
+                          onPressed: () =>
+                              _showEditProfileDialog(context, store),
+                          icon: const Icon(Icons.edit_rounded, size: 15),
+                          label: Text(
+                            tr('Edit Profile', 'Edit Profil'),
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: p.accent,
+                            side: BorderSide(color: p.border),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(11),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 18),
+
+                Text(
+                  tr('Notifications', 'Notifikasi'),
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    color: p.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(18),
+                  decoration: BoxDecoration(
+                    color: p.cardBg,
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(color: p.border),
+                  ),
+                  child: Column(
+                    children: [
+                      _settingsToggleRow(
+                        palette: p,
+                        icon: Icons.account_balance_wallet_outlined,
+                        title: tr('Budget Alerts', 'Peringatan Budget'),
+                        description: tr(
+                          'Notify when spending reaches an enabled threshold',
+                          'Beri tahu saat pengeluaran mencapai batas aktif',
+                        ),
+                        value: store.budgetAlertsEnabled,
+                        onChanged: store.setBudgetAlertsEnabled,
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 10),
+                        child: Divider(height: 1, color: p.border),
+                      ),
+                      _settingsToggleRow(
+                        palette: p,
+                        icon: Icons.edit_calendar_outlined,
+                        title: tr(
+                          'Transaction Reminders',
+                          'Pengingat Transaksi',
+                        ),
+                        description: tr(
+                          'Show a Home reminder when no transaction is logged today',
+                          'Tampilkan pengingat di Beranda jika belum ada transaksi hari ini',
+                        ),
+                        value: store.transactionRemindersEnabled,
+                        onChanged: store.setTransactionRemindersEnabled,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 18),
+
                 // Alert Thresholds Card (matches 50% / 75% / 90% / 100% chip UI)
                 Text(
                   tr('Alert Thresholds', 'Batas Peringatan Budget'),
@@ -1033,53 +1372,131 @@ class _SettingPlaceholderView extends StatelessWidget {
                 const SizedBox(height: 18),
 
                 // Language Preference Card (ID / EN)
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(18),
-              decoration: BoxDecoration(
-                color: p.cardBg,
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: p.border),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(18),
+                  decoration: BoxDecoration(
+                    color: p.cardBg,
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(color: p.border),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Container(
-                        width: 34,
-                        height: 34,
-                        decoration: BoxDecoration(
-                          color: p.accentSoftBg,
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Icon(
-                          Icons.translate_rounded,
-                          size: 18,
-                          color: p.accent,
-                        ),
+                      Row(
+                        children: [
+                          Container(
+                            width: 34,
+                            height: 34,
+                            decoration: BoxDecoration(
+                              color: p.accentSoftBg,
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Icon(
+                              Icons.translate_rounded,
+                              size: 18,
+                              color: p.accent,
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  tr('App Language', 'Bahasa Aplikasi'),
+                                  style: GoogleFonts.plusJakartaSans(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w800,
+                                    color: p.textPrimary,
+                                  ),
+                                ),
+                                Text(
+                                  tr(
+                                    'Switch all screens between English and Indonesian',
+                                    'Ubah seluruh tampilan antara Bahasa Indonesia dan Inggris',
+                                  ),
+                                  style: GoogleFonts.instrumentSans(
+                                    fontSize: 11.5,
+                                    color: p.textSecondary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                      const SizedBox(height: 14),
+                      Container(
+                        padding: const EdgeInsets.all(4),
+                        decoration: BoxDecoration(
+                          color: p.nestedBg,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Row(
                           children: [
-                            Text(
-                              tr('App Language', 'Bahasa Aplikasi'),
-                              style: GoogleFonts.plusJakartaSans(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w800,
-                                color: p.textPrimary,
+                            Expanded(
+                              child: GestureDetector(
+                                onTap: () =>
+                                    store.setLanguage(PinotLanguage.id),
+                                child: AnimatedContainer(
+                                  duration: const Duration(milliseconds: 160),
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 10,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: locale.isIndonesian
+                                        ? p.accent
+                                        : Colors.transparent,
+                                    borderRadius: BorderRadius.circular(9),
+                                  ),
+                                  child: Center(
+                                    child: Text(
+                                      'Bahasa Indonesia (ID)',
+                                      style: GoogleFonts.plusJakartaSans(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                        color: locale.isIndonesian
+                                            ? (p.isDark
+                                                  ? const Color(0xFF121212)
+                                                  : Colors.white)
+                                            : p.textSecondary,
+                                      ),
+                                    ),
+                                  ),
+                                ),
                               ),
                             ),
-                            Text(
-                              tr(
-                                'Switch all screens between English and Indonesian',
-                                'Ubah seluruh tampilan antara Bahasa Indonesia dan Inggris',
-                              ),
-                              style: GoogleFonts.instrumentSans(
-                                fontSize: 11.5,
-                                color: p.textSecondary,
+                            Expanded(
+                              child: GestureDetector(
+                                onTap: () =>
+                                    store.setLanguage(PinotLanguage.en),
+                                child: AnimatedContainer(
+                                  duration: const Duration(milliseconds: 160),
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 10,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: locale.isEnglish
+                                        ? p.accent
+                                        : Colors.transparent,
+                                    borderRadius: BorderRadius.circular(9),
+                                  ),
+                                  child: Center(
+                                    child: Text(
+                                      'English (EN)',
+                                      style: GoogleFonts.plusJakartaSans(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                        color: locale.isEnglish
+                                            ? (p.isDark
+                                                  ? const Color(0xFF121212)
+                                                  : Colors.white)
+                                            : p.textSecondary,
+                                      ),
+                                    ),
+                                  ),
+                                ),
                               ),
                             ),
                           ],
@@ -1087,239 +1504,205 @@ class _SettingPlaceholderView extends StatelessWidget {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 14),
-                  Container(
-                    padding: const EdgeInsets.all(4),
-                    decoration: BoxDecoration(
-                      color: p.nestedBg,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: GestureDetector(
-                            onTap: () => store.setLanguage(PinotLanguage.id),
-                            child: AnimatedContainer(
-                              duration: const Duration(milliseconds: 160),
-                              padding: const EdgeInsets.symmetric(vertical: 10),
-                              decoration: BoxDecoration(
-                                color: locale.isIndonesian
-                                    ? p.accent
-                                    : Colors.transparent,
-                                borderRadius: BorderRadius.circular(9),
-                              ),
-                              child: Center(
-                                child: Text(
-                                  'Bahasa Indonesia (ID)',
-                                  style: GoogleFonts.plusJakartaSans(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w700,
-                                    color: locale.isIndonesian
-                                        ? (p.isDark
-                                              ? const Color(0xFF121212)
-                                              : Colors.white)
-                                        : p.textSecondary,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                        Expanded(
-                          child: GestureDetector(
-                            onTap: () => store.setLanguage(PinotLanguage.en),
-                            child: AnimatedContainer(
-                              duration: const Duration(milliseconds: 160),
-                              padding: const EdgeInsets.symmetric(vertical: 10),
-                              decoration: BoxDecoration(
-                                color: locale.isEnglish
-                                    ? p.accent
-                                    : Colors.transparent,
-                                borderRadius: BorderRadius.circular(9),
-                              ),
-                              child: Center(
-                                child: Text(
-                                  'English (EN)',
-                                  style: GoogleFonts.plusJakartaSans(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w700,
-                                    color: locale.isEnglish
-                                        ? (p.isDark
-                                              ? const Color(0xFF121212)
-                                              : Colors.white)
-                                        : p.textSecondary,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 16),
+                ),
+                const SizedBox(height: 16),
 
-            // Account Card
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                color: p.cardBg,
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: p.border),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    store.userName,
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w800,
-                      color: p.textPrimary,
-                    ),
+                Text(
+                  tr('Support & Information', 'Bantuan & Informasi'),
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    color: p.textPrimary,
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    tr(
-                      'Signed in to PINOT Personal Finance',
-                      'Masuk ke akun PINOT Personal Finance',
-                    ),
-                    style: GoogleFonts.instrumentSans(
-                      fontSize: 12,
-                      color: p.textSecondary,
-                    ),
+                ),
+                const SizedBox(height: 10),
+                Container(
+                  width: double.infinity,
+                  decoration: BoxDecoration(
+                    color: p.cardBg,
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(color: p.border),
                   ),
-                  const SizedBox(height: 12),
-                  Builder(
-                    builder: (context) {
-                      final status = store.syncStatus;
-                      final badgeColor = switch (status) {
-                        SyncStatus.synced => p.income,
-                        SyncStatus.syncing => p.accent,
-                        SyncStatus.pending => p.warning,
-                        SyncStatus.failed => p.expense,
-                      };
-                      final badgeBg = switch (status) {
-                        SyncStatus.synced => p.incomeSoftBg,
-                        SyncStatus.syncing => p.accentSoftBg,
-                        SyncStatus.pending => p.warningSoftBg,
-                        SyncStatus.failed => p.expenseSoftBg,
-                      };
-                      final badgeIcon = switch (status) {
-                        SyncStatus.synced => Icons.cloud_done_rounded,
-                        SyncStatus.syncing => Icons.sync_rounded,
-                        SyncStatus.pending => Icons.schedule_rounded,
-                        SyncStatus.failed => Icons.error_outline_rounded,
-                      };
-                      return Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 6,
+                  child: Column(
+                    children: [
+                      ListTile(
+                        leading: Icon(
+                          Icons.help_outline_rounded,
+                          color: p.accent,
                         ),
-                        decoration: BoxDecoration(
-                          color: badgeBg,
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(badgeIcon, size: 14, color: badgeColor),
-                            const SizedBox(width: 6),
-                            Text(
-                              store.pendingSyncCount > 0
-                                  ? '${store.syncStatusLabel} (${store.pendingSyncCount})'
-                                  : store.syncStatusLabel,
-                              style: GoogleFonts.plusJakartaSans(
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w700,
-                                color: status == SyncStatus.synced
-                                    ? (p.isDark
-                                          ? p.income
-                                          : PinotColors.incomeDark)
-                                    : (status == SyncStatus.failed
-                                          ? (p.isDark
-                                                ? p.expense
-                                                : PinotColors.expenseDark)
-                                          : p.textPrimary),
-                              ),
-                            ),
-                          ],
-                        ),
-                      );
-                    },
-                  ),
-                  const SizedBox(height: 18),
-                  SizedBox(
-                    width: double.infinity,
-                    height: 44,
-                    child: OutlinedButton.icon(
-                      onPressed: () =>
-                          showPinotOnboardingSheet(context, store: store),
-                      icon: Icon(
-                        Icons.auto_awesome_rounded,
-                        size: 16,
-                        color: p.accent,
-                      ),
-                      label: Text(
-                        tr('Quick Setup Guide', 'Panduan Pengaturan Awal'),
-                        style: GoogleFonts.plusJakartaSans(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: p.accent,
-                        side: BorderSide(color: p.border),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(11),
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  SizedBox(
-                    width: double.infinity,
-                    height: 44,
-                    child: OutlinedButton(
-                      onPressed: () async {
-                        await store.logoutFromPython();
-                        if (!context.mounted) return;
-                        Navigator.of(context).popUntil((r) => r.isFirst);
-                      },
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: PinotColors.expenseRed,
-                        side: const BorderSide(color: PinotColors.expenseRed),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(11),
-                        ),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          const PinotIcon(
-                            PinotVectorIcon.logout,
-                            size: 16,
-                            color: PinotColors.expenseRed,
+                        title: Text(
+                          tr('Help & FAQ', 'Bantuan & FAQ'),
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: p.textPrimary,
                           ),
-                          const SizedBox(width: 7),
-                          Text(
-                            tr('Sign Out', 'Keluar Akun'),
+                        ),
+                        subtitle: Text(
+                          tr(
+                            'Learn how to use PINOT',
+                            'Pelajari cara menggunakan PINOT',
+                          ),
+                          style: GoogleFonts.instrumentSans(
+                            fontSize: 11,
+                            color: p.textSecondary,
+                          ),
+                        ),
+                        trailing: Icon(
+                          Icons.chevron_right_rounded,
+                          color: p.textSecondary,
+                        ),
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const HelpFaqPage(),
+                          ),
+                        ),
+                      ),
+                      Divider(
+                        height: 1,
+                        color: p.border,
+                        indent: 16,
+                        endIndent: 16,
+                      ),
+                      ListTile(
+                        leading: Icon(
+                          Icons.info_outline_rounded,
+                          color: p.accent,
+                        ),
+                        title: Text(
+                          tr('About PINOT', 'Tentang PINOT'),
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: p.textPrimary,
+                          ),
+                        ),
+                        subtitle: Text(
+                          tr(
+                            'App details and version',
+                            'Informasi dan versi aplikasi',
+                          ),
+                          style: GoogleFonts.instrumentSans(
+                            fontSize: 11,
+                            color: p.textSecondary,
+                          ),
+                        ),
+                        trailing: Icon(
+                          Icons.chevron_right_rounded,
+                          color: p.textSecondary,
+                        ),
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const AboutPinotPage(),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+
+                // Account Card
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(20),
+                  decoration: BoxDecoration(
+                    color: p.cardBg,
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(color: p.border),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        tr('Account', 'Akun'),
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w800,
+                          color: p.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        tr(
+                          'Signed in to PINOT Personal Finance',
+                          'Masuk ke akun PINOT Personal Finance',
+                        ),
+                        style: GoogleFonts.instrumentSans(
+                          fontSize: 12,
+                          color: p.textSecondary,
+                        ),
+                      ),
+                      const SizedBox(height: 18),
+                      SizedBox(
+                        width: double.infinity,
+                        height: 44,
+                        child: OutlinedButton.icon(
+                          onPressed: () =>
+                              showPinotOnboardingSheet(context, store: store),
+                          icon: Icon(
+                            Icons.auto_awesome_rounded,
+                            size: 16,
+                            color: p.accent,
+                          ),
+                          label: Text(
+                            tr('Quick Setup Guide', 'Panduan Pengaturan Awal'),
                             style: GoogleFonts.plusJakartaSans(
                               fontSize: 12,
                               fontWeight: FontWeight.w700,
                             ),
                           ),
-                        ],
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: p.accent,
+                            side: BorderSide(color: p.border),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(11),
+                            ),
+                          ),
+                        ),
                       ),
-                    ),
+                      const SizedBox(height: 10),
+                      SizedBox(
+                        width: double.infinity,
+                        height: 44,
+                        child: OutlinedButton(
+                          onPressed: () async {
+                            await store.logoutFromPython();
+                            if (!context.mounted) return;
+                            Navigator.of(context).popUntil((r) => r.isFirst);
+                          },
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: PinotColors.expenseRed,
+                            side: const BorderSide(
+                              color: PinotColors.expenseRed,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(11),
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              const PinotIcon(
+                                PinotVectorIcon.logout,
+                                size: 16,
+                                color: PinotColors.expenseRed,
+                              ),
+                              const SizedBox(width: 7),
+                              Text(
+                                tr('Sign Out', 'Keluar Akun'),
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                ],
-              ),
-            ),
+                ),
               ],
             ),
           ),
@@ -1455,7 +1838,8 @@ Future<void> showPinotOnboardingSheet(
                           children: [
                             Expanded(
                               child: GestureDetector(
-                                onTap: () => store.setLanguage(PinotLanguage.id),
+                                onTap: () =>
+                                    store.setLanguage(PinotLanguage.id),
                                 child: Container(
                                   padding: const EdgeInsets.symmetric(
                                     vertical: 9,
@@ -1485,7 +1869,8 @@ Future<void> showPinotOnboardingSheet(
                             ),
                             Expanded(
                               child: GestureDetector(
-                                onTap: () => store.setLanguage(PinotLanguage.en),
+                                onTap: () =>
+                                    store.setLanguage(PinotLanguage.en),
                                 child: Container(
                                   padding: const EdgeInsets.symmetric(
                                     vertical: 9,

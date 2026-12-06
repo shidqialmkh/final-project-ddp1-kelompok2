@@ -466,7 +466,9 @@ String formatCompactRupiah(int amount) {
     final jt = absVal / 1000000;
     final formatted = jt == jt.roundToDouble()
         ? jt.toInt().toString()
-        : (isId ? jt.toStringAsFixed(1).replaceAll('.', ',') : jt.toStringAsFixed(1));
+        : (isId
+              ? jt.toStringAsFixed(1).replaceAll('.', ',')
+              : jt.toStringAsFixed(1));
     return isId ? 'Rp $formatted jt' : 'Rp ${formatted}M';
   }
   if (absVal >= 1000) {
@@ -576,8 +578,8 @@ class _PendingSyncOp {
       refreshAnalytics: json['refresh_analytics'] == true,
       status: json['status'] == 'failed' ? 'failed' : 'pending',
       errorMessage: json['error_message']?.toString(),
-      createdAt:
-          (json['created_at'] ?? DateTime.now().toIso8601String()).toString(),
+      createdAt: (json['created_at'] ?? DateTime.now().toIso8601String())
+          .toString(),
     );
   }
 }
@@ -621,8 +623,11 @@ class CashFlowStore extends ChangeNotifier {
   bool _onboardingCompleted = false;
   String _lastBudgetConfirmedMonth = '';
   ThemeMode _themeMode = ThemeMode.system;
+  bool _budgetAlertsEnabled = true;
+  bool _transactionRemindersEnabled = false;
   final List<PinotSavingsGoal> _savingsGoals = [];
-  String _userName = 'Nadia Kusuma';
+  String _userName = '';
+  String _userEmail = '';
   bool _isPythonEngineConnected = false;
   Map<String, dynamic>? _pythonAnalytics;
   final List<_PendingSyncOp> _pendingSyncOps = [];
@@ -712,6 +717,26 @@ class CashFlowStore extends ChangeNotifier {
       _notifications.where((n) => !n.isRead).length;
   bool get hasPendingPopupAlert => _pendingPopupAlert != null;
   bool get soundEnabled => _soundEnabled;
+  bool get budgetAlertsEnabled => _budgetAlertsEnabled;
+  bool get transactionRemindersEnabled => _transactionRemindersEnabled;
+  bool get shouldShowTransactionReminder {
+    final now = DateTime.now();
+    if (_selectedMonth.year != now.year || _selectedMonth.month != now.month) {
+      return false;
+    }
+    return shouldShowTransactionReminderOn(now);
+  }
+
+  bool shouldShowTransactionReminderOn(DateTime date) {
+    if (!_transactionRemindersEnabled) return false;
+    return !_transactions.any(
+      (transaction) =>
+          transaction.date.year == date.year &&
+          transaction.date.month == date.month &&
+          transaction.date.day == date.day,
+    );
+  }
+
   bool get hideBalance => _hideBalance;
   bool get onboardingCompleted => _onboardingCompleted;
   String get lastBudgetConfirmedMonth => _lastBudgetConfirmedMonth;
@@ -731,11 +756,12 @@ class CashFlowStore extends ChangeNotifier {
   bool get isDarkMode => _themeMode == ThemeMode.dark;
   List<PinotSavingsGoal> get savingsGoals => List.unmodifiable(_savingsGoals);
   String get userName => _userName;
-  String get userEmail => _activeAccountKey == 'local' ? '' : _activeAccountKey;
+  String get userEmail => _userEmail;
 
   int get pendingSyncCount => _pendingSyncOps.length;
   int get failedSyncCount => _pendingSyncOps.where((op) => op.isFailed).length;
-  int get waitingSyncCount => _pendingSyncOps.where((op) => !op.isFailed).length;
+  int get waitingSyncCount =>
+      _pendingSyncOps.where((op) => !op.isFailed).length;
   bool get isSyncing => _isSyncing;
   String? get lastSyncError => _lastSyncError;
   bool get hasSyncIssue => _lastSyncError != null || _pendingSyncOps.isNotEmpty;
@@ -886,7 +912,8 @@ class CashFlowStore extends ChangeNotifier {
       if (idx >= 0) {
         _pendingSyncOps[idx] = _pendingSyncOps[idx].copyWith(
           body: copiedBody,
-          refreshAnalytics: _pendingSyncOps[idx].refreshAnalytics || refreshAnalytics,
+          refreshAnalytics:
+              _pendingSyncOps[idx].refreshAnalytics || refreshAnalytics,
           status: 'pending',
           clearErrorMessage: true,
         );
@@ -915,9 +942,7 @@ class CashFlowStore extends ChangeNotifier {
       } else {
         final putIdx = _pendingSyncOps.indexWhere(
           (op) =>
-              op.opId != _inFlightOpId &&
-              op.method == 'PUT' &&
-              op.path == path,
+              op.opId != _inFlightOpId && op.method == 'PUT' && op.path == path,
         );
         if (putIdx >= 0) {
           _pendingSyncOps[putIdx] = _pendingSyncOps[putIdx].copyWith(
@@ -930,7 +955,8 @@ class CashFlowStore extends ChangeNotifier {
           coalesced = true;
         }
       }
-    } else if (normMethod == 'DELETE' && path.startsWith('/api/transactions/')) {
+    } else if (normMethod == 'DELETE' &&
+        path.startsWith('/api/transactions/')) {
       final txId = path.substring('/api/transactions/'.length);
       final postIdx = _pendingSyncOps.indexWhere(
         (op) =>
@@ -1097,11 +1123,7 @@ class CashFlowStore extends ChangeNotifier {
   }
 
   void _syncPreferencesPatch(Map<String, dynamic> patch) {
-    _enqueueAndSync(
-      'POST',
-      '/api/profile',
-      body: {'preferences': patch},
-    );
+    _enqueueAndSync('POST', '/api/profile', body: {'preferences': patch});
   }
 
   void setLanguage(PinotLanguage lang) {
@@ -1279,11 +1301,27 @@ class CashFlowStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  void setBudgetAlertsEnabled(bool enabled) {
+    if (_budgetAlertsEnabled == enabled) return;
+    _budgetAlertsEnabled = enabled;
+    if (!enabled) _pendingPopupAlert = null;
+    _syncPreferencesPatch({'budget_alerts_enabled': enabled});
+    notifyListeners();
+  }
+
+  void setTransactionRemindersEnabled(bool enabled) {
+    if (_transactionRemindersEnabled == enabled) return;
+    _transactionRemindersEnabled = enabled;
+    _syncPreferencesPatch({'transaction_reminders_enabled': enabled});
+    notifyListeners();
+  }
+
   void playSound(String kind) {
     if (_soundEnabled) {
       _persistence.playFeedbackSound(kind);
     }
   }
+
   bool get isPythonEngineConnected => _isPythonEngineConnected;
   List<PinotCategory> get categories => List.unmodifiable(_categories);
 
@@ -1314,7 +1352,10 @@ class CashFlowStore extends ChangeNotifier {
     _notifications.clear();
     _pendingPopupAlert = null;
     _savingsGoals.clear();
-    _userName = 'Nadia Kusuma';
+    _budgetAlertsEnabled = true;
+    _transactionRemindersEnabled = false;
+    _userName = '';
+    _userEmail = '';
     _isPythonEngineConnected = false;
     _pythonAnalytics = null;
     _pendingSyncOps.clear();
@@ -1380,6 +1421,13 @@ class CashFlowStore extends ChangeNotifier {
         if (pyPrefs['sound_enabled'] is bool) {
           _soundEnabled = pyPrefs['sound_enabled'] as bool;
         }
+        if (pyPrefs['budget_alerts_enabled'] is bool) {
+          _budgetAlertsEnabled = pyPrefs['budget_alerts_enabled'] as bool;
+        }
+        if (pyPrefs['transaction_reminders_enabled'] is bool) {
+          _transactionRemindersEnabled =
+              pyPrefs['transaction_reminders_enabled'] as bool;
+        }
         if (pyPrefs['hide_balance'] is bool) {
           _hideBalance = pyPrefs['hide_balance'] as bool;
         }
@@ -1398,19 +1446,22 @@ class CashFlowStore extends ChangeNotifier {
         _savingsGoals
           ..clear()
           ..addAll(
-            rawGoals.whereType<Map>().map((g) {
-              final m = Map<String, dynamic>.from(g);
-              return PinotSavingsGoal(
-                id: (m['id'] ?? '').toString(),
-                title: (m['title'] ?? '').toString(),
-                targetRp: (m['target_rp'] as num?)?.toInt() ?? 0,
-                savedRp: (m['saved_rp'] as num?)?.toInt() ?? 0,
-                color: _parseHexColor(
-                  (m['color_hex'] ?? '#2563EB').toString(),
-                ),
-                icon: Icons.savings_rounded,
-              );
-            }).where((g) => g.title.isNotEmpty && g.targetRp > 0),
+            rawGoals
+                .whereType<Map>()
+                .map((g) {
+                  final m = Map<String, dynamic>.from(g);
+                  return PinotSavingsGoal(
+                    id: (m['id'] ?? '').toString(),
+                    title: (m['title'] ?? '').toString(),
+                    targetRp: (m['target_rp'] as num?)?.toInt() ?? 0,
+                    savedRp: (m['saved_rp'] as num?)?.toInt() ?? 0,
+                    color: _parseHexColor(
+                      (m['color_hex'] ?? '#2563EB').toString(),
+                    ),
+                    icon: Icons.savings_rounded,
+                  );
+                })
+                .where((g) => g.title.isNotEmpty && g.targetRp > 0),
           );
       }
 
@@ -1492,11 +1543,7 @@ class CashFlowStore extends ChangeNotifier {
     final trimmed = name.trim();
     if (trimmed.isNotEmpty) {
       _userName = trimmed;
-      _enqueueAndSync(
-        'POST',
-        '/api/profile',
-        body: {'user_name': trimmed},
-      );
+      _enqueueAndSync('POST', '/api/profile', body: {'user_name': trimmed});
       notifyListeners();
     }
   }
@@ -1532,9 +1579,11 @@ class CashFlowStore extends ChangeNotifier {
         final userMap = res['user'] as Map?;
         final resolvedName =
             userMap?['full_name']?.toString() ?? fullName.trim();
+        final resolvedEmail = userMap?['email']?.toString() ?? '';
         if (resolvedName.isNotEmpty) {
           _userName = resolvedName;
         }
+        _userEmail = resolvedEmail.trim();
         final loaded = await refreshFromPythonEngine();
         if (!loaded) {
           await logoutFromPython();
@@ -1555,6 +1604,35 @@ class CashFlowStore extends ChangeNotifier {
         'PINOT could not reach the Python server. Start backend/cashflow_api.py and try again.',
         'PINOT tidak dapat terhubung ke server Python. Jalankan backend/cashflow_api.py lalu coba lagi.',
       );
+    } on PythonApiException catch (e) {
+      return e.message;
+    }
+  }
+
+  Future<String?> updateProfileWithPython({
+    required String fullName,
+    required String email,
+  }) async {
+    try {
+      final response = await _persistence.requestPythonJson(
+        'PUT',
+        '/api/profile',
+        body: {'full_name': fullName.trim(), 'email': email.trim()},
+      );
+      if (response == null) {
+        return 'PINOT could not reach the server. Please try again.';
+      }
+
+      final user = response['user'];
+      if (user is! Map ||
+          user['full_name'] is! String ||
+          user['email'] is! String) {
+        return 'The server returned an invalid profile response.';
+      }
+      _userName = (user['full_name'] as String).trim();
+      _userEmail = (user['email'] as String).trim();
+      notifyListeners();
+      return null;
     } on PythonApiException catch (e) {
       return e.message;
     }
@@ -2010,11 +2088,7 @@ class CashFlowStore extends ChangeNotifier {
       _alertThresholds.add(percent);
     }
     final sorted = _alertThresholds.toList()..sort();
-    _enqueueAndSync(
-      'POST',
-      '/api/profile',
-      body: {'alert_thresholds': sorted},
-    );
+    _enqueueAndSync('POST', '/api/profile', body: {'alert_thresholds': sorted});
     notifyListeners();
   }
 
@@ -2044,7 +2118,11 @@ class CashFlowStore extends ChangeNotifier {
   /// Highest enabled threshold (e.g. 50, 75, 90, 100) that the selected month's
   /// spending has reached, or `null` if none are active/reached.
   int? get activeReachedThreshold {
-    if (_monthlyBudgetRp <= 0 || _alertThresholds.isEmpty) return null;
+    if (!_budgetAlertsEnabled ||
+        _monthlyBudgetRp <= 0 ||
+        _alertThresholds.isEmpty) {
+      return null;
+    }
     final pct = budgetUsagePercent;
     final reached = _alertThresholds.where((t) => pct >= t).toList()..sort();
     return reached.isEmpty ? null : reached.last;
@@ -2079,7 +2157,11 @@ class CashFlowStore extends ChangeNotifier {
     required int month,
     required int previousPercent,
   }) {
-    if (_monthlyBudgetRp <= 0 || _alertThresholds.isEmpty) return;
+    if (!_budgetAlertsEnabled ||
+        _monthlyBudgetRp <= 0 ||
+        _alertThresholds.isEmpty) {
+      return;
+    }
     final newPercent = _expensePercentForMonth(year, month);
     if (newPercent <= previousPercent) return;
 
@@ -2168,11 +2250,7 @@ class CashFlowStore extends ChangeNotifier {
     _transactions.removeWhere((t) => t.id == id);
     _pythonAnalytics = null;
     notifyListeners();
-    _enqueueAndSync(
-      'DELETE',
-      '/api/transactions/$id',
-      refreshAnalytics: true,
-    );
+    _enqueueAndSync('DELETE', '/api/transactions/$id', refreshAnalytics: true);
   }
 
   void _sortTransactions() {
@@ -2433,7 +2511,8 @@ class CashFlowStore extends ChangeNotifier {
     return items;
   }
 
-  List<MonthlyRecapPoint> get crossMonthRecap => getCrossMonthRecap(monthsCount: 6);
+  List<MonthlyRecapPoint> get crossMonthRecap =>
+      getCrossMonthRecap(monthsCount: 6);
 
   /// Returns a 12-month (or [monthsCount]-month) recap ending at the current
   /// calendar month (`DateTime.now()`), so future months that have not started
@@ -2663,7 +2742,9 @@ class CashFlowStore extends ChangeNotifier {
             isCurrentSelectedMonth && now.day >= startDay && now.day <= endDay;
         weeks.add(
           TrendBarPoint(
-            label: AppLocale.instance.isIndonesian ? 'M${idx + 1}' : 'W${idx + 1}',
+            label: AppLocale.instance.isIndonesian
+                ? 'M${idx + 1}'
+                : 'W${idx + 1}',
             fullLabel: AppLocale.instance.isIndonesian
                 ? 'Minggu ${idx + 1} ($startDay-$endDay $selectedMonthLabel)'
                 : 'Week ${idx + 1} ($startDay-$endDay $selectedMonthLabel)',

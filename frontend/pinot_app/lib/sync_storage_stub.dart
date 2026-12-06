@@ -13,7 +13,7 @@ class PythonApiException implements Exception {
 
 /// Fallback no-op persistence adapter.
 class PinotPersistenceAdapter {
-  static const String baseUrl = 'http://127.0.0.1:8050';
+  static const String baseUrl = 'http://127.0.0.1:5001';
 
   void setSessionToken(String? token) {}
 

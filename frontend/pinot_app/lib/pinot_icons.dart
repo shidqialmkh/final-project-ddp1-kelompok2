@@ -42,14 +42,14 @@ enum PinotVectorIcon {
 class PinotIcon extends StatelessWidget {
   final PinotVectorIcon icon;
   final double size;
-  final Color color;
+  final Color? color;
   final double strokeWidth;
 
   const PinotIcon(
     this.icon, {
     super.key,
     this.size = 20,
-    this.color = PinotColors.darkNavy,
+    this.color,
     this.strokeWidth = 1.9,
   });
 
@@ -61,7 +61,7 @@ class PinotIcon extends StatelessWidget {
       child: CustomPaint(
         painter: _PinotVectorIconPainter(
           icon: icon,
-          color: color,
+          color: color ?? PinotPalette.of(context).textPrimary,
           strokeWidth: strokeWidth,
         ),
       ),
@@ -96,10 +96,7 @@ class PinotIconBadge extends StatelessWidget {
       decoration: BoxDecoration(
         color: backgroundColor,
         borderRadius: BorderRadius.circular(radius),
-        border: Border.all(
-          color: iconColor.withValues(alpha: 0.14),
-          width: 1,
-        ),
+        border: Border.all(color: iconColor.withValues(alpha: 0.14), width: 1),
       ),
       child: Center(
         child: PinotIcon(
@@ -230,11 +227,17 @@ class _PinotVectorIconPainter extends CustomPainter {
         canvas.drawPath(corners, stroke);
         canvas.drawLine(p(6, 12), p(18, 12), stroke);
         canvas.drawRRect(
-          RRect.fromRectAndRadius(r(7.5, 7.5, 3, 2.5), Radius.circular(0.8 * s)),
+          RRect.fromRectAndRadius(
+            r(7.5, 7.5, 3, 2.5),
+            Radius.circular(0.8 * s),
+          ),
           stroke,
         );
         canvas.drawRRect(
-          RRect.fromRectAndRadius(r(13.5, 14, 3, 2.5), Radius.circular(0.8 * s)),
+          RRect.fromRectAndRadius(
+            r(13.5, 14, 3, 2.5),
+            Radius.circular(0.8 * s),
+          ),
           stroke,
         );
         break;
@@ -444,13 +447,7 @@ class _PinotVectorIconPainter extends CustomPainter {
           ..lineTo(5 * s, 19.5 * s)
           ..close();
         canvas.drawPath(bag, stroke);
-        canvas.drawArc(
-          r(9, 4.5, 6, 7.5),
-          math.pi,
-          math.pi,
-          false,
-          stroke,
-        );
+        canvas.drawArc(r(9, 4.5, 6, 7.5), math.pi, math.pi, false, stroke);
         break;
 
       case PinotVectorIcon.boltBill:
@@ -484,7 +481,10 @@ class _PinotVectorIconPainter extends CustomPainter {
           stroke,
         );
         canvas.drawRRect(
-          RRect.fromRectAndRadius(r(14, 10.5, 6, 4.5), Radius.circular(1.5 * s)),
+          RRect.fromRectAndRadius(
+            r(14, 10.5, 6, 4.5),
+            Radius.circular(1.5 * s),
+          ),
           stroke,
         );
         canvas.drawCircle(p(16.5, 12.75), 0.9 * s, fill);
