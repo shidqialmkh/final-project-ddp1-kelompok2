@@ -1254,16 +1254,21 @@ Future<void> showQrisScannerSheet(
                 );
                 Navigator.pop(ctx);
                 if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      backgroundColor: PinotColors.incomeDark,
-                      content: Text(
-                        tr(
-                          'Auto-logged to $catName: $savedTitle · -${formatRupiah(savedAmount)}',
-                          'Otomatis masuk $catName: $savedTitle · -${formatRupiah(savedAmount)}',
-                        ),
-                      ),
+                  store.playSound('expense');
+                  showPinotFloatingPop(
+                    context,
+                    label: '-${formatCompactRupiah(savedAmount)}',
+                    accent: PinotColors.primary,
+                    icon: Icons.qr_code_scanner_rounded,
+                  );
+                  showPinotToast(
+                    context,
+                    message: tr(
+                      'Auto-logged to $catName',
+                      'Otomatis masuk $catName',
                     ),
+                    subtitle: '$savedTitle · -${formatRupiah(savedAmount)}',
+                    tone: PinotToastTone.success,
                   );
                 }
                 return;
@@ -1912,19 +1917,24 @@ Future<void> showQrisScannerSheet(
                                               .categoryLabel(cat.id, cat.name);
                                           Navigator.pop(ctx);
                                           if (context.mounted) {
-                                            ScaffoldMessenger.of(
+                                            store.playSound('expense');
+                                            showPinotFloatingPop(
                                               context,
-                                            ).showSnackBar(
-                                              SnackBar(
-                                                backgroundColor:
-                                                    PinotColors.incomeDark,
-                                                content: Text(
-                                                  tr(
-                                                    'Saved to $catName: $title · -${formatRupiah(amount)}',
-                                                    'Tercatat ke $catName: $title · -${formatRupiah(amount)}',
-                                                  ),
-                                                ),
+                                              label:
+                                                  '-${formatCompactRupiah(amount)}',
+                                              accent: PinotColors.primary,
+                                              icon: Icons
+                                                  .qr_code_scanner_rounded,
+                                            );
+                                            showPinotToast(
+                                              context,
+                                              message: tr(
+                                                'Saved to $catName',
+                                                'Tercatat ke $catName',
                                               ),
+                                              subtitle:
+                                                  '$title · -${formatRupiah(amount)}',
+                                              tone: PinotToastTone.success,
                                             );
                                           }
                                         },

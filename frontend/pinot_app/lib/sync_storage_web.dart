@@ -278,12 +278,25 @@ class PinotPersistenceAdapter {
       );
       input['type'] = 'file'.toJS;
       input['accept'] = 'image/*,application/pdf,.pdf'.toJS;
+      final inputStyle = input['style'] as JSObject;
+      inputStyle['position'] = 'fixed'.toJS;
+      inputStyle['left'] = '-9999px'.toJS;
+      inputStyle['opacity'] = '0'.toJS;
+      final body = _jsDocument['body'] as JSObject?;
+      body?.callMethod<JSAny?>('appendChild'.toJS, input);
+
+      void cleanupInput() {
+        try {
+          input.callMethod<JSAny?>('remove'.toJS);
+        } catch (_) {}
+      }
 
       input['onchange'] = ((JSAny? _) {
         if (completer.isCompleted) return;
         final files = input['files'] as JSObject?;
         final length = (files?['length'] as JSNumber?)?.toDartInt ?? 0;
         if (files == null || length == 0) {
+          cleanupInput();
           completer.complete(null);
           return;
         }
@@ -293,6 +306,7 @@ class PinotPersistenceAdapter {
 
         final reader = _JSFileReader();
         reader['onload'] = ((JSAny? _) {
+          cleanupInput();
           if (completer.isCompleted) return;
           final dataUrl = (reader['result'] as JSString?)?.toDart ?? '';
           final b64 = dataUrl.contains(',')
@@ -301,12 +315,14 @@ class PinotPersistenceAdapter {
           completer.complete({'filename': fileName, 'base64': b64});
         }).toJS;
         reader['onerror'] = ((JSAny? _) {
+          cleanupInput();
           if (!completer.isCompleted) completer.complete(null);
         }).toJS;
         reader.callMethod<JSAny?>('readAsDataURL'.toJS, file);
       }).toJS;
 
       input['oncancel'] = ((JSAny? _) {
+        cleanupInput();
         if (!completer.isCompleted) completer.complete(null);
       }).toJS;
 
@@ -327,18 +343,32 @@ class PinotPersistenceAdapter {
       input['type'] = 'file'.toJS;
       input['accept'] = 'image/*'.toJS;
       input['capture'] = 'environment'.toJS;
+      final inputStyle = input['style'] as JSObject;
+      inputStyle['position'] = 'fixed'.toJS;
+      inputStyle['left'] = '-9999px'.toJS;
+      inputStyle['opacity'] = '0'.toJS;
+      final body = _jsDocument['body'] as JSObject?;
+      body?.callMethod<JSAny?>('appendChild'.toJS, input);
+
+      void cleanupInput() {
+        try {
+          input.callMethod<JSAny?>('remove'.toJS);
+        } catch (_) {}
+      }
 
       input['onchange'] = ((JSAny? _) {
         if (completer.isCompleted) return;
         final files = input['files'] as JSObject?;
         final length = (files?['length'] as JSNumber?)?.toDartInt ?? 0;
         if (files == null || length == 0) {
+          cleanupInput();
           completer.complete(null);
           return;
         }
         final file = files.callMethod<JSObject>('item'.toJS, 0.toJS);
         final reader = _JSFileReader();
         reader['onload'] = ((JSAny? _) {
+          cleanupInput();
           if (completer.isCompleted) return;
           final dataUrl = (reader['result'] as JSString?)?.toDart ?? '';
           final b64 = dataUrl.contains(',')
@@ -350,12 +380,14 @@ class PinotPersistenceAdapter {
           });
         }).toJS;
         reader['onerror'] = ((JSAny? _) {
+          cleanupInput();
           if (!completer.isCompleted) completer.complete(null);
         }).toJS;
         reader.callMethod<JSAny?>('readAsDataURL'.toJS, file);
       }).toJS;
 
       input['oncancel'] = ((JSAny? _) {
+        cleanupInput();
         if (!completer.isCompleted) completer.complete(null);
       }).toJS;
 
