@@ -7,6 +7,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'app_locale.dart';
 import 'cashflow_store.dart';
 import 'pinot_icons.dart';
+import 'pinot_motion.dart';
 import 'pinot_toast.dart';
 
 Future<void> showTransactionFormSheet(
@@ -369,6 +370,19 @@ class _TransactionFormSheetState extends State<_TransactionFormSheet> {
     Navigator.pop(context);
     final cat = widget.store.getCategoryById(_selectedCategoryId);
     final catLabel = AppLocale.instance.categoryLabel(cat.id, cat.name);
+    widget.store.playSound(
+      _type == TransactionType.income ? 'income' : 'expense',
+    );
+    showPinotFloatingPop(
+      context,
+      label: formatRupiah(parsedAmount, type: _type),
+      accent: _type == TransactionType.income
+          ? PinotColors.incomeGreen
+          : PinotColors.primary,
+      icon: _type == TransactionType.income
+          ? Icons.south_west_rounded
+          : Icons.north_east_rounded,
+    );
     showPinotToast(
       context,
       message: widget.existing != null
@@ -2291,6 +2305,7 @@ Future<void> confirmDeleteTransaction(
 
   if (confirmed == true && context.mounted) {
     HapticFeedback.mediumImpact();
+    store.playSound('delete');
     store.deleteTransaction(tx.id);
     showPinotToast(
       context,
@@ -2298,7 +2313,10 @@ Future<void> confirmDeleteTransaction(
       subtitle: formatRupiah(tx.amountRp, type: tx.type),
       tone: PinotToastTone.danger,
       actionLabel: tr('Undo', 'Urungkan'),
-      onAction: () => store.addTransaction(tx),
+      onAction: () {
+        store.playSound('undo');
+        store.addTransaction(tx);
+      },
     );
   }
 }

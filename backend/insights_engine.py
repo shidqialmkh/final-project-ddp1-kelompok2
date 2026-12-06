@@ -20,7 +20,10 @@ import re
 from statistics import mean, pstdev
 from typing import Any, Iterable
 
-from backend.analytics_engine import format_compact_rupiah, format_rupiah
+try:
+    from backend.analytics_engine import format_compact_rupiah, format_rupiah
+except ImportError:
+    from analytics_engine import format_compact_rupiah, format_rupiah  # type: ignore[no-redef]
 
 
 # Category grouping for 50/30/20 personal finance rule

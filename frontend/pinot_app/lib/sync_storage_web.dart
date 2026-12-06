@@ -63,15 +63,16 @@ class PinotPersistenceAdapter {
   static String get baseUrl {
     try {
       final host = _jsHostname?.toDart.trim() ?? '';
-      if (host.isNotEmpty && host != 'localhost') {
-        return 'http://$host:5001';
+      if (host.isNotEmpty) {
+        return 'http://$host:8050';
       }
     } catch (_) {}
-    return 'http://127.0.0.1:5001';
+    return 'http://127.0.0.1:8050';
   }
   static const String _storageKey = 'pinot_kelompok2_cashflow_v1';
   static const String _pendingSyncPrefix = 'pinot_kelompok2_pending_sync_v1_';
   String? _sessionToken;
+  _JSAudioContext? _audioCtx;
 
   void setSessionToken(String? token) => _sessionToken = token;
 
@@ -550,23 +551,45 @@ class PinotPersistenceAdapter {
     }
   }
 
-  /// Plays a gentle, short synthesized chime using Web Audio API (no asset files needed).
+  /// Plays a gentle, zero-asset synthesized sound using Web Audio API.
+  /// Reuses a single AudioContext instance to keep memory and CPU near zero.
   void playFeedbackSound(String kind) {
     try {
-      final ctx = _JSAudioContext();
+      final ctx = _audioCtx ??= _JSAudioContext();
+      try {
+        final state = (ctx['state'] as JSString?)?.toDart;
+        if (state == 'suspended') {
+          ctx.callMethod<JSAny?>('resume'.toJS);
+        }
+      } catch (_) {}
+
       final now = (ctx['currentTime'] as JSNumber).toDartDouble;
       final dest = ctx['destination'] as JSObject;
 
-      void tone(double freq, double startOffset, double dur, double peakGain) {
+      void tone(
+        double freq,
+        double startOffset,
+        double dur,
+        double peakGain, {
+        String waveType = 'sine',
+        double? endFreq,
+      }) {
         final osc = ctx.callMethod<JSObject>('createOscillator'.toJS);
         final gain = ctx.callMethod<JSObject>('createGain'.toJS);
-        osc['type'] = 'sine'.toJS;
+        osc['type'] = waveType.toJS;
         final freqParam = osc['frequency'] as JSObject;
         freqParam.callMethod<JSAny?>(
           'setValueAtTime'.toJS,
           freq.toJS,
           (now + startOffset).toJS,
         );
+        if (endFreq != null && endFreq > 0) {
+          freqParam.callMethod<JSAny?>(
+            'exponentialRampToValueAtTime'.toJS,
+            endFreq.toJS,
+            (now + startOffset + dur).toJS,
+          );
+        }
 
         final gainParam = gain['gain'] as JSObject;
         gainParam.callMethod<JSAny?>(
@@ -577,7 +600,7 @@ class PinotPersistenceAdapter {
         gainParam.callMethod<JSAny?>(
           'linearRampToValueAtTime'.toJS,
           peakGain.toJS,
-          (now + startOffset + 0.015).toJS,
+          (now + startOffset + (dur < 0.06 ? 0.008 : 0.014)).toJS,
         );
         gainParam.callMethod<JSAny?>(
           'exponentialRampToValueAtTime'.toJS,
@@ -591,16 +614,61 @@ class PinotPersistenceAdapter {
         osc.callMethod<JSAny?>('stop'.toJS, (now + startOffset + dur + 0.02).toJS);
       }
 
-      if (kind == 'critical') {
-        tone(659.25, 0.0, 0.13, 0.11);
-        tone(493.88, 0.14, 0.18, 0.11);
-      } else if (kind == 'warning') {
-        tone(523.25, 0.0, 0.12, 0.09);
-        tone(440.0, 0.12, 0.15, 0.08);
-      } else {
-        // Gentle ascending fintech chime for saved transaction / export
-        tone(587.33, 0.0, 0.10, 0.08);
-        tone(880.0, 0.09, 0.16, 0.08);
+      switch (kind) {
+        case 'tap':
+          // Subtle soft tactile click
+          tone(520.0, 0.0, 0.045, 0.04, waveType: 'triangle', endFreq: 340.0);
+          break;
+        case 'tick':
+          // Ultra-light micro-tick for slider / chart scrubbing
+          tone(680.0, 0.0, 0.032, 0.03, waveType: 'sine', endFreq: 540.0);
+          break;
+        case 'swoosh':
+          // Smooth airy sweep for card deck month swap
+          tone(240.0, 0.0, 0.14, 0.045, waveType: 'sine', endFreq: 520.0);
+          tone(360.0, 0.03, 0.11, 0.028, waveType: 'triangle', endFreq: 660.0);
+          break;
+        case 'income':
+        case 'coin':
+          // Bright ascending fintech coin arpeggio (E5 -> G#5 -> B5)
+          tone(659.25, 0.0, 0.09, 0.075);
+          tone(830.61, 0.065, 0.10, 0.075);
+          tone(987.77, 0.13, 0.17, 0.08);
+          break;
+        case 'expense':
+        case 'pop':
+          // Crisp warm pop for logged expense
+          tone(460.0, 0.0, 0.07, 0.065, waveType: 'triangle', endFreq: 620.0);
+          tone(620.0, 0.055, 0.09, 0.045);
+          break;
+        case 'delete':
+          // Soft descending pop for deletion
+          tone(440.0, 0.0, 0.09, 0.06, endFreq: 280.0);
+          break;
+        case 'undo':
+          // Gentle reverse-upward chime for Undo
+          tone(392.0, 0.0, 0.08, 0.055);
+          tone(587.33, 0.065, 0.11, 0.06);
+          break;
+        case 'celebration':
+          // Warm harmonic milestone fanfare (C5 -> E5 -> G5 -> C6)
+          tone(523.25, 0.0, 0.12, 0.08);
+          tone(659.25, 0.08, 0.13, 0.08);
+          tone(783.99, 0.16, 0.15, 0.085);
+          tone(1046.50, 0.24, 0.28, 0.095);
+          break;
+        case 'critical':
+          tone(659.25, 0.0, 0.13, 0.10);
+          tone(493.88, 0.14, 0.18, 0.10);
+          break;
+        case 'warning':
+          tone(523.25, 0.0, 0.12, 0.085);
+          tone(440.0, 0.12, 0.15, 0.075);
+          break;
+        default:
+          // Gentle ascending chime for generic success / export
+          tone(587.33, 0.0, 0.10, 0.075);
+          tone(880.0, 0.085, 0.16, 0.075);
       }
     } catch (_) {}
   }

@@ -19,7 +19,7 @@ class PythonApiException implements Exception {
 /// the active session token in memory.
 class PinotPersistenceAdapter {
   static String get _host => Platform.isAndroid ? '10.0.2.2' : '127.0.0.1';
-  static String get baseUrl => 'http://$_host:5001';
+  static String get baseUrl => 'http://$_host:8050';
 
   bool get _isRunningFlutterTest =>
       Platform.environment.containsKey('FLUTTER_TEST');
@@ -298,15 +298,31 @@ class PinotPersistenceAdapter {
   void playFeedbackSound(String kind) {
     if (_isRunningFlutterTest) return;
     try {
-      if (kind == 'critical') {
-        HapticFeedback.heavyImpact();
-        SystemSound.play(SystemSoundType.alert);
-      } else if (kind == 'warning') {
-        HapticFeedback.mediumImpact();
-        SystemSound.play(SystemSoundType.alert);
-      } else {
-        HapticFeedback.lightImpact();
-        SystemSound.play(SystemSoundType.click);
+      switch (kind) {
+        case 'critical':
+        case 'celebration':
+          HapticFeedback.heavyImpact();
+          SystemSound.play(SystemSoundType.alert);
+          break;
+        case 'warning':
+        case 'delete':
+          HapticFeedback.mediumImpact();
+          SystemSound.play(SystemSoundType.alert);
+          break;
+        case 'tick':
+        case 'tap':
+          HapticFeedback.selectionClick();
+          break;
+        case 'swoosh':
+        case 'undo':
+        case 'expense':
+        case 'pop':
+          HapticFeedback.lightImpact();
+          SystemSound.play(SystemSoundType.click);
+          break;
+        default:
+          HapticFeedback.lightImpact();
+          SystemSound.play(SystemSoundType.click);
       }
     } catch (_) {}
   }

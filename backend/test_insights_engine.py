@@ -22,6 +22,7 @@ from backend.insights_engine import (
     render_ascii_bar_chart,
     simulate_what_if,
 )
+from backend.sound_synth import SOUND_PRESETS, export_all_presets, synthesize_wav_bytes
 
 
 class TestInsightsEngine(unittest.TestCase):
@@ -156,6 +157,19 @@ class TestInsightsEngine(unittest.TestCase):
                     code = run_cli(argv)
                 self.assertEqual(code, 0, f"CLI failed for {argv}: {buf.getvalue()}")
                 self.assertTrue(len(buf.getvalue().strip()) > 0)
+
+    def test_procedural_sound_synthesizer(self) -> None:
+        for preset in SOUND_PRESETS:
+            wav_bytes = synthesize_wav_bytes(preset)
+            self.assertTrue(wav_bytes.startswith(b"RIFF"))
+            self.assertIn(b"WAVE", wav_bytes[:16])
+            self.assertGreater(len(wav_bytes), 44)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            written = export_all_presets(tmp)
+            self.assertEqual(len(written), len(SOUND_PRESETS))
+            for path in written:
+                self.assertTrue(path.exists())
 
 
 if __name__ == "__main__":

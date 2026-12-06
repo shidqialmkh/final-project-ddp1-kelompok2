@@ -427,6 +427,7 @@ class _MainShellState extends State<MainShell> {
                                 onTap: () {
                                   if (_currentIndex != 0) {
                                     HapticFeedback.selectionClick();
+                                    _store.playSound('tap');
                                     setState(() => _currentIndex = 0);
                                   }
                                 },
@@ -440,6 +441,7 @@ class _MainShellState extends State<MainShell> {
                                 onTap: () {
                                   if (_currentIndex != 1) {
                                     HapticFeedback.selectionClick();
+                                    _store.playSound('tap');
                                     setState(() => _currentIndex = 1);
                                   }
                                 },
@@ -453,6 +455,7 @@ class _MainShellState extends State<MainShell> {
                                 onTap: () {
                                   if (_currentIndex != 2) {
                                     HapticFeedback.selectionClick();
+                                    _store.playSound('tap');
                                     setState(() => _currentIndex = 2);
                                   }
                                 },

@@ -338,6 +338,7 @@ class _CashFlowPageState extends State<CashFlowPage> {
                                                 },
                                                 onDismissed: (_) {
                                                   HapticFeedback.mediumImpact();
+                                                  store.playSound('delete');
                                                   store.deleteTransaction(
                                                     tx.id,
                                                   );
@@ -356,8 +357,10 @@ class _CashFlowPageState extends State<CashFlowPage> {
                                                       'Undo',
                                                       'Urungkan',
                                                     ),
-                                                    onAction: () => store
-                                                        .addTransaction(tx),
+                                                    onAction: () {
+                                                      store.playSound('undo');
+                                                      store.addTransaction(tx);
+                                                    },
                                                   );
                                                 },
                                                 child: _TransactionRowTile(

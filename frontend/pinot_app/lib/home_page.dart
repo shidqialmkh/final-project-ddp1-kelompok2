@@ -8,6 +8,7 @@ import 'app_locale.dart';
 import 'cashflow_store.dart';
 import 'pinot_icons.dart';
 import 'pinot_logo.dart';
+import 'pinot_motion.dart';
 import 'pinot_toast.dart';
 import 'transaction_sheets.dart';
 
@@ -137,16 +138,28 @@ class _HomePageState extends State<HomePage>
                               key: const ValueKey('home_seg_overview'),
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                _buildMonthlyBudgetCard(context, store),
+                                PinotStaggeredEntrance(
+                                  index: 0,
+                                  child: _buildMonthlyBudgetCard(context, store),
+                                ),
                                 const SizedBox(height: 14),
-                                _buildWeeklyStreakCard(store),
+                                PinotStaggeredEntrance(
+                                  index: 1,
+                                  child: _buildWeeklyStreakCard(store),
+                                ),
                                 const SizedBox(height: 14),
-                                _buildSavingsGoalsCard(context, store),
+                                PinotStaggeredEntrance(
+                                  index: 2,
+                                  child: _buildSavingsGoalsCard(context, store),
+                                ),
                                 const SizedBox(height: 14),
-                                _buildRecentActivitySection(
-                                  context,
-                                  store,
-                                  recentTx,
+                                PinotStaggeredEntrance(
+                                  index: 3,
+                                  child: _buildRecentActivitySection(
+                                    context,
+                                    store,
+                                    recentTx,
+                                  ),
                                 ),
                               ],
                             )
@@ -154,22 +167,55 @@ class _HomePageState extends State<HomePage>
                               key: const ValueKey('home_seg_analytics'),
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Container(
-                                  key: _analyticsSectionKey,
-                                  child: _buildAnalyticsHeader(store),
+                                PinotStaggeredEntrance(
+                                  index: 0,
+                                  child: Container(
+                                    key: _analyticsSectionKey,
+                                    child: _buildAnalyticsHeader(store),
+                                  ),
                                 ),
                                 const SizedBox(height: 14),
-                                _buildSpendingTrendCard(store, bars),
+                                PinotStaggeredEntrance(
+                                  index: 1,
+                                  child: _buildSpendingTrendCard(store, bars),
+                                ),
                                 const SizedBox(height: 14),
-                                _buildCategoryBreakdownCard(store, breakdown),
+                                PinotStaggeredEntrance(
+                                  index: 2,
+                                  child: _buildCategoryBreakdownCard(
+                                    store,
+                                    breakdown,
+                                  ),
+                                ),
                                 const SizedBox(height: 14),
-                                _buildIncomeVsExpenseCard(store),
+                                PinotStaggeredEntrance(
+                                  index: 3,
+                                  child: _buildIncomeVsExpenseCard(store),
+                                ),
                                 const SizedBox(height: 14),
-                                _buildPythonForecastCard(context, store),
+                                PinotStaggeredEntrance(
+                                  index: 4,
+                                  child: _buildPythonForecastCard(
+                                    context,
+                                    store,
+                                  ),
+                                ),
                                 const SizedBox(height: 14),
-                                _buildCrossMonthRecapCard(context, store),
+                                PinotStaggeredEntrance(
+                                  index: 5,
+                                  child: _buildCrossMonthRecapCard(
+                                    context,
+                                    store,
+                                  ),
+                                ),
                                 const SizedBox(height: 14),
-                                _buildSmartInsightCard(store, breakdown),
+                                PinotStaggeredEntrance(
+                                  index: 6,
+                                  child: _buildSmartInsightCard(
+                                    store,
+                                    breakdown,
+                                  ),
+                                ),
                               ],
                             ),
                     ),
@@ -206,6 +252,7 @@ class _HomePageState extends State<HomePage>
               onTap: () {
                 if (_homeSegmentIndex != i) {
                   HapticFeedback.selectionClick();
+                  widget.store.playSound('tap');
                   setState(() => _homeSegmentIndex = i);
                 }
               },
@@ -787,6 +834,7 @@ class _HomePageState extends State<HomePage>
         return;
       }
       HapticFeedback.selectionClick();
+      store.playSound('swoosh');
       setState(() {
         _heroSlideDirection = delta >= 0 ? 1 : -1;
         _selectedBarIndex = null;
@@ -975,10 +1023,12 @@ class _HomePageState extends State<HomePage>
                           child: Stack(
                             children: [
                               Positioned.fill(
-                                child: CustomPaint(
-                                  painter: _FlowyHeroBackgroundPainter(
-                                    progress: _heroGradientCtrl.value,
-                                    isDark: p.isDark,
+                                child: RepaintBoundary(
+                                  child: CustomPaint(
+                                    painter: _FlowyHeroBackgroundPainter(
+                                      progress: _heroGradientCtrl.value,
+                                      isDark: p.isDark,
+                                    ),
                                   ),
                                 ),
                               ),
@@ -1328,6 +1378,13 @@ class _HomePageState extends State<HomePage>
                       note: tr('Quick log preset', 'Catat cepat'),
                     );
                     store.addTransaction(tx);
+                    store.playSound('expense');
+                    showPinotFloatingPop(
+                      context,
+                      label: '-${formatCompactRupiah(item.amountRp)}',
+                      accent: PinotColors.expenseRed,
+                      icon: item.icon,
+                    );
                     showPinotToast(
                       context,
                       message: tr(
@@ -1341,7 +1398,10 @@ class _HomePageState extends State<HomePage>
                       tone: PinotToastTone.success,
                       icon: item.icon,
                       actionLabel: tr('Undo', 'Urungkan'),
-                      onAction: () => store.deleteTransaction(tx.id),
+                      onAction: () {
+                        store.playSound('undo');
+                        store.deleteTransaction(tx.id);
+                      },
                     );
                   },
                   onLongPress: () {
@@ -1797,6 +1857,7 @@ class _HomePageState extends State<HomePage>
 
     if (confirmed == true && context.mounted) {
       HapticFeedback.mediumImpact();
+      store.playSound('delete');
       store.deleteSavingsGoal(goal.id);
       showPinotToast(
         context,
@@ -1810,7 +1871,10 @@ class _HomePageState extends State<HomePage>
         ),
         tone: PinotToastTone.danger,
         actionLabel: tr('Undo', 'Urungkan'),
-        onAction: () => store.restoreSavingsGoal(goal),
+        onAction: () {
+          store.playSound('undo');
+          store.restoreSavingsGoal(goal);
+        },
       );
     }
   }
@@ -2477,6 +2541,13 @@ class _HomePageState extends State<HomePage>
                               final prevPct = g.percent;
                               HapticFeedback.lightImpact();
                               store.contributeToSavingsGoal(g.id, addAmt);
+                              store.playSound('coin');
+                              showPinotFloatingPop(
+                                context,
+                                label: '+${formatCompactRupiah(addAmt)}',
+                                accent: g.color,
+                                icon: Icons.savings_rounded,
+                              );
                               final nextPct = g.targetRp <= 0
                                   ? 0
                                   : (((g.savedRp + addAmt) * 100) / g.targetRp)
@@ -2562,7 +2633,7 @@ class _HomePageState extends State<HomePage>
     required Color accent,
   }) {
     HapticFeedback.heavyImpact();
-    widget.store.playSound('success');
+    widget.store.playSound('celebration');
     final overlay = Overlay.maybeOf(context, rootOverlay: true);
     if (overlay == null) return;
 
@@ -3480,6 +3551,7 @@ class _HomePageState extends State<HomePage>
                       .clamp(0, bars.length - 1);
                   if (_selectedBarIndex != idx) {
                     HapticFeedback.selectionClick();
+                    store.playSound('tick');
                     setState(() => _selectedBarIndex = idx);
                   }
                 }
@@ -4308,6 +4380,7 @@ class _HomePageState extends State<HomePage>
               onChanged: (val) {
                 if (val != _whatIfDailyCutRp) {
                   HapticFeedback.selectionClick();
+                  store.playSound('tick');
                   setState(() => _whatIfDailyCutRp = val);
                 }
               },
