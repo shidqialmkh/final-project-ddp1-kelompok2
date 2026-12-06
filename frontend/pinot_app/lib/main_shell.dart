@@ -373,161 +373,81 @@ class _MainShellState extends State<MainShell> {
           bottomNavigationBar: SafeArea(
             top: false,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
               child: Center(
                 heightFactor: 1.0,
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 500),
-                  child: Row(
-                    children: [
-                      // Symmetrical 3-tab frosted-glass navigation pill
-                      Expanded(
-                        child: ClipRRect(
+                  constraints: const BoxConstraints(maxWidth: 420),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(31),
+                    child: BackdropFilter(
+                      filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+                      child: Container(
+                        height: 62,
+                        padding: const EdgeInsets.all(5),
+                        decoration: BoxDecoration(
+                          color: p.cardBg.withValues(
+                            alpha: p.isDark ? 0.88 : 0.94,
+                          ),
                           borderRadius: BorderRadius.circular(31),
-                          child: BackdropFilter(
-                            filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-                            child: Container(
-                              height: 62,
-                              padding: const EdgeInsets.all(5),
-                              decoration: BoxDecoration(
-                                color: p.cardBg.withValues(
-                                  alpha: p.isDark ? 0.88 : 0.94,
-                                ),
-                                borderRadius: BorderRadius.circular(31),
-                                border: Border.all(
-                                  color: p.border.withValues(alpha: 0.9),
-                                ),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: PinotColors.darkNavy.withValues(
-                                      alpha: p.isDark ? 0.36 : 0.08,
-                                    ),
-                                    blurRadius: 24,
-                                    offset: const Offset(0, 8),
-                                  ),
-                                ],
+                          border: Border.all(
+                            color: p.border.withValues(alpha: 0.9),
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: PinotColors.darkNavy.withValues(
+                                alpha: p.isDark ? 0.36 : 0.08,
                               ),
-                              child: Row(
-                                children: [
-                                  Expanded(
-                                    child: _FloatingDockItem(
-                                      icon: PinotVectorIcon.home,
-                                      label: tr('Home', 'Beranda'),
-                                      selected: _currentIndex == 0,
-                                      onTap: () {
-                                        if (_currentIndex != 0) {
-                                          HapticFeedback.selectionClick();
-                                          setState(() => _currentIndex = 0);
-                                        }
-                                      },
-                                    ),
-                                  ),
-                                  Expanded(
-                                    child: _FloatingDockItem(
-                                      icon: PinotVectorIcon.cashFlow,
-                                      label: tr('Cash Flow', 'Arus Kas'),
-                                      selected: _currentIndex == 1,
-                                      onTap: () {
-                                        if (_currentIndex != 1) {
-                                          HapticFeedback.selectionClick();
-                                          setState(() => _currentIndex = 1);
-                                        }
-                                      },
-                                    ),
-                                  ),
-                                  Expanded(
-                                    child: _FloatingDockItem(
-                                      icon: PinotVectorIcon.settings,
-                                      label: tr('Settings', 'Pengaturan'),
-                                      selected: _currentIndex == 2,
-                                      onTap: () {
-                                        if (_currentIndex != 2) {
-                                          HapticFeedback.selectionClick();
-                                          setState(() => _currentIndex = 2);
-                                        }
-                                      },
-                                    ),
-                                  ),
-                                ],
+                              blurRadius: 24,
+                              offset: const Offset(0, 8),
+                            ),
+                          ],
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: _FloatingDockItem(
+                                icon: PinotVectorIcon.home,
+                                label: tr('Home', 'Beranda'),
+                                selected: _currentIndex == 0,
+                                onTap: () {
+                                  if (_currentIndex != 0) {
+                                    HapticFeedback.selectionClick();
+                                    setState(() => _currentIndex = 0);
+                                  }
+                                },
                               ),
                             ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      // Detached circular Quick-Add action button
-                      Tooltip(
-                        message: tr(
-                          'Quick Add (Hold for QRIS)',
-                          'Catat Cepat (Tahan untuk QRIS)',
-                        ),
-                        child: GestureDetector(
-                          onLongPress: () {
-                            HapticFeedback.mediumImpact();
-                            showQrisScannerSheet(context, store: _store);
-                          },
-                          child: Material(
-                            color: Colors.transparent,
-                            shape: const CircleBorder(),
-                            child: InkWell(
-                              customBorder: const CircleBorder(),
-                              onTap: () {
-                                HapticFeedback.lightImpact();
-                                showTransactionFormSheet(
-                                  context,
-                                  store: _store,
-                                  initialType: TransactionType.expense,
-                                );
-                              },
-                              child: Ink(
-                                width: 62,
-                                height: 62,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  gradient: LinearGradient(
-                                    colors: p.isDark
-                                        ? const [
-                                            Color(0xFF60A5FA),
-                                            Color(0xFF3B82F6),
-                                          ]
-                                        : const [
-                                            PinotColors.primary,
-                                            PinotColors.secondary,
-                                          ],
-                                    begin: Alignment.topLeft,
-                                    end: Alignment.bottomRight,
-                                  ),
-                                  border: Border.all(
-                                    color: Colors.white.withValues(
-                                      alpha: p.isDark ? 0.16 : 0.28,
-                                    ),
-                                    width: 1.2,
-                                  ),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: PinotColors.primary.withValues(
-                                        alpha: p.isDark ? 0.34 : 0.32,
-                                      ),
-                                      blurRadius: 18,
-                                      offset: const Offset(0, 6),
-                                    ),
-                                  ],
-                                ),
-                                child: Center(
-                                  child: Icon(
-                                    Icons.add_rounded,
-                                    size: 28,
-                                    color: p.isDark
-                                        ? const Color(0xFF0F172A)
-                                        : Colors.white,
-                                  ),
-                                ),
+                            Expanded(
+                              child: _FloatingDockItem(
+                                icon: PinotVectorIcon.cashFlow,
+                                label: tr('Cash Flow', 'Arus Kas'),
+                                selected: _currentIndex == 1,
+                                onTap: () {
+                                  if (_currentIndex != 1) {
+                                    HapticFeedback.selectionClick();
+                                    setState(() => _currentIndex = 1);
+                                  }
+                                },
                               ),
                             ),
-                          ),
+                            Expanded(
+                              child: _FloatingDockItem(
+                                icon: PinotVectorIcon.settings,
+                                label: tr('Settings', 'Pengaturan'),
+                                selected: _currentIndex == 2,
+                                onTap: () {
+                                  if (_currentIndex != 2) {
+                                    HapticFeedback.selectionClick();
+                                    setState(() => _currentIndex = 2);
+                                  }
+                                },
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                    ],
+                    ),
                   ),
                 ),
               ),

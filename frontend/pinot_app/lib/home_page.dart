@@ -44,6 +44,7 @@ class _HomePageState extends State<HomePage>
   int? _selectedStreakDayIndex;
   double _heroDragDx = 0;
   bool _isDraggingHero = false;
+  int _heroSlideDirection = 1;
   int _homeSegmentIndex = 0;
 
   @override
@@ -716,94 +717,211 @@ class _HomePageState extends State<HomePage>
         return;
       }
       HapticFeedback.selectionClick();
-      store.shiftMonth(delta);
       setState(() {
+        _heroSlideDirection = delta >= 0 ? 1 : -1;
         _selectedBarIndex = null;
         _selectedCategoryId = null;
       });
+      store.shiftMonth(delta);
     }
 
-    return MouseRegion(
-      cursor: _isDraggingHero
-          ? SystemMouseCursors.grabbing
-          : SystemMouseCursors.grab,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onHorizontalDragStart: (_) {
-          setState(() {
-            _isDraggingHero = true;
-            _heroDragDx = 0;
-          });
-        },
-        onHorizontalDragUpdate: (details) {
-          setState(() {
-            _heroDragDx = (_heroDragDx + details.delta.dx * 0.65).clamp(
-              -48.0,
-              48.0,
-            );
-          });
-        },
-        onHorizontalDragCancel: () {
-          setState(() {
-            _isDraggingHero = false;
-            _heroDragDx = 0;
-          });
-        },
-        onHorizontalDragEnd: (details) {
-          final vx = details.primaryVelocity ?? 0;
-          final dx = _heroDragDx;
-          setState(() {
-            _isDraggingHero = false;
-            _heroDragDx = 0;
-          });
-          if (dx <= -24 || vx <= -150) {
-            switchHeroMonth(1);
-          } else if (dx >= 24 || vx >= 150) {
-            switchHeroMonth(-1);
-          }
-        },
-        child: AnimatedBuilder(
-          animation: _heroGradientCtrl,
-          builder: (context, child) {
-            return AnimatedContainer(
-              duration: Duration(milliseconds: _isDraggingHero ? 0 : 200),
-              curve: Curves.easeOutCubic,
-              transform: Matrix4.translationValues(_heroDragDx, 0, 0),
-              width: double.infinity,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(22),
-                border: p.isDark
-                    ? Border.all(color: const Color(0xFF2D476E))
-                    : null,
-                boxShadow: p.isDark
-                    ? const []
-                    : [
-                        BoxShadow(
-                          color: PinotColors.primary.withValues(alpha: 0.24),
-                          blurRadius: 22,
-                          offset: const Offset(0, 10),
-                        ),
-                      ],
-              ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(22),
-                child: Stack(
-                  children: [
-                    Positioned.fill(
-                      child: CustomPaint(
-                        painter: _FlowyHeroBackgroundPainter(
-                          progress: _heroGradientCtrl.value,
-                          isDark: p.isDark,
-                        ),
-                      ),
-                    ),
-                    Padding(padding: const EdgeInsets.all(20), child: child!),
-                  ],
+    final dragRatio = (_heroDragDx.abs() / 90.0).clamp(0.0, 1.0);
+    final cardTilt = (_heroDragDx / 420.0).clamp(-0.075, 0.075);
+    final liftScale = _isDraggingHero ? (1.018 + dragRatio * 0.014) : 1.0;
+    final liftY = _isDraggingHero ? (-5.0 - dragRatio * 3.0) : 0.0;
+    final backScale = 0.94 + (dragRatio * 0.05);
+    final backOffsetY = 12.0 - (dragRatio * 8.0);
+    final monthKey =
+        '${store.selectedMonth.year}-${store.selectedMonth.month}';
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          // Back stacked card peeking beneath (rises & scales up as you drag)
+          Positioned.fill(
+            child: IgnorePointer(
+              child: AnimatedContainer(
+                duration: Duration(milliseconds: _isDraggingHero ? 0 : 240),
+                curve: Curves.easeOutCubic,
+                transformAlignment: Alignment.bottomCenter,
+                transform: Matrix4.identity()
+                  ..translateByDouble(0.0, backOffsetY, 0.0, 1.0)
+                  ..scaleByDouble(backScale, backScale, 1.0, 1.0),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(22),
+                  gradient: LinearGradient(
+                    colors: p.isDark
+                        ? [
+                            const Color(0xFF1A2D4A).withValues(alpha: 0.72),
+                            const Color(0xFF101D32).withValues(alpha: 0.72),
+                          ]
+                        : [
+                            const Color(0xFF3B82F6).withValues(alpha: 0.42),
+                            const Color(0xFF0EA5E9).withValues(alpha: 0.34),
+                          ],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+                  border: Border.all(
+                    color: p.isDark
+                        ? const Color(0xFF2D476E).withValues(alpha: 0.5)
+                        : Colors.white.withValues(alpha: 0.35),
+                  ),
                 ),
               ),
-            );
-          },
-          child: Column(
+            ),
+          ),
+          // Active draggable & liftable hero card with swap transition
+          MouseRegion(
+            cursor: _isDraggingHero
+                ? SystemMouseCursors.grabbing
+                : SystemMouseCursors.grab,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onHorizontalDragStart: (_) {
+                HapticFeedback.selectionClick();
+                setState(() {
+                  _isDraggingHero = true;
+                  _heroDragDx = 0;
+                });
+              },
+              onHorizontalDragUpdate: (details) {
+                setState(() {
+                  _heroDragDx = (_heroDragDx + details.delta.dx * 0.85).clamp(
+                    -96.0,
+                    96.0,
+                  );
+                });
+              },
+              onHorizontalDragCancel: () {
+                setState(() {
+                  _isDraggingHero = false;
+                  _heroDragDx = 0;
+                });
+              },
+              onHorizontalDragEnd: (details) {
+                final vx = details.primaryVelocity ?? 0;
+                final dx = _heroDragDx;
+                setState(() {
+                  _isDraggingHero = false;
+                  _heroDragDx = 0;
+                });
+                if (dx <= -28 || vx <= -160) {
+                  switchHeroMonth(1);
+                } else if (dx >= 28 || vx >= 160) {
+                  switchHeroMonth(-1);
+                }
+              },
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 340),
+                switchInCurve: Curves.easeOutCubic,
+                switchOutCurve: Curves.easeInCubic,
+                transitionBuilder: (child, animation) {
+                  final isIncoming = child.key == ValueKey<String>(monthKey);
+                  final dir = _heroSlideDirection.toDouble();
+                  if (isIncoming) {
+                    // New card rises smoothly from behind into the front slot
+                    final scaleAnim = Tween<double>(
+                      begin: 0.93,
+                      end: 1.0,
+                    ).animate(animation);
+                    final offsetAnim = Tween<Offset>(
+                      begin: Offset(dir * 0.08, 0.05),
+                      end: Offset.zero,
+                    ).animate(animation);
+                    return FadeTransition(
+                      opacity: animation,
+                      child: SlideTransition(
+                        position: offsetAnim,
+                        child: ScaleTransition(scale: scaleAnim, child: child),
+                      ),
+                    );
+                  } else {
+                    // Old card lifts & flies away to the side with slight tilt
+                    final outOffset = Tween<Offset>(
+                      begin: Offset(-dir * 0.34, -0.04),
+                      end: Offset.zero,
+                    ).animate(animation);
+                    final outRotate = Tween<double>(
+                      begin: -dir * 0.045,
+                      end: 0.0,
+                    ).animate(animation);
+                    return FadeTransition(
+                      opacity: animation,
+                      child: SlideTransition(
+                        position: outOffset,
+                        child: AnimatedBuilder(
+                          animation: outRotate,
+                          builder: (context, c) => Transform.rotate(
+                            angle: outRotate.value,
+                            child: c,
+                          ),
+                          child: child,
+                        ),
+                      ),
+                    );
+                  }
+                },
+                child: KeyedSubtree(
+                  key: ValueKey<String>(monthKey),
+                  child: AnimatedBuilder(
+                    animation: _heroGradientCtrl,
+                    builder: (context, child) {
+                      return AnimatedContainer(
+                        duration: Duration(
+                          milliseconds: _isDraggingHero ? 0 : 240,
+                        ),
+                        curve: Curves.easeOutBack,
+                        transformAlignment: Alignment.center,
+                        transform: Matrix4.identity()
+                          ..translateByDouble(_heroDragDx, liftY, 0.0, 1.0)
+                          ..rotateZ(cardTilt)
+                          ..scaleByDouble(liftScale, liftScale, 1.0, 1.0),
+                        width: double.infinity,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(22),
+                          border: p.isDark
+                              ? Border.all(color: const Color(0xFF2D476E))
+                              : null,
+                          boxShadow: [
+                            BoxShadow(
+                              color: (p.isDark
+                                      ? Colors.black
+                                      : PinotColors.primary)
+                                  .withValues(
+                                    alpha: _isDraggingHero
+                                        ? (p.isDark ? 0.50 : 0.38)
+                                        : (p.isDark ? 0.24 : 0.24),
+                                  ),
+                              blurRadius: _isDraggingHero ? 32 : 22,
+                              offset: Offset(0, _isDraggingHero ? 16 : 10),
+                            ),
+                          ],
+                        ),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(22),
+                          child: Stack(
+                            children: [
+                              Positioned.fill(
+                                child: CustomPaint(
+                                  painter: _FlowyHeroBackgroundPainter(
+                                    progress: _heroGradientCtrl.value,
+                                    isDark: p.isDark,
+                                  ),
+                                ),
+                              ),
+                              Padding(
+                                padding: const EdgeInsets.all(20),
+                                child: child!,
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                    child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
@@ -987,7 +1105,12 @@ class _HomePageState extends State<HomePage>
           ),
         ],
       ),
-      ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
