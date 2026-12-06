@@ -1,0 +1,7 @@
+# Exclude Flutter-generated platform boilerplate from GitHub Linguist language stats
+frontend/pinot_app/android/** linguist-generated=true
+frontend/pinot_app/ios/** linguist-generated=true
+frontend/pinot_app/macos/** linguist-generated=true
+frontend/pinot_app/linux/** linguist-generated=true
+frontend/pinot_app/windows/** linguist-generated=true
+frontend/pinot_app/pubspec.lock linguist-generated=true

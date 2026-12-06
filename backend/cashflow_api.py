@@ -55,6 +55,11 @@ try:
         decode_base64_payload,
         extract_text_from_receipt_bytes,
     )
+    from backend.insights_engine import (
+        build_pro_insights_report,
+        compute_weekly_streak,
+        simulate_what_if,
+    )
     from backend.qris_parser import CATEGORY_KEYWORDS, parse_qris_receipt_text
 except ImportError:
     from analytics_engine import (  # type: ignore[no-redef]
@@ -83,6 +88,11 @@ except ImportError:
         _ensure_macos_ocr_binary,
         decode_base64_payload,
         extract_text_from_receipt_bytes,
+    )
+    from insights_engine import (  # type: ignore[no-redef]
+        build_pro_insights_report,
+        compute_weekly_streak,
+        simulate_what_if,
     )
     from qris_parser import (  # type: ignore[no-redef]
         CATEGORY_KEYWORDS,
@@ -1547,6 +1557,39 @@ def make_handler(repo: CashFlowRepository) -> type[BaseHTTPRequestHandler]:
                 )
                 return
 
+            if parsed.path == "/api/analytics/insights-pro":
+                year = int(qs.get("year", [str(now.year)])[0])
+                month = int(qs.get("month", [str(now.month)])[0])
+                daily_cut = int(qs.get("daily_cut_rp", ["20000"])[0])
+                bundle = data_repo.compute_analytics_bundle(year, month)
+                report = build_pro_insights_report(
+                    all_transactions=data_repo.list_transactions(),
+                    summary=bundle["summary"],
+                    forecast=bundle["forecast"],
+                    savings_goals=data_repo.list_savings_goals(),
+                    year=year,
+                    month=month,
+                    daily_cut_rp=daily_cut,
+                )
+                self._send_json(HTTPStatus.OK, report)
+                return
+
+            if parsed.path == "/api/analytics/streak":
+                year = int(qs.get("year", [str(now.year)])[0])
+                month = int(qs.get("month", [str(now.month)])[0])
+                window_days = int(qs.get("days", ["7"])[0])
+                bundle = data_repo.compute_analytics_bundle(year, month)
+                streak = compute_weekly_streak(
+                    data_repo.list_transactions(),
+                    safe_daily_limit_rp=int(
+                        bundle["forecast"].get("safe_daily_spend_rp", 0) or 0
+                    ),
+                    monthly_budget_rp=data_repo.get_monthly_budget(),
+                    window_days=window_days,
+                )
+                self._send_json(HTTPStatus.OK, streak)
+                return
+
             if parsed.path == "/api/export.csv":
                 year = int(qs["year"][0]) if "year" in qs else None
                 month = int(qs["month"][0]) if "month" in qs else None
@@ -1715,6 +1758,28 @@ def make_handler(repo: CashFlowRepository) -> type[BaseHTTPRequestHandler]:
                 if parsed.path == "/api/budget":
                     limit_rp = data_repo.set_monthly_budget(int(body.get("limit_rp", 0)))
                     self._send_json(HTTPStatus.OK, {"monthly_budget_rp": limit_rp})
+                    return
+
+                if parsed.path == "/api/analytics/what-if":
+                    year = int(body.get("year", now.year))
+                    month = int(body.get("month", now.month))
+                    daily_cut_rp = int(body.get("daily_cut_rp", 0))
+                    bundle = data_repo.compute_analytics_bundle(year, month)
+                    sim = simulate_what_if(
+                        projected_expense_rp=int(
+                            bundle["forecast"].get("projected_expense_rp", 0) or 0
+                        ),
+                        daily_cut_rp=daily_cut_rp,
+                        remaining_days=int(
+                            bundle["forecast"].get("remaining_days", 1) or 1
+                        ),
+                        current_health_score=int(
+                            bundle["forecast"].get("health_score", 70) or 70
+                        ),
+                        monthly_budget_rp=data_repo.get_monthly_budget(),
+                        savings_goals=data_repo.list_savings_goals(),
+                    )
+                    self._send_json(HTTPStatus.OK, sim)
                     return
 
                 if parsed.path == "/api/parse-qris":
