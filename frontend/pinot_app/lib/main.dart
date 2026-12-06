@@ -64,14 +64,14 @@ class PinotApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: CashFlowStore.instance,
-      builder: (context, _) {
+    return ValueListenableBuilder<ThemeMode>(
+      valueListenable: CashFlowStore.instance.themeModeListenable,
+      builder: (context, activeThemeMode, _) {
         return MaterialApp(
           debugShowCheckedModeBanner: false,
           title: 'PINOT Expense Tracker',
           scrollBehavior: const PinotScrollBehavior(),
-          themeMode: CashFlowStore.instance.themeMode,
+          themeMode: activeThemeMode,
           theme: ThemeData(
             useMaterial3: true,
             brightness: Brightness.light,

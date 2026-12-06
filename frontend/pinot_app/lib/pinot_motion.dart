@@ -176,21 +176,37 @@ void showPinotFloatingPop(
   final overlay = Overlay.maybeOf(context, rootOverlay: true);
   if (overlay == null) return;
 
-  late OverlayEntry entry;
-  entry = OverlayEntry(
-    builder: (ctx) => Positioned(
-      left: 0,
-      right: 0,
-      top: MediaQuery.of(ctx).size.height * 0.28,
-      child: _FloatingPopOverlay(
-        label: label,
-        accent: accent,
-        icon: icon,
-        onDone: () => entry.remove(),
-      ),
-    ),
-  );
-  overlay.insert(entry);
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (!overlay.mounted) return;
+    late OverlayEntry entry;
+    void safeRemove() {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (entry.mounted) {
+          try {
+            entry.remove();
+          } catch (_) {}
+        }
+      });
+    }
+
+    entry = OverlayEntry(
+      builder: (ctx) {
+        final screenH = MediaQuery.maybeSizeOf(ctx)?.height ?? 700;
+        return Positioned(
+          left: 0,
+          right: 0,
+          top: screenH * 0.28,
+          child: _FloatingPopOverlay(
+            label: label,
+            accent: accent,
+            icon: icon,
+            onDone: safeRemove,
+          ),
+        );
+      },
+    );
+    overlay.insert(entry);
+  });
 }
 
 class _FloatingPopOverlay extends StatefulWidget {

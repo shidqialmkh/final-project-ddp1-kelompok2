@@ -623,6 +623,9 @@ class CashFlowStore extends ChangeNotifier {
   bool _onboardingCompleted = false;
   String _lastBudgetConfirmedMonth = '';
   ThemeMode _themeMode = ThemeMode.system;
+  final ValueNotifier<ThemeMode> themeModeListenable = ValueNotifier<ThemeMode>(
+    ThemeMode.system,
+  );
   bool _userPickedThemeBeforeAuth = false;
   bool _budgetAlertsEnabled = true;
   bool _transactionRemindersEnabled = false;
@@ -1169,6 +1172,7 @@ class CashFlowStore extends ChangeNotifier {
   void setThemeMode(ThemeMode mode) {
     if (_themeMode == mode) return;
     _themeMode = mode;
+    themeModeListenable.value = mode;
     final modeStr = switch (mode) {
       ThemeMode.light => 'light',
       ThemeMode.dark => 'dark',
@@ -1418,6 +1422,7 @@ class CashFlowStore extends ChangeNotifier {
           } else if (mode == 'system') {
             _themeMode = ThemeMode.system;
           }
+          themeModeListenable.value = _themeMode;
         }
         final lang = pyPrefs['language']?.toString();
         if (lang == 'id') {

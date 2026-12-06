@@ -15,8 +15,13 @@ Timer? _activePinotToastTimer;
 void dismissPinotToast() {
   _activePinotToastTimer?.cancel();
   _activePinotToastTimer = null;
-  _activePinotToastEntry?.remove();
+  final entry = _activePinotToastEntry;
   _activePinotToastEntry = null;
+  if (entry != null && entry.mounted) {
+    try {
+      entry.remove();
+    } catch (_) {}
+  }
 }
 
 /// Modern floating toast with guaranteed auto-dismiss, countdown bar,
@@ -31,52 +36,62 @@ void showPinotToast(
   VoidCallback? onAction,
   Duration duration = const Duration(milliseconds: 3600),
 }) {
-  dismissPinotToast();
   final overlay = Overlay.maybeOf(context, rootOverlay: true);
   if (overlay == null) return;
 
-  late OverlayEntry entry;
-  entry = OverlayEntry(
-    builder: (ctx) {
-      final bottomPadding = MediaQuery.of(ctx).padding.bottom;
-      final viewInsetsBottom = MediaQuery.of(ctx).viewInsets.bottom;
-      final bottomOffset =
-          (viewInsetsBottom > 0 ? viewInsetsBottom + 14 : bottomPadding + 84);
-      return Positioned(
-        left: 16,
-        right: 16,
-        bottom: bottomOffset,
-        child: _PinotToastOverlay(
-          message: message,
-          subtitle: subtitle,
-          tone: tone,
-          icon: icon,
-          actionLabel: actionLabel,
-          onAction: onAction,
-          duration: duration,
-          onDismiss: () {
-            if (_activePinotToastEntry == entry) {
-              dismissPinotToast();
-            } else {
-              entry.remove();
-            }
-          },
-        ),
-      );
-    },
-  );
+  void insertToast() {
+    if (!overlay.mounted) return;
+    dismissPinotToast();
+    late OverlayEntry entry;
+    entry = OverlayEntry(
+      builder: (ctx) {
+        final bottomPadding = MediaQuery.maybePaddingOf(ctx)?.bottom ?? 0;
+        final viewInsetsBottom =
+            MediaQuery.maybeViewInsetsOf(ctx)?.bottom ?? 0;
+        final bottomOffset =
+            (viewInsetsBottom > 0 ? viewInsetsBottom + 14 : bottomPadding + 84);
+        return Positioned(
+          left: 16,
+          right: 16,
+          bottom: bottomOffset,
+          child: _PinotToastOverlay(
+            message: message,
+            subtitle: subtitle,
+            tone: tone,
+            icon: icon,
+            actionLabel: actionLabel,
+            onAction: onAction,
+            duration: duration,
+            onDismiss: () {
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (_activePinotToastEntry == entry) {
+                  dismissPinotToast();
+                } else if (entry.mounted) {
+                  try {
+                    entry.remove();
+                  } catch (_) {}
+                }
+              });
+            },
+          ),
+        );
+      },
+    );
 
-  _activePinotToastEntry = entry;
-  overlay.insert(entry);
-  // Hard safety timer so the toast can never get stuck on screen.
-  _activePinotToastTimer = Timer(
-    duration + const Duration(milliseconds: 450),
-    () {
-      if (_activePinotToastEntry == entry) {
-        dismissPinotToast();
-      }
-    },
-  );
+    _activePinotToastEntry = entry;
+    overlay.insert(entry);
+    // Hard safety timer so the toast can never get stuck on screen.
+    _activePinotToastTimer = Timer(
+      duration + const Duration(milliseconds: 450),
+      () {
+        if (_activePinotToastEntry == entry) {
+          dismissPinotToast();
+        }
+      },
+    );
+  }
+
+  WidgetsBinding.instance.addPostFrameCallback((_) => insertToast());
 }
 
 class _PinotToastOverlay extends StatefulWidget {
