@@ -171,6 +171,24 @@ class TestInsightsEngine(unittest.TestCase):
             for path in written:
                 self.assertTrue(path.exists())
 
+    def test_qris_parser_handles_ocr_typos_and_ignores_year_2026(self) -> None:
+        from backend.qris_parser import parse_qris_receipt_text
+
+        ocr_samples = [
+            "Pembayaran QRIS\nQR CITITRANS APPS - JAKARTA SELATAN\nRpl75.000\n26 Nov 2026 • 12:39:15",
+            "Pembayaran QRIS\nQR CITITRANS APPS - JAKARTA SELATAN\nRp 175 . 000\n26 Nov 2026 • 12:39:15",
+            "Pembayaran QRIS\nQR CITITRANS APPS - JAKARTA SELATAN\nRp175.OOO\n26 Nov 2026 • 12:39:15",
+        ]
+        for sample in ocr_samples:
+            parsed = parse_qris_receipt_text(sample)
+            self.assertEqual(parsed["amount_rp"], 175_000, f"Failed for: {sample}")
+            self.assertEqual(parsed["category_id"], "transport")
+
+        from backend.qris_parser import extract_rupiah_candidates
+
+        date_only = "Pembayaran QRIS\nQR CITITRANS APPS\n26 Nov 2026 • 12:39:15"
+        self.assertEqual(extract_rupiah_candidates(date_only), [])
+
 
 if __name__ == "__main__":
     unittest.main()

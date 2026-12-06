@@ -551,12 +551,46 @@ def _parse_rupiah_tokens(tokens: list[str]) -> list[int]:
     return parsed_amounts
 
 
+def _normalize_ocr_currency_text(text: str) -> str:
+    """Fix common OCR confusions in Rupiah strings (e.g. Rpl75.000, Rp175 . 000, 175.OOO)."""
+    # Fix 'Rp' followed by l/I/| mistaken for '1' (e.g. 'Rpl75.000' -> 'Rp175.000')
+    out = re.sub(
+        r"\b(rp\.?|idr)\s*([lI|])(\d)",
+        lambda m: f"{m.group(1)} 1{m.group(3)}",
+        text,
+        flags=re.IGNORECASE,
+    )
+    # Fix spaces around thousand separators inside currency numbers (e.g. 'Rp 175 . 000' or 'Rp 175 000')
+    out = re.sub(
+        r"(\b(?:rp\.?|idr)\s*[:.]?\s*\d{1,3})(?:\s*[.,\s]\s*(\d{3}))+",
+        lambda m: re.sub(r"\s+", "", m.group(0)),
+        out,
+        flags=re.IGNORECASE,
+    )
+    # Fix 'O'/'o' mistaken for '0' in thousand groups after Rp/IDR (e.g. 'Rp175.OOO')
+    out = re.sub(
+        r"(\b(?:rp\.?|idr)\s*[:.]?\s*[\d.,]+)[Oo]{2,3}\b",
+        lambda m: m.group(0).replace("O", "0").replace("o", "0"),
+        out,
+        flags=re.IGNORECASE,
+    )
+    return out
+
+
+_DATE_TIME_LINE_RE = re.compile(
+    r"\b(?:jan|feb|mar|apr|mei|may|jun|jul|agu|aug|sep|okt|oct|nov|des|dec|"
+    r"tanggal|waktu|date|time)\b|\b\d{1,2}:\d{2}\b|\b\d{1,2}[/-]\d{1,2}[/-]\d{2,4}\b",
+    re.IGNORECASE,
+)
+
+
 def extract_rupiah_candidates(raw_text: str) -> list[int]:
     """
     Extract plausible integer Rupiah amounts from QRIS, Bank Transfer, or Physical Cashier Receipts.
-    Avoids picking 'Tunai / Cash tendered', 'Kembalian / Change', 'Saldo', or 'Subtotal' when Grand Total exists.
+    Avoids picking 'Tunai / Cash tendered', 'Kembalian / Change', 'Saldo', calendar years, or 'Subtotal' when Grand Total exists.
     """
-    all_lines = [ln.strip() for ln in raw_text.splitlines() if ln.strip()]
+    normalized_raw = _normalize_ocr_currency_text(raw_text)
+    all_lines = [ln.strip() for ln in normalized_raw.splitlines() if ln.strip()]
 
     # Filter out balance, admin fee, change/kembalian, tax/PPN, discount, and cash-tendered lines
     non_tender_lines = [
@@ -570,7 +604,7 @@ def extract_rupiah_candidates(raw_text: str) -> list[int]:
             re.IGNORECASE,
         )
     ]
-    filtered_blob = "\n".join(non_tender_lines) if non_tender_lines else raw_text
+    filtered_blob = "\n".join(non_tender_lines) if non_tender_lines else normalized_raw
 
     # 1. Highest priority: Grand Total / Total Belanja / Total Bayar / Total Transaksi / Nominal / Sebesar
     # Uses (?<!sub) before 'total' so 'SUBTOTAL' is not mistaken for final 'TOTAL'!
@@ -598,14 +632,20 @@ def extract_rupiah_candidates(raw_text: str) -> list[int]:
         return rp_vals
 
     # 3. Fallback: formatted thousand-separated numbers on non-tender lines (e.g. '45.500' on thermal receipts)
-    thousand_matches = re.findall(r"\b(\d{1,3}(?:[.,]\d{3})+)\b", filtered_blob)
+    non_date_lines = [ln for ln in non_tender_lines if not _DATE_TIME_LINE_RE.search(ln)]
+    non_date_blob = "\n".join(non_date_lines)
+    thousand_matches = re.findall(r"\b(\d{1,3}(?:[.,]\d{3})+)\b", non_date_blob or filtered_blob)
     thousand_vals = _parse_rupiah_tokens(thousand_matches)
     if thousand_vals:
         return thousand_vals
 
-    # 4. General numeric fallback
-    fallback_matches = re.findall(r"\b(\d[\d.,]{2,})\b", raw_text)
-    return _parse_rupiah_tokens(fallback_matches)
+    # 4. General numeric fallback (strictly excluding date/time lines and standalone calendar years like 2026)
+    fallback_matches = re.findall(r"\b(\d[\d.,]{2,})\b", non_date_blob)
+    return [
+        val
+        for val in _parse_rupiah_tokens(fallback_matches)
+        if not (1990 <= val <= 2099)
+    ]
 
 
 def _clean_single_title_candidate(line: str) -> str:
