@@ -44,6 +44,7 @@ class _HomePageState extends State<HomePage>
   int? _selectedStreakDayIndex;
   double _heroDragDx = 0;
   bool _isDraggingHero = false;
+  int _homeSegmentIndex = 0;
 
   @override
   void initState() {
@@ -59,17 +60,6 @@ class _HomePageState extends State<HomePage>
     _heroGradientCtrl.dispose();
     _scrollController.dispose();
     super.dispose();
-  }
-
-  void _scrollToAnalytics() {
-    final ctx = _analyticsSectionKey.currentContext;
-    if (ctx != null) {
-      Scrollable.ensureVisible(
-        ctx,
-        duration: const Duration(milliseconds: 420),
-        curve: Curves.easeOutCubic,
-      );
-    }
   }
 
   @override
@@ -120,128 +110,138 @@ class _HomePageState extends State<HomePage>
                     _buildQuickAddPresetsRow(context, store),
                     const SizedBox(height: 14),
 
-                    _buildMonthlyBudgetCard(context, store),
+                    _buildHomeSegmentToggle(),
                     const SizedBox(height: 14),
 
-                    _buildWeeklyStreakCard(store),
-                    const SizedBox(height: 14),
-
-                    _buildSavingsGoalsCard(context, store),
-                    const SizedBox(height: 14),
-
-                  _buildCrossMonthRecapCard(context, store),
-                  const SizedBox(height: 16),
-
-                // Refined Scroll Transition Pill to Analytics
-                Builder(
-                  builder: (context) {
-                    final p = PinotPalette.of(context);
-                    return Material(
-                      color: p.accentSoftBg,
-                      borderRadius: BorderRadius.circular(14),
-                      child: InkWell(
-                        onTap: _scrollToAnalytics,
-                        borderRadius: BorderRadius.circular(14),
-                        child: Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 11,
-                          ),
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(14),
-                            border: Border.all(
-                              color: p.accent.withValues(alpha: 0.30),
-                            ),
-                          ),
-                          child: Row(
-                            children: [
-                              Container(
-                                width: 26,
-                                height: 26,
-                                decoration: BoxDecoration(
-                                  color: p.cardBg,
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                                child: Center(
-                                  child: PinotIcon(
-                                    PinotVectorIcon.analyticsPie,
-                                    size: 15,
-                                    color: p.accent,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Text(
-                                  tr(
-                                    'Spending Analytics Overview',
-                                    'Ringkasan Analisis Pengeluaran',
-                                  ),
-                                  style: GoogleFonts.plusJakartaSans(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w700,
-                                    color: p.textPrimary,
-                                  ),
-                                ),
-                              ),
-                              Text(
-                                tr('Jump', 'Lihat'),
-                                style: GoogleFonts.plusJakartaSans(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w700,
-                                  color: p.accent,
-                                ),
-                              ),
-                              const SizedBox(width: 4),
-                              PinotIcon(
-                                PinotVectorIcon.chevronDown,
-                                size: 16,
-                                color: p.accent,
-                              ),
-                            ],
-                          ),
+                    AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 240),
+                      switchInCurve: Curves.easeOutCubic,
+                      switchOutCurve: Curves.easeInCubic,
+                      transitionBuilder: (child, anim) => FadeTransition(
+                        opacity: anim,
+                        child: SlideTransition(
+                          position: Tween<Offset>(
+                            begin: const Offset(0, 0.025),
+                            end: Offset.zero,
+                          ).animate(anim),
+                          child: child,
                         ),
                       ),
-                    );
-                  },
+                      child: _homeSegmentIndex == 0
+                          ? Column(
+                              key: const ValueKey('home_seg_overview'),
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                _buildMonthlyBudgetCard(context, store),
+                                const SizedBox(height: 14),
+                                _buildWeeklyStreakCard(store),
+                                const SizedBox(height: 14),
+                                _buildSavingsGoalsCard(context, store),
+                                const SizedBox(height: 14),
+                                _buildRecentActivitySection(
+                                  context,
+                                  store,
+                                  recentTx,
+                                ),
+                              ],
+                            )
+                          : Column(
+                              key: const ValueKey('home_seg_analytics'),
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Container(
+                                  key: _analyticsSectionKey,
+                                  child: _buildAnalyticsHeader(store),
+                                ),
+                                const SizedBox(height: 14),
+                                _buildSpendingTrendCard(store, bars),
+                                const SizedBox(height: 14),
+                                _buildCategoryBreakdownCard(store, breakdown),
+                                const SizedBox(height: 14),
+                                _buildIncomeVsExpenseCard(store),
+                                const SizedBox(height: 14),
+                                _buildPythonForecastCard(context, store),
+                                const SizedBox(height: 14),
+                                _buildCrossMonthRecapCard(context, store),
+                                const SizedBox(height: 14),
+                                _buildSmartInsightCard(store, breakdown),
+                              ],
+                            ),
+                    ),
+                  ],
                 ),
-
-                const SizedBox(height: 24),
-
-                // ========================================================
-                // ANALISIS SECTION (Scroll bawah dikit langsung Analisis)
-                // ========================================================
-                Container(
-                  key: _analyticsSectionKey,
-                  child: _buildAnalyticsHeader(store),
-                ),
-                const SizedBox(height: 14),
-
-                _buildSpendingTrendCard(store, bars),
-                const SizedBox(height: 14),
-
-                _buildCategoryBreakdownCard(store, breakdown),
-                const SizedBox(height: 14),
-
-                _buildIncomeVsExpenseCard(store),
-                const SizedBox(height: 14),
-
-                _buildPythonForecastCard(context, store),
-                const SizedBox(height: 14),
-
-                _buildSmartInsightCard(store, breakdown),
-                const SizedBox(height: 24),
-
-                // Recent Transactions Preview linking to Cash Flow
-                _buildRecentActivitySection(context, store, recentTx),
-              ],
+              ),
             ),
-            ),
-          ),
           ),
         );
       },
+    );
+  }
+
+  Widget _buildHomeSegmentToggle() {
+    final p = PinotPalette.of(context);
+    final items = <({String label, IconData icon})>[
+      (label: tr('Overview', 'Ringkasan'), icon: Icons.dashboard_rounded),
+      (label: tr('Analytics', 'Analitik'), icon: Icons.insights_rounded),
+    ];
+
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: p.cardBg,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: p.border),
+      ),
+      child: Row(
+        children: List.generate(items.length, (i) {
+          final active = _homeSegmentIndex == i;
+          return Expanded(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () {
+                if (_homeSegmentIndex != i) {
+                  HapticFeedback.selectionClick();
+                  setState(() => _homeSegmentIndex = i);
+                }
+              },
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 200),
+                curve: Curves.easeOutCubic,
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                decoration: BoxDecoration(
+                  color: active ? p.accent : Colors.transparent,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      items[i].icon,
+                      size: 15,
+                      color: active
+                          ? (p.isDark ? const Color(0xFF121212) : Colors.white)
+                          : p.textSecondary,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      items[i].label,
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                        color: active
+                            ? (p.isDark
+                                  ? const Color(0xFF121212)
+                                  : Colors.white)
+                            : p.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        }),
+      ),
     );
   }
 
@@ -3860,23 +3860,31 @@ class _HomePageState extends State<HomePage>
                   ],
                 ),
               ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-                decoration: BoxDecoration(
-                  color: scoreColor.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Text(
-                  hasData
-                      ? '${tr('Score', 'Skor')} $score/100 · $grade'
-                      : tr('No Data Yet', 'Belum Ada Data'),
-                  style: GoogleFonts.sourceCodePro(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w700,
-                    color: scoreColor,
+              if (hasData)
+                _HealthScoreGauge(
+                  score: score,
+                  grade: grade,
+                  color: scoreColor,
+                )
+              else
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 9,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: scoreColor.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    tr('No Data Yet', 'Belum Ada Data'),
+                    style: GoogleFonts.sourceCodePro(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
+                      color: scoreColor,
+                    ),
                   ),
                 ),
-              ),
             ],
           ),
           const SizedBox(height: 12),
@@ -4888,6 +4896,120 @@ class _MilestoneCelebrationOverlayState
       ),
     );
   }
+}
+
+class _HealthScoreGauge extends StatelessWidget {
+  final int score;
+  final String grade;
+  final Color color;
+
+  const _HealthScoreGauge({
+    required this.score,
+    required this.grade,
+    required this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final p = PinotPalette.of(context);
+    final normalized = (score.clamp(0, 100)) / 100.0;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Text(
+              grade,
+              style: GoogleFonts.plusJakartaSans(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w800,
+                color: color,
+              ),
+            ),
+            Text(
+              tr('Health', 'Kesehatan'),
+              style: GoogleFonts.instrumentSans(
+                fontSize: 9.5,
+                color: p.textSecondary,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(width: 8),
+        SizedBox(
+          width: 44,
+          height: 44,
+          child: TweenAnimationBuilder<double>(
+            tween: Tween(begin: 0.0, end: normalized),
+            duration: const Duration(milliseconds: 520),
+            curve: Curves.easeOutCubic,
+            builder: (context, val, _) {
+              return CustomPaint(
+                painter: _HealthArcPainter(
+                  progress: val,
+                  color: color,
+                  trackColor: p.border,
+                ),
+                child: Center(
+                  child: Text(
+                    '${(val * 100).round()}',
+                    style: GoogleFonts.sourceCodePro(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                      color: p.textPrimary,
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _HealthArcPainter extends CustomPainter {
+  final double progress;
+  final Color color;
+  final Color trackColor;
+
+  _HealthArcPainter({
+    required this.progress,
+    required this.color,
+    required this.trackColor,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = (math.min(size.width, size.height) - 6) / 2;
+    const startAngle = -math.pi / 2;
+    final trackPaint = Paint()
+      ..color = trackColor
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 4.5
+      ..strokeCap = StrokeCap.round;
+    final arcPaint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 4.5
+      ..strokeCap = StrokeCap.round;
+
+    canvas.drawCircle(center, radius, trackPaint);
+    canvas.drawArc(
+      Rect.fromCircle(center: center, radius: radius),
+      startAngle,
+      math.pi * 2 * progress.clamp(0.0, 1.0),
+      false,
+      arcPaint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _HealthArcPainter oldDelegate) =>
+      oldDelegate.progress != progress || oldDelegate.color != color;
 }
 
 class _FlowyHeroBackgroundPainter extends CustomPainter {

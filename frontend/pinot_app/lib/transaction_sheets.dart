@@ -502,7 +502,7 @@ class _TransactionFormSheetState extends State<_TransactionFormSheet> {
                 controller: _titleCtrl,
                 style: GoogleFonts.instrumentSans(
                   fontSize: 13,
-                  color: PinotColors.darkNavy,
+                  color: p.textPrimary,
                 ),
                 validator: (val) {
                   if (val == null || val.trim().isEmpty) {
@@ -725,10 +725,14 @@ class _TransactionFormSheetState extends State<_TransactionFormSheet> {
                         vertical: 8,
                       ),
                       decoration: BoxDecoration(
-                        color: isSelected ? cat.bgColor : PinotColors.background,
+                        color: isSelected
+                            ? (p.isDark
+                                  ? cat.color.withValues(alpha: 0.22)
+                                  : cat.bgColor)
+                            : p.nestedBg,
                         borderRadius: BorderRadius.circular(11),
                         border: Border.all(
-                          color: isSelected ? cat.color : PinotColors.cardBorder,
+                          color: isSelected ? cat.color : p.border,
                           width: isSelected ? 1.5 : 1,
                         ),
                       ),
@@ -748,7 +752,7 @@ class _TransactionFormSheetState extends State<_TransactionFormSheet> {
                               fontWeight: isSelected
                                   ? FontWeight.w700
                                   : FontWeight.w500,
-                              color: PinotColors.darkNavy,
+                              color: p.textPrimary,
                             ),
                           ),
                         ],
@@ -856,7 +860,7 @@ class _TransactionFormSheetState extends State<_TransactionFormSheet> {
                 maxLines: 2,
                 style: GoogleFonts.instrumentSans(
                   fontSize: 12,
-                  color: PinotColors.darkNavy,
+                  color: p.textPrimary,
                 ),
                 decoration: _inputDecoration(
                   hint: tr(
@@ -1013,15 +1017,17 @@ class _TransactionFormSheetState extends State<_TransactionFormSheet> {
     required Color activeColor,
     required VoidCallback onTap,
   }) {
+    final p = PinotPalette.of(context);
     return Expanded(
       child: GestureDetector(
         onTap: onTap,
-        child: Container(
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
           padding: const EdgeInsets.symmetric(vertical: 10),
           decoration: BoxDecoration(
-            color: selected ? Colors.white : Colors.transparent,
+            color: selected ? p.cardBg : Colors.transparent,
             borderRadius: BorderRadius.circular(9),
-            boxShadow: selected
+            boxShadow: selected && !p.isDark
                 ? [
                     BoxShadow(
                       color: PinotColors.darkNavy.withValues(alpha: 0.06),
@@ -1037,7 +1043,7 @@ class _TransactionFormSheetState extends State<_TransactionFormSheet> {
               PinotIcon(
                 vIcon,
                 size: 14,
-                color: selected ? activeColor : PinotColors.slateText,
+                color: selected ? activeColor : p.textSecondary,
               ),
               const SizedBox(width: 6),
               Text(
@@ -1045,7 +1051,7 @@ class _TransactionFormSheetState extends State<_TransactionFormSheet> {
                 style: GoogleFonts.plusJakartaSans(
                   fontSize: 12,
                   fontWeight: FontWeight.w700,
-                  color: selected ? PinotColors.darkNavy : PinotColors.slateText,
+                  color: selected ? p.textPrimary : p.textSecondary,
                 ),
               ),
             ],
@@ -1056,6 +1062,7 @@ class _TransactionFormSheetState extends State<_TransactionFormSheet> {
   }
 
   Widget _fieldLabel(String text) {
+    final p = PinotPalette.of(context);
     return Padding(
       padding: const EdgeInsets.only(bottom: 6),
       child: Text(
@@ -1063,7 +1070,7 @@ class _TransactionFormSheetState extends State<_TransactionFormSheet> {
         style: GoogleFonts.plusJakartaSans(
           fontSize: 12,
           fontWeight: FontWeight.w700,
-          color: PinotColors.darkNavy,
+          color: p.textPrimary,
         ),
       ),
     );
@@ -1074,41 +1081,42 @@ class _TransactionFormSheetState extends State<_TransactionFormSheet> {
     required PinotVectorIcon vIcon,
     String? prefixText,
   }) {
+    final p = PinotPalette.of(context);
     return InputDecoration(
       hintText: hint,
       prefixText: prefixText,
       prefixStyle: GoogleFonts.sourceCodePro(
         fontSize: 14,
         fontWeight: FontWeight.w700,
-        color: PinotColors.darkNavy,
+        color: p.textPrimary,
       ),
       hintStyle: GoogleFonts.instrumentSans(
         fontSize: 12,
-        color: const Color(0xFF9CA8BF),
+        color: p.textSecondary.withValues(alpha: 0.7),
       ),
       prefixIcon: Padding(
         padding: const EdgeInsets.all(13),
-        child: PinotIcon(vIcon, size: 16, color: PinotColors.slateText),
+        child: PinotIcon(vIcon, size: 16, color: p.textSecondary),
       ),
       filled: true,
-      fillColor: Colors.white,
+      fillColor: p.nestedBg,
       contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(11),
-        borderSide: const BorderSide(color: PinotColors.outline),
+        borderSide: BorderSide(color: p.border),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(11),
-        borderSide: const BorderSide(color: PinotColors.primary, width: 1.5),
+        borderSide: BorderSide(color: p.accent, width: 1.5),
       ),
       errorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(11),
-        borderSide: const BorderSide(color: PinotColors.expenseRed),
+        borderSide: BorderSide(color: p.expense),
       ),
       focusedErrorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(11),
-        borderSide: const BorderSide(
-          color: PinotColors.expenseRed,
+        borderSide: BorderSide(
+          color: p.expense,
           width: 1.5,
         ),
       ),

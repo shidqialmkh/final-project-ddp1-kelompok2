@@ -731,6 +731,7 @@ class CashFlowStore extends ChangeNotifier {
   bool get isDarkMode => _themeMode == ThemeMode.dark;
   List<PinotSavingsGoal> get savingsGoals => List.unmodifiable(_savingsGoals);
   String get userName => _userName;
+  String get userEmail => _activeAccountKey == 'local' ? '' : _activeAccountKey;
 
   int get pendingSyncCount => _pendingSyncOps.length;
   int get failedSyncCount => _pendingSyncOps.where((op) => op.isFailed).length;

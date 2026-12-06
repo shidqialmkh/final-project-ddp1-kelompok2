@@ -10,6 +10,8 @@ import 'transaction_sheets.dart';
 
 enum _CashFlowTypeFilter { all, expense, income }
 
+enum _CashFlowSort { newest, highest, lowest }
+
 class CashFlowPage extends StatefulWidget {
   final CashFlowStore store;
   final String? initialCategoryId;
@@ -27,7 +29,9 @@ class CashFlowPage extends StatefulWidget {
 class _CashFlowPageState extends State<CashFlowPage> {
   final TextEditingController _searchCtrl = TextEditingController();
   _CashFlowTypeFilter _typeFilter = _CashFlowTypeFilter.all;
+  _CashFlowSort _sortBy = _CashFlowSort.newest;
   String? _selectedCategoryId;
+  String? _expandedTxId;
 
   @override
   void initState() {
@@ -55,7 +59,7 @@ class _CashFlowPageState extends State<CashFlowPage> {
 
   List<PinotTransaction> _filteredTransactions(CashFlowStore store) {
     final query = _searchCtrl.text.trim().toLowerCase();
-    return store.monthlyTransactions.where((tx) {
+    final result = store.monthlyTransactions.where((tx) {
       if (_typeFilter == _CashFlowTypeFilter.expense &&
           tx.type != TransactionType.expense) {
         return false;
@@ -79,6 +83,13 @@ class _CashFlowPageState extends State<CashFlowPage> {
       }
       return true;
     }).toList();
+
+    if (_sortBy == _CashFlowSort.highest) {
+      result.sort((a, b) => b.amountRp.compareTo(a.amountRp));
+    } else if (_sortBy == _CashFlowSort.lowest) {
+      result.sort((a, b) => a.amountRp.compareTo(b.amountRp));
+    }
+    return result;
   }
 
   Map<String, List<PinotTransaction>> _groupByDate(
@@ -334,12 +345,53 @@ class _CashFlowPageState extends State<CashFlowPage> {
                                               category: store.getCategoryById(
                                                 tx.categoryId,
                                               ),
+                                              isExpanded: _expandedTxId == tx.id,
+                                              onToggleExpand: () {
+                                                HapticFeedback.selectionClick();
+                                                setState(() {
+                                                  _expandedTxId =
+                                                      _expandedTxId == tx.id
+                                                      ? null
+                                                      : tx.id;
+                                                });
+                                              },
                                               onEdit: () =>
                                                   showTransactionFormSheet(
                                                     context,
                                                     store: store,
                                                     existing: tx,
                                                   ),
+                                              onDuplicate: () {
+                                                HapticFeedback.lightImpact();
+                                                final copy = tx.copyWith(
+                                                  id: 'tx_${DateTime.now().microsecondsSinceEpoch}',
+                                                  date: DateTime.now(),
+                                                );
+                                                store.addTransaction(copy);
+                                                setState(
+                                                  () => _expandedTxId = null,
+                                                );
+                                                showPinotToast(
+                                                  context,
+                                                  message: tr(
+                                                    'Duplicated "${tx.title}"',
+                                                    '"${tx.title}" diduplikasi',
+                                                  ),
+                                                  subtitle: formatRupiah(
+                                                    copy.amountRp,
+                                                    type: copy.type,
+                                                  ),
+                                                  tone: PinotToastTone.success,
+                                                  actionLabel: tr(
+                                                    'Undo',
+                                                    'Urungkan',
+                                                  ),
+                                                  onAction: () =>
+                                                      store.deleteTransaction(
+                                                        copy.id,
+                                                      ),
+                                                );
+                                              },
                                               onDelete: () =>
                                                   confirmDeleteTransaction(
                                                     context,
@@ -691,10 +743,30 @@ class _CashFlowPageState extends State<CashFlowPage> {
   }
 
   Widget _buildFilterRow(CashFlowStore store) {
+    final sortLabel = switch (_sortBy) {
+      _CashFlowSort.newest => tr('Newest', 'Terbaru'),
+      _CashFlowSort.highest => tr('Highest Rp', 'Terbesar'),
+      _CashFlowSort.lowest => tr('Lowest Rp', 'Terkecil'),
+    };
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       child: Row(
         children: [
+          _FilterChipPill(
+            label: sortLabel,
+            selected: _sortBy != _CashFlowSort.newest,
+            onTap: () {
+              HapticFeedback.selectionClick();
+              setState(() {
+                _sortBy = switch (_sortBy) {
+                  _CashFlowSort.newest => _CashFlowSort.highest,
+                  _CashFlowSort.highest => _CashFlowSort.lowest,
+                  _CashFlowSort.lowest => _CashFlowSort.newest,
+                };
+              });
+            },
+          ),
+          const SizedBox(width: 7),
           _FilterChipPill(
             label: tr('All', 'Semua'),
             selected:
@@ -959,13 +1031,19 @@ class _FilterChipPill extends StatelessWidget {
 class _TransactionRowTile extends StatelessWidget {
   final PinotTransaction tx;
   final PinotCategory category;
+  final bool isExpanded;
+  final VoidCallback onToggleExpand;
   final VoidCallback onEdit;
+  final VoidCallback onDuplicate;
   final VoidCallback onDelete;
 
   const _TransactionRowTile({
     required this.tx,
     required this.category,
+    required this.isExpanded,
+    required this.onToggleExpand,
     required this.onEdit,
+    required this.onDuplicate,
     required this.onDelete,
   });
 
@@ -977,116 +1055,206 @@ class _TransactionRowTile extends StatelessWidget {
         '${tx.date.hour.toString().padLeft(2, '0')}:${tx.date.minute.toString().padLeft(2, '0')}';
 
     return InkWell(
-      onTap: onEdit,
+      onTap: onToggleExpand,
       borderRadius: BorderRadius.circular(18),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
-        child: Row(
+        padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+        child: Column(
           children: [
-            PinotIconBadge(
-              icon: categoryVectorIcon(category.id),
-              iconColor: p.isDark
-                  ? Color.lerp(category.color, const Color(0xFFE0E0E0), 0.25)!
-                  : category.color,
-              backgroundColor: p.isDark
-                  ? category.color.withValues(alpha: 0.16)
-                  : category.bgColor,
-              boxSize: 40,
-              iconSize: 18,
-              radius: 12,
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
+            Row(
+              children: [
+                PinotIconBadge(
+                  icon: categoryVectorIcon(category.id),
+                  iconColor: p.isDark
+                      ? Color.lerp(category.color, const Color(0xFFE0E0E0), 0.25)!
+                      : category.color,
+                  backgroundColor: p.isDark
+                      ? category.color.withValues(alpha: 0.16)
+                      : category.bgColor,
+                  boxSize: 40,
+                  iconSize: 18,
+                  radius: 12,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Flexible(
-                        child: Text(
-                          tx.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: GoogleFonts.plusJakartaSans(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                            color: p.textPrimary,
+                      Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              tx.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                                color: p.textPrimary,
+                              ),
+                            ),
                           ),
+                          if (tx.isAutoScanned) ...[
+                            const SizedBox(width: 6),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: p.accentSoftBg,
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Text(
+                                'QRIS',
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 9,
+                                  fontWeight: FontWeight.w800,
+                                  color: p.accent,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        '${AppLocale.instance.categoryLabel(category.id, category.name)} · ${tx.paymentMethod} · $timeStr',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: GoogleFonts.instrumentSans(
+                          fontSize: 11,
+                          color: p.textSecondary,
                         ),
                       ),
-                      if (tx.isAutoScanned) ...[
-                        const SizedBox(width: 6),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: p.accentSoftBg,
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Text(
-                            'QRIS',
-                            style: GoogleFonts.plusJakartaSans(
-                              fontSize: 9,
-                              fontWeight: FontWeight.w800,
-                              color: p.accent,
-                            ),
+                      if (tx.note.isNotEmpty) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          tx.note,
+                          maxLines: isExpanded ? 3 : 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: GoogleFonts.instrumentSans(
+                            fontSize: 10.5,
+                            color: p.textSecondary.withValues(alpha: 0.8),
                           ),
                         ),
                       ],
                     ],
                   ),
-                  const SizedBox(height: 3),
-                  Text(
-                    '${AppLocale.instance.categoryLabel(category.id, category.name)} · ${tx.paymentMethod} · $timeStr',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: GoogleFonts.instrumentSans(
-                      fontSize: 11,
-                      color: p.textSecondary,
-                    ),
-                  ),
-                  if (tx.note.isNotEmpty) ...[
-                    const SizedBox(height: 2),
+                ),
+                const SizedBox(width: 8),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
                     Text(
-                      tx.note,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: GoogleFonts.instrumentSans(
-                        fontSize: 10.5,
-                        color: p.textSecondary.withValues(alpha: 0.8),
+                      formatRupiah(tx.amountRp, type: tx.type),
+                      style: GoogleFonts.sourceCodePro(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: isIncome ? p.income : p.textPrimary,
                       ),
                     ),
+                    const SizedBox(height: 2),
+                    Icon(
+                      isExpanded
+                          ? Icons.keyboard_arrow_up_rounded
+                          : Icons.keyboard_arrow_down_rounded,
+                      size: 16,
+                      color: p.textSecondary.withValues(alpha: 0.7),
+                    ),
                   ],
-                ],
-              ),
-            ),
-            const SizedBox(width: 8),
-            Text(
-              formatRupiah(tx.amountRp, type: tx.type),
-              style: GoogleFonts.sourceCodePro(
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-                color: isIncome ? p.income : p.textPrimary,
-              ),
-            ),
-            const SizedBox(width: 4),
-            InkWell(
-              onTap: onDelete,
-              borderRadius: BorderRadius.circular(8),
-              child: Container(
-                width: 30,
-                height: 30,
-                alignment: Alignment.center,
-                child: const PinotIcon(
-                  PinotVectorIcon.trash,
-                  size: 16,
-                  color: Color(0xFF94A3B8),
                 ),
-              ),
+              ],
+            ),
+            AnimatedSize(
+              duration: const Duration(milliseconds: 200),
+              curve: Curves.easeOutCubic,
+              child: isExpanded
+                  ? Padding(
+                      padding: const EdgeInsets.only(top: 10),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: _TxQuickActionPill(
+                              icon: Icons.edit_rounded,
+                              label: tr('Edit', 'Ubah'),
+                              color: p.accent,
+                              bg: p.accentSoftBg,
+                              onTap: onEdit,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: _TxQuickActionPill(
+                              icon: Icons.copy_rounded,
+                              label: tr('Duplicate', 'Duplikat'),
+                              color: p.textPrimary,
+                              bg: p.nestedBg,
+                              onTap: onDuplicate,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: _TxQuickActionPill(
+                              icon: Icons.delete_outline_rounded,
+                              label: tr('Delete', 'Hapus'),
+                              color: p.expense,
+                              bg: p.expenseSoftBg,
+                              onTap: onDelete,
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
+                  : const SizedBox.shrink(),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _TxQuickActionPill extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final Color color;
+  final Color bg;
+  final VoidCallback onTap;
+
+  const _TxQuickActionPill({
+    required this.icon,
+    required this.label,
+    required this.color,
+    required this.bg,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: bg,
+      borderRadius: BorderRadius.circular(10),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 6),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, size: 13.5, color: color),
+              const SizedBox(width: 5),
+              Text(
+                label,
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  color: color,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

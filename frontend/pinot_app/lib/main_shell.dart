@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -369,89 +370,227 @@ class _MainShellState extends State<MainShell> {
               ),
             ],
           ),
-          bottomNavigationBar: Container(
-            decoration: BoxDecoration(
-              color: p.cardBg,
-              border: Border(top: BorderSide(color: p.border)),
-              boxShadow: p.isDark
-                  ? const []
-                  : [
-                      BoxShadow(
-                        color: PinotColors.darkNavy.withValues(alpha: 0.04),
-                        blurRadius: 16,
-                        offset: const Offset(0, -4),
+          bottomNavigationBar: SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+              child: Center(
+                heightFactor: 1.0,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 500),
+                  child: Row(
+                    children: [
+                      // Symmetrical 3-tab frosted-glass navigation pill
+                      Expanded(
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(31),
+                          child: BackdropFilter(
+                            filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+                            child: Container(
+                              height: 62,
+                              padding: const EdgeInsets.all(5),
+                              decoration: BoxDecoration(
+                                color: p.cardBg.withValues(
+                                  alpha: p.isDark ? 0.88 : 0.94,
+                                ),
+                                borderRadius: BorderRadius.circular(31),
+                                border: Border.all(
+                                  color: p.border.withValues(alpha: 0.9),
+                                ),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: PinotColors.darkNavy.withValues(
+                                      alpha: p.isDark ? 0.36 : 0.08,
+                                    ),
+                                    blurRadius: 24,
+                                    offset: const Offset(0, 8),
+                                  ),
+                                ],
+                              ),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: _FloatingDockItem(
+                                      icon: PinotVectorIcon.home,
+                                      label: tr('Home', 'Beranda'),
+                                      selected: _currentIndex == 0,
+                                      onTap: () {
+                                        if (_currentIndex != 0) {
+                                          HapticFeedback.selectionClick();
+                                          setState(() => _currentIndex = 0);
+                                        }
+                                      },
+                                    ),
+                                  ),
+                                  Expanded(
+                                    child: _FloatingDockItem(
+                                      icon: PinotVectorIcon.cashFlow,
+                                      label: tr('Cash Flow', 'Arus Kas'),
+                                      selected: _currentIndex == 1,
+                                      onTap: () {
+                                        if (_currentIndex != 1) {
+                                          HapticFeedback.selectionClick();
+                                          setState(() => _currentIndex = 1);
+                                        }
+                                      },
+                                    ),
+                                  ),
+                                  Expanded(
+                                    child: _FloatingDockItem(
+                                      icon: PinotVectorIcon.settings,
+                                      label: tr('Settings', 'Pengaturan'),
+                                      selected: _currentIndex == 2,
+                                      onTap: () {
+                                        if (_currentIndex != 2) {
+                                          HapticFeedback.selectionClick();
+                                          setState(() => _currentIndex = 2);
+                                        }
+                                      },
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      // Detached circular Quick-Add action button
+                      Tooltip(
+                        message: tr(
+                          'Quick Add (Hold for QRIS)',
+                          'Catat Cepat (Tahan untuk QRIS)',
+                        ),
+                        child: GestureDetector(
+                          onLongPress: () {
+                            HapticFeedback.mediumImpact();
+                            showQrisScannerSheet(context, store: _store);
+                          },
+                          child: Material(
+                            color: Colors.transparent,
+                            shape: const CircleBorder(),
+                            child: InkWell(
+                              customBorder: const CircleBorder(),
+                              onTap: () {
+                                HapticFeedback.lightImpact();
+                                showTransactionFormSheet(
+                                  context,
+                                  store: _store,
+                                  initialType: TransactionType.expense,
+                                );
+                              },
+                              child: Ink(
+                                width: 62,
+                                height: 62,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  gradient: LinearGradient(
+                                    colors: p.isDark
+                                        ? const [
+                                            Color(0xFF60A5FA),
+                                            Color(0xFF3B82F6),
+                                          ]
+                                        : const [
+                                            PinotColors.primary,
+                                            PinotColors.secondary,
+                                          ],
+                                    begin: Alignment.topLeft,
+                                    end: Alignment.bottomRight,
+                                  ),
+                                  border: Border.all(
+                                    color: Colors.white.withValues(
+                                      alpha: p.isDark ? 0.16 : 0.28,
+                                    ),
+                                    width: 1.2,
+                                  ),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: PinotColors.primary.withValues(
+                                        alpha: p.isDark ? 0.34 : 0.32,
+                                      ),
+                                      blurRadius: 18,
+                                      offset: const Offset(0, 6),
+                                    ),
+                                  ],
+                                ),
+                                child: Center(
+                                  child: Icon(
+                                    Icons.add_rounded,
+                                    size: 28,
+                                    color: p.isDark
+                                        ? const Color(0xFF0F172A)
+                                        : Colors.white,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
                       ),
                     ],
-            ),
-            child: NavigationBarTheme(
-              data: NavigationBarThemeData(
-                backgroundColor: p.cardBg,
-                indicatorColor: p.accentSoftBg,
-                labelTextStyle: WidgetStateProperty.resolveWith((states) {
-                  final selected = states.contains(WidgetState.selected);
-                  return GoogleFonts.plusJakartaSans(
-                    fontSize: 11,
-                    fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
-                    color: selected ? p.accent : p.textSecondary,
-                  );
-                }),
-              ),
-              child: NavigationBar(
-                height: 68,
-                elevation: 0,
-                selectedIndex: _currentIndex,
-                onDestinationSelected: (idx) {
-                  if (idx != _currentIndex) {
-                    HapticFeedback.selectionClick();
-                    setState(() => _currentIndex = idx);
-                  }
-                },
-                destinations: [
-                  NavigationDestination(
-                    icon: const PinotIcon(
-                      PinotVectorIcon.home,
-                      size: 20,
-                      color: PinotColors.slateText,
-                    ),
-                    selectedIcon: const PinotIcon(
-                      PinotVectorIcon.home,
-                      size: 20,
-                      color: PinotColors.primary,
-                    ),
-                    label: tr('Home', 'Beranda'),
                   ),
-                  NavigationDestination(
-                    icon: const PinotIcon(
-                      PinotVectorIcon.cashFlow,
-                      size: 20,
-                      color: PinotColors.slateText,
-                    ),
-                    selectedIcon: const PinotIcon(
-                      PinotVectorIcon.cashFlow,
-                      size: 20,
-                      color: PinotColors.primary,
-                    ),
-                    label: tr('Cash Flow', 'Arus Kas'),
-                  ),
-                  NavigationDestination(
-                    icon: const PinotIcon(
-                      PinotVectorIcon.settings,
-                      size: 20,
-                      color: PinotColors.slateText,
-                    ),
-                    selectedIcon: const PinotIcon(
-                      PinotVectorIcon.settings,
-                      size: 20,
-                      color: PinotColors.primary,
-                    ),
-                    label: tr('Settings', 'Pengaturan'),
-                  ),
-                ],
+                ),
               ),
             ),
           ),
         );
       },
+    );
+  }
+}
+
+class _FloatingDockItem extends StatelessWidget {
+  final PinotVectorIcon icon;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _FloatingDockItem({
+    required this.icon,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final p = PinotPalette.of(context);
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(26),
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          curve: Curves.easeOutCubic,
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+          decoration: BoxDecoration(
+            color: selected ? p.accentSoftBg : Colors.transparent,
+            borderRadius: BorderRadius.circular(26),
+          ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              PinotIcon(
+                icon,
+                size: 19,
+                color: selected ? p.accent : p.textSecondary,
+              ),
+              const SizedBox(height: 3),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 10.5,
+                  fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                  color: selected ? p.accent : p.textSecondary,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -492,6 +631,245 @@ class _SettingPlaceholderView extends StatelessWidget {
                       ),
                     ),
                   ],
+                ),
+                const SizedBox(height: 16),
+
+                // Modern Profile Overview Card
+                Builder(
+                  builder: (_) {
+                    final rawName = store.userName.trim();
+                    final parts = rawName.isEmpty
+                        ? <String>['P']
+                        : rawName.split(RegExp(r'\s+'));
+                    final initials = parts.length >= 2
+                        ? '${parts.first[0]}${parts[1][0]}'.toUpperCase()
+                        : parts.first[0].toUpperCase();
+                    final online = store.isPythonEngineConnected;
+                    return Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: p.cardBg,
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(color: p.border),
+                      ),
+                      child: Column(
+                        children: [
+                          Row(
+                            children: [
+                              Container(
+                                width: 48,
+                                height: 48,
+                                padding: const EdgeInsets.all(2.5),
+                                decoration: const BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  gradient: LinearGradient(
+                                    colors: [
+                                      PinotColors.primary,
+                                      Color(0xFF38BDF8),
+                                    ],
+                                    begin: Alignment.topLeft,
+                                    end: Alignment.bottomRight,
+                                  ),
+                                ),
+                                child: Container(
+                                  decoration: BoxDecoration(
+                                    color: p.cardBg,
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: Center(
+                                    child: Text(
+                                      initials,
+                                      style: GoogleFonts.plusJakartaSans(
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w800,
+                                        color: p.accent,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      rawName.isEmpty ? 'PINOT User' : rawName,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: GoogleFonts.plusJakartaSans(
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w800,
+                                        color: p.textPrimary,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      store.userEmail.isEmpty
+                                          ? tr('Local profile', 'Profil lokal')
+                                          : store.userEmail,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: GoogleFonts.instrumentSans(
+                                        fontSize: 11.5,
+                                        color: p.textSecondary,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 9,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: online
+                                      ? p.incomeSoftBg
+                                      : p.warningSoftBg,
+                                  borderRadius: BorderRadius.circular(20),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Container(
+                                      width: 6,
+                                      height: 6,
+                                      decoration: BoxDecoration(
+                                        color: online ? p.income : p.warning,
+                                        shape: BoxShape.circle,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 5),
+                                    Text(
+                                      online
+                                          ? tr('Synced', 'Terhubung')
+                                          : tr('Offline', 'Lokal'),
+                                      style: GoogleFonts.plusJakartaSans(
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: online ? p.income : p.warning,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 14),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 9,
+                                    horizontal: 10,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: p.nestedBg,
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        tr('Transactions', 'Transaksi'),
+                                        style: GoogleFonts.instrumentSans(
+                                          fontSize: 10.5,
+                                          color: p.textSecondary,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        '${store.allTransactions.length}',
+                                        style: GoogleFonts.sourceCodePro(
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.w800,
+                                          color: p.textPrimary,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 9,
+                                    horizontal: 10,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: p.nestedBg,
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        tr('Goals', 'Target'),
+                                        style: GoogleFonts.instrumentSans(
+                                          fontSize: 10.5,
+                                          color: p.textSecondary,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        '${store.savingsGoals.length}',
+                                        style: GoogleFonts.sourceCodePro(
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.w800,
+                                          color: p.textPrimary,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 9,
+                                    horizontal: 10,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: p.nestedBg,
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        tr('Health', 'Skor'),
+                                        style: GoogleFonts.instrumentSans(
+                                          fontSize: 10.5,
+                                          color: p.textSecondary,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        '${store.financialHealthScore}/100',
+                                        style: GoogleFonts.sourceCodePro(
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.w800,
+                                          color: p.accent,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    );
+                  },
                 ),
                 const SizedBox(height: 20),
 
