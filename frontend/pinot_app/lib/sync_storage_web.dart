@@ -72,7 +72,7 @@ class PinotPersistenceAdapter {
   static const String _storageKey = 'pinot_kelompok2_cashflow_v1';
   static const String _pendingSyncPrefix = 'pinot_kelompok2_pending_sync_v1_';
   String? _sessionToken;
-  _JSAudioContext? _audioCtx;
+  JSObject? _fallbackAudioCtx;
 
   void setSessionToken(String? token) => _sessionToken = token;
 
@@ -583,138 +583,162 @@ class PinotPersistenceAdapter {
     }
   }
 
-  /// Plays a gentle, zero-asset synthesized sound using Web Audio API.
-  /// Reuses a single AudioContext instance to keep memory and CPU near zero.
+  /// Plays a crisp synthesized sound. Uses the native helper in web/index.html
+  /// if present, and falls back to direct Web Audio API from Dart so sounds
+  /// still play reliably even if a service worker cached an older index.html.
   void playFeedbackSound(String kind) {
     try {
-      final ctx = _audioCtx ??= _JSAudioContext();
+      if (globalContext.has('__pinotPlaySound')) {
+        globalContext.callMethod<JSAny?>('__pinotPlaySound'.toJS, kind.toJS);
+        return;
+      }
+      _playDirectWebAudio(kind);
+    } catch (_) {
       try {
-        final state = (ctx['state'] as JSString?)?.toDart;
-        if (state == 'suspended') {
-          ctx.callMethod<JSAny?>('resume'.toJS);
-        }
+        _playDirectWebAudio(kind);
       } catch (_) {}
+    }
+  }
 
-      final now = (ctx['currentTime'] as JSNumber).toDartDouble;
-      final dest = ctx['destination'] as JSObject;
+  void _playDirectWebAudio(String kind) {
+    var ctx = _fallbackAudioCtx;
+    String? state;
+    if (ctx != null) {
+      try {
+        state = (ctx['state'] as JSString?)?.toDart;
+      } catch (_) {}
+    }
+    if (ctx == null || state == 'closed') {
+      ctx = _JSAudioContext();
+      _fallbackAudioCtx = ctx;
+      try {
+        state = (ctx['state'] as JSString?)?.toDart;
+      } catch (_) {}
+    }
 
-      void tone(
-        double freq,
-        double startOffset,
-        double dur,
-        double peakGain, {
-        String waveType = 'sine',
-        double? endFreq,
-      }) {
-        final osc = ctx.callMethod<JSObject>('createOscillator'.toJS);
-        final gain = ctx.callMethod<JSObject>('createGain'.toJS);
-        osc['type'] = waveType.toJS;
-        final freqParam = osc['frequency'] as JSObject;
-        freqParam.callMethod<JSAny?>(
-          'setValueAtTime'.toJS,
-          freq.toJS,
-          (now + startOffset).toJS,
-        );
-        if (endFreq != null && endFreq > 0) {
+    void run(JSObject activeCtx) {
+      try {
+        final now = (activeCtx['currentTime'] as JSNumber).toDartDouble;
+        final dest = activeCtx['destination'] as JSObject;
+
+        void tone(
+          double freq,
+          double startOffset,
+          double dur,
+          double peakGain, {
+          String waveType = 'sine',
+          double? endFreq,
+        }) {
+          final osc = activeCtx.callMethod<JSObject>('createOscillator'.toJS);
+          final gain = activeCtx.callMethod<JSObject>('createGain'.toJS);
+          osc['type'] = waveType.toJS;
+          final freqParam = osc['frequency'] as JSObject;
           freqParam.callMethod<JSAny?>(
+            'setValueAtTime'.toJS,
+            freq.toJS,
+            (now + startOffset).toJS,
+          );
+          if (endFreq != null && endFreq > 0) {
+            freqParam.callMethod<JSAny?>(
+              'exponentialRampToValueAtTime'.toJS,
+              endFreq.toJS,
+              (now + startOffset + dur).toJS,
+            );
+          }
+          final gainParam = gain['gain'] as JSObject;
+          gainParam.callMethod<JSAny?>(
+            'setValueAtTime'.toJS,
+            0.0001.toJS,
+            (now + startOffset).toJS,
+          );
+          gainParam.callMethod<JSAny?>(
+            'linearRampToValueAtTime'.toJS,
+            peakGain.toJS,
+            (now + startOffset + 0.012).toJS,
+          );
+          gainParam.callMethod<JSAny?>(
             'exponentialRampToValueAtTime'.toJS,
-            endFreq.toJS,
+            0.0001.toJS,
             (now + startOffset + dur).toJS,
+          );
+          osc.callMethod<JSAny?>('connect'.toJS, gain);
+          gain.callMethod<JSAny?>('connect'.toJS, dest);
+          osc.callMethod<JSAny?>('start'.toJS, (now + startOffset).toJS);
+          osc.callMethod<JSAny?>(
+            'stop'.toJS,
+            (now + startOffset + dur + 0.02).toJS,
           );
         }
 
-        final gainParam = gain['gain'] as JSObject;
-        gainParam.callMethod<JSAny?>(
-          'setValueAtTime'.toJS,
-          0.0001.toJS,
-          (now + startOffset).toJS,
-        );
-        gainParam.callMethod<JSAny?>(
-          'linearRampToValueAtTime'.toJS,
-          peakGain.toJS,
-          (now + startOffset + (dur < 0.06 ? 0.008 : 0.014)).toJS,
-        );
-        gainParam.callMethod<JSAny?>(
-          'exponentialRampToValueAtTime'.toJS,
-          0.0001.toJS,
-          (now + startOffset + dur).toJS,
-        );
+        switch (kind) {
+          case 'tap':
+            tone(540.0, 0.0, 0.065, 0.24, waveType: 'triangle', endFreq: 360.0);
+            break;
+          case 'tick':
+            tone(720.0, 0.0, 0.05, 0.18, waveType: 'sine', endFreq: 560.0);
+            break;
+          case 'swoosh':
+            tone(260.0, 0.0, 0.16, 0.24, waveType: 'sine', endFreq: 560.0);
+            tone(390.0, 0.03, 0.13, 0.16, waveType: 'triangle', endFreq: 700.0);
+            break;
+          case 'income':
+          case 'coin':
+            tone(659.25, 0.0, 0.11, 0.28);
+            tone(830.61, 0.075, 0.12, 0.28);
+            tone(987.77, 0.15, 0.20, 0.30);
+            break;
+          case 'expense':
+          case 'pop':
+            tone(460.0, 0.0, 0.09, 0.28, waveType: 'triangle', endFreq: 640.0);
+            tone(640.0, 0.065, 0.11, 0.22);
+            break;
+          case 'delete':
+            tone(440.0, 0.0, 0.12, 0.26, endFreq: 260.0);
+            break;
+          case 'undo':
+            tone(392.0, 0.0, 0.10, 0.24);
+            tone(587.33, 0.075, 0.13, 0.26);
+            break;
+          case 'celebration':
+            tone(523.25, 0.0, 0.13, 0.28);
+            tone(659.25, 0.09, 0.14, 0.28);
+            tone(783.99, 0.18, 0.16, 0.30);
+            tone(1046.50, 0.27, 0.30, 0.32);
+            break;
+          case 'blocked':
+            tone(220.0, 0.0, 0.085, 0.32, waveType: 'triangle', endFreq: 145.0);
+            tone(175.0, 0.09, 0.11, 0.30, waveType: 'triangle', endFreq: 115.0);
+            break;
+          case 'error':
+          case 'fail':
+            tone(310.0, 0.0, 0.11, 0.30, waveType: 'triangle', endFreq: 240.0);
+            tone(235.0, 0.11, 0.16, 0.32, waveType: 'triangle', endFreq: 150.0);
+            break;
+          case 'critical':
+            tone(659.25, 0.0, 0.14, 0.32);
+            tone(493.88, 0.15, 0.20, 0.32);
+            break;
+          case 'warning':
+            tone(523.25, 0.0, 0.13, 0.28);
+            tone(440.0, 0.13, 0.16, 0.26);
+            break;
+          default:
+            tone(587.33, 0.0, 0.11, 0.26);
+            tone(880.0, 0.095, 0.18, 0.28);
+        }
+      } catch (_) {}
+    }
 
-        osc.callMethod<JSAny?>('connect'.toJS, gain);
-        gain.callMethod<JSAny?>('connect'.toJS, dest);
-        osc.callMethod<JSAny?>('start'.toJS, (now + startOffset).toJS);
-        osc.callMethod<JSAny?>('stop'.toJS, (now + startOffset + dur + 0.02).toJS);
+    if (state == 'suspended') {
+      final activeCtx = ctx;
+      try {
+        final p = activeCtx.callMethod<JSPromise<JSAny?>>('resume'.toJS);
+        p.toDart.then((_) => run(activeCtx)).catchError((_) {});
+      } catch (_) {
+        run(activeCtx);
       }
-
-      switch (kind) {
-        case 'tap':
-          // Subtle soft tactile click
-          tone(520.0, 0.0, 0.045, 0.04, waveType: 'triangle', endFreq: 340.0);
-          break;
-        case 'tick':
-          // Ultra-light micro-tick for slider / chart scrubbing
-          tone(680.0, 0.0, 0.032, 0.03, waveType: 'sine', endFreq: 540.0);
-          break;
-        case 'swoosh':
-          // Smooth airy sweep for card deck month swap
-          tone(240.0, 0.0, 0.14, 0.045, waveType: 'sine', endFreq: 520.0);
-          tone(360.0, 0.03, 0.11, 0.028, waveType: 'triangle', endFreq: 660.0);
-          break;
-        case 'income':
-        case 'coin':
-          // Bright ascending fintech coin arpeggio (E5 -> G#5 -> B5)
-          tone(659.25, 0.0, 0.09, 0.075);
-          tone(830.61, 0.065, 0.10, 0.075);
-          tone(987.77, 0.13, 0.17, 0.08);
-          break;
-        case 'expense':
-        case 'pop':
-          // Crisp warm pop for logged expense
-          tone(460.0, 0.0, 0.07, 0.065, waveType: 'triangle', endFreq: 620.0);
-          tone(620.0, 0.055, 0.09, 0.045);
-          break;
-        case 'delete':
-          // Soft descending pop for deletion
-          tone(440.0, 0.0, 0.09, 0.06, endFreq: 280.0);
-          break;
-        case 'undo':
-          // Gentle reverse-upward chime for Undo
-          tone(392.0, 0.0, 0.08, 0.055);
-          tone(587.33, 0.065, 0.11, 0.06);
-          break;
-        case 'celebration':
-          // Warm harmonic milestone fanfare (C5 -> E5 -> G5 -> C6)
-          tone(523.25, 0.0, 0.12, 0.08);
-          tone(659.25, 0.08, 0.13, 0.08);
-          tone(783.99, 0.16, 0.15, 0.085);
-          tone(1046.50, 0.24, 0.28, 0.095);
-          break;
-        case 'blocked':
-          // Tactile double-bump for hitting a boundary (e.g. latest month limit)
-          tone(215.0, 0.0, 0.065, 0.085, waveType: 'triangle', endFreq: 145.0);
-          tone(175.0, 0.075, 0.085, 0.08, waveType: 'triangle', endFreq: 118.0);
-          break;
-        case 'error':
-        case 'fail':
-          // Distinct low descending error tone for invalid input or failed action
-          tone(310.0, 0.0, 0.095, 0.08, waveType: 'triangle', endFreq: 245.0);
-          tone(310.0, 0.0, 0.085, 0.028, waveType: 'sawtooth', endFreq: 245.0);
-          tone(235.0, 0.095, 0.14, 0.085, waveType: 'triangle', endFreq: 155.0);
-          tone(235.0, 0.095, 0.12, 0.03, waveType: 'sawtooth', endFreq: 155.0);
-          break;
-        case 'critical':
-          tone(659.25, 0.0, 0.13, 0.10);
-          tone(493.88, 0.14, 0.18, 0.10);
-          break;
-        case 'warning':
-          tone(523.25, 0.0, 0.12, 0.085);
-          tone(440.0, 0.12, 0.15, 0.075);
-          break;
-        default:
-          // Gentle ascending chime for generic success / export
-          tone(587.33, 0.0, 0.10, 0.075);
-          tone(880.0, 0.085, 0.16, 0.075);
-      }
-    } catch (_) {}
+    } else {
+      run(ctx);
+    }
   }
 }

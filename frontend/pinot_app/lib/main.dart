@@ -743,9 +743,7 @@ class WelcomePage extends StatelessWidget {
                   onPressed: () {
                     Navigator.push(
                       context,
-                      MaterialPageRoute(
-                        builder: (context) => const RegisterPage(),
-                      ),
+                      pinotPageRoute(const RegisterPage()),
                     );
                   },
                   style: ElevatedButton.styleFrom(
@@ -776,9 +774,7 @@ class WelcomePage extends StatelessWidget {
                   onTap: () {
                     Navigator.push(
                       context,
-                      MaterialPageRoute(
-                        builder: (context) => const LoginPage(),
-                      ),
+                      pinotPageRoute(const LoginPage()),
                     );
                   },
                   child: RichText(

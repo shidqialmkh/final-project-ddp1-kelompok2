@@ -5,6 +5,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'app_locale.dart';
 import 'cashflow_store.dart';
 import 'pinot_icons.dart';
+import 'pinot_motion.dart';
 import 'pinot_toast.dart';
 import 'transaction_sheets.dart';
 
@@ -1099,10 +1100,13 @@ class _TransactionRowTile extends StatelessWidget {
     final timeStr =
         '${tx.date.hour.toString().padLeft(2, '0')}:${tx.date.minute.toString().padLeft(2, '0')}';
 
-    return InkWell(
-      onTap: onToggleExpand,
-      borderRadius: BorderRadius.circular(18),
-      child: Padding(
+    return PinotHoverCard(
+      liftY: -1.5,
+      hoverScale: 1.004,
+      child: InkWell(
+        onTap: onToggleExpand,
+        borderRadius: BorderRadius.circular(18),
+        child: Padding(
         padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
         child: Column(
           children: [
@@ -1259,6 +1263,7 @@ class _TransactionRowTile extends StatelessWidget {
             ),
           ],
         ),
+      ),
       ),
     );
   }

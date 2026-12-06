@@ -1451,35 +1451,57 @@ Future<void> showQrisScannerSheet(
                         if (isScanningFile)
                           Container(
                             width: double.infinity,
-                            height: 46,
                             alignment: Alignment.center,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 10,
+                            ),
                             decoration: BoxDecoration(
                               color: PinotColors.primary.withValues(
-                                alpha: 0.12,
+                                alpha: 0.10,
                               ),
-                              borderRadius: BorderRadius.circular(11),
+                              borderRadius: BorderRadius.circular(12),
                             ),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
                               children: [
-                                const SizedBox(
-                                  width: 16,
-                                  height: 16,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: PinotColors.primary,
-                                  ),
+                                Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    const SizedBox(
+                                      width: 15,
+                                      height: 15,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: PinotColors.primary,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 9),
+                                    Text(
+                                      tr(
+                                        'Reading Receipt / Payment Proof...',
+                                        'Membaca Struk / Bukti Transaksi...',
+                                      ),
+                                      style: GoogleFonts.plusJakartaSans(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                        color: PinotColors.primary,
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                                const SizedBox(width: 10),
-                                Text(
-                                  tr(
-                                    'Reading Receipt / Payment Proof...',
-                                    'Membaca Struk / Bukti Transaksi...',
-                                  ),
-                                  style: GoogleFonts.plusJakartaSans(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w700,
-                                    color: PinotColors.primary,
+                                const SizedBox(height: 10),
+                                const PinotShimmerSkeleton(
+                                  height: 10,
+                                  borderRadius: 6,
+                                ),
+                                const SizedBox(height: 6),
+                                const Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: PinotShimmerSkeleton(
+                                    width: 180,
+                                    height: 10,
+                                    borderRadius: 6,
                                   ),
                                 ),
                               ],

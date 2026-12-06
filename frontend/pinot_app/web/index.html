@@ -53,6 +53,141 @@
     For more details:
     * https://docs.flutter.dev/platform-integration/web/initialization
   -->
+  <script>
+    (function () {
+      var audioCtx = null;
+      var wavCache = {};
+
+      var PRESETS = {
+        tap: [[0, 0.065, 540, 360, 0.28]],
+        tick: [[0, 0.05, 720, 560, 0.22]],
+        swoosh: [[0, 0.16, 260, 560, 0.26], [0.03, 0.13, 390, 700, 0.18]],
+        income: [[0, 0.11, 659.25, 659.25, 0.30], [0.075, 0.12, 830.61, 830.61, 0.30], [0.15, 0.20, 987.77, 987.77, 0.32]],
+        coin: [[0, 0.11, 659.25, 659.25, 0.30], [0.075, 0.12, 830.61, 830.61, 0.30], [0.15, 0.20, 987.77, 987.77, 0.32]],
+        expense: [[0, 0.09, 460, 640, 0.30], [0.065, 0.11, 640, 640, 0.24]],
+        pop: [[0, 0.09, 460, 640, 0.30], [0.065, 0.11, 640, 640, 0.24]],
+        delete: [[0, 0.12, 440, 260, 0.28]],
+        undo: [[0, 0.10, 392, 392, 0.26], [0.075, 0.13, 587.33, 587.33, 0.28]],
+        celebration: [[0, 0.13, 523.25, 523.25, 0.30], [0.09, 0.14, 659.25, 659.25, 0.30], [0.18, 0.16, 783.99, 783.99, 0.32], [0.27, 0.30, 1046.5, 1046.5, 0.34]],
+        blocked: [[0, 0.085, 220, 145, 0.36], [0.09, 0.11, 175, 115, 0.34]],
+        error: [[0, 0.11, 310, 240, 0.34], [0.11, 0.16, 235, 150, 0.36]],
+        fail: [[0, 0.11, 310, 240, 0.34], [0.11, 0.16, 235, 150, 0.36]],
+        critical: [[0, 0.14, 659.25, 659.25, 0.34], [0.15, 0.20, 493.88, 493.88, 0.34]],
+        warning: [[0, 0.13, 523.25, 523.25, 0.30], [0.13, 0.16, 440, 440, 0.28]],
+        success: [[0, 0.11, 587.33, 587.33, 0.28], [0.095, 0.18, 880, 880, 0.30]]
+      };
+
+      function buildWavUrl(kind) {
+        if (wavCache[kind]) return wavCache[kind];
+        var notes = PRESETS[kind] || PRESETS.success;
+        var sr = 22050;
+        var totalSec = 0.05;
+        for (var n = 0; n < notes.length; n++) {
+          var end = notes[n][0] + notes[n][1] + 0.02;
+          if (end > totalSec) totalSec = end;
+        }
+        var numSamples = Math.max(1, Math.floor(totalSec * sr));
+        var mix = new Float32Array(numSamples);
+        for (var k = 0; k < notes.length; k++) {
+          var st = notes[k][0], dur = notes[k][1], f0 = notes[k][2], f1 = notes[k][3], amp = notes[k][4];
+          var startIdx = Math.floor(st * sr);
+          var count = Math.max(1, Math.floor(dur * sr));
+          var attack = Math.max(1, Math.floor(Math.min(0.012, dur * 0.25) * sr));
+          var phase = 0;
+          for (var i = 0; i < count; i++) {
+            var idx = startIdx + i;
+            if (idx >= numSamples) break;
+            var frac = i / Math.max(1, count - 1);
+            var freq = f0 * Math.pow(f1 / f0, frac);
+            phase += (2 * Math.PI * freq) / sr;
+            var env = i < attack ? (i / attack) : Math.exp(-4.0 * ((i - attack) / Math.max(1, count - attack)));
+            mix[idx] += Math.sin(phase) * amp * env;
+          }
+        }
+        var buf = new ArrayBuffer(44 + numSamples * 2);
+        var view = new DataView(buf);
+        function writeStr(off, s) { for (var j = 0; j < s.length; j++) view.setUint8(off + j, s.charCodeAt(j)); }
+        writeStr(0, 'RIFF');
+        view.setUint32(4, 36 + numSamples * 2, true);
+        writeStr(8, 'WAVE');
+        writeStr(12, 'fmt ');
+        view.setUint32(16, 16, true);
+        view.setUint16(20, 1, true);
+        view.setUint16(22, 1, true);
+        view.setUint32(24, sr, true);
+        view.setUint32(28, sr * 2, true);
+        view.setUint16(32, 2, true);
+        view.setUint16(34, 16, true);
+        writeStr(36, 'data');
+        view.setUint32(40, numSamples * 2, true);
+        for (var sIdx = 0; sIdx < numSamples; sIdx++) {
+          var sample = Math.max(-1, Math.min(1, mix[sIdx]));
+          view.setInt16(44 + sIdx * 2, sample < 0 ? sample * 32768 : sample * 32767, true);
+        }
+        var url = URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
+        wavCache[kind] = url;
+        return url;
+      }
+
+      function unlockAudio() {
+        try {
+          var Ctor = window.AudioContext || window.webkitAudioContext;
+          if (!Ctor) return;
+          if (!audioCtx || audioCtx.state === 'closed') {
+            audioCtx = new Ctor();
+          }
+          if (audioCtx.state === 'suspended') {
+            audioCtx.resume();
+          }
+          // Play 1-sample silent buffer to satisfy Safari/Chrome autoplay gate
+          var b = audioCtx.createBuffer(1, 1, 22050);
+          var src = audioCtx.createBufferSource();
+          src.buffer = b;
+          src.connect(audioCtx.destination);
+          src.start(0);
+        } catch (e) {}
+      }
+
+      ['pointerdown', 'touchstart', 'click', 'keydown'].forEach(function (evt) {
+        window.addEventListener(evt, unlockAudio, { capture: true, passive: true });
+      });
+
+      window.__pinotPlaySound = function (kind) {
+        try {
+          // Primary: real HTML5 Audio WAV Blob (rock-solid across Chrome & Safari)
+          var url = buildWavUrl(kind || 'success');
+          var el = new Audio(url);
+          el.volume = 0.85;
+          var p = el.play();
+          if (p && p.catch) {
+            p.catch(function () {
+              // Fallback: Web Audio API
+              try {
+                unlockAudio();
+                if (!audioCtx) return;
+                var notes = PRESETS[kind] || PRESETS.success;
+                var now = audioCtx.currentTime;
+                notes.forEach(function (n) {
+                  var osc = audioCtx.createOscillator();
+                  var g = audioCtx.createGain();
+                  osc.type = 'sine';
+                  osc.frequency.setValueAtTime(n[2], now + n[0]);
+                  osc.frequency.exponentialRampToValueAtTime(n[3], now + n[0] + n[1]);
+                  g.gain.setValueAtTime(0.0001, now + n[0]);
+                  g.gain.linearRampToValueAtTime(n[4], now + n[0] + 0.012);
+                  g.gain.exponentialRampToValueAtTime(0.0001, now + n[0] + n[1]);
+                  osc.connect(g);
+                  g.connect(audioCtx.destination);
+                  osc.start(now + n[0]);
+                  osc.stop(now + n[0] + n[1] + 0.02);
+                });
+              } catch (e2) {}
+            });
+          }
+        } catch (e) {}
+      };
+    })();
+  </script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>

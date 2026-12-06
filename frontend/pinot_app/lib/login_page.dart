@@ -4,6 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 import 'app_locale.dart';
 import 'pinot_logo.dart';
+import 'pinot_motion.dart';
 import 'forgot_password.dart';
 import 'cashflow_store.dart';
 import 'main_shell.dart';
@@ -274,9 +275,8 @@ class _LoginPageState extends State<LoginPage> {
                                     onTap: () {
                                       Navigator.push(
                                         context,
-                                        MaterialPageRoute(
-                                          builder: (context) =>
-                                              const ForgotPasswordPage(),
+                                        pinotPageRoute(
+                                          const ForgotPasswordPage(),
                                         ),
                                       );
                                     },
@@ -435,10 +435,7 @@ class _LoginPageState extends State<LoginPage> {
 
                                         Navigator.push(
                                           context,
-                                          MaterialPageRoute(
-                                            builder: (context) =>
-                                                const MainShell(),
-                                          ),
+                                          pinotPageRoute(const MainShell()),
                                         );
                                       },
                                 style: ElevatedButton.styleFrom(

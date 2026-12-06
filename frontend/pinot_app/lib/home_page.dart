@@ -42,10 +42,23 @@ class _HomePageState extends State<HomePage>
   DateTime? _compareMonthB;
   double _whatIfDailyCutRp = 0;
   int? _selectedStreakDayIndex;
-  double _heroDragDx = 0;
-  bool _isDraggingHero = false;
   int _heroSlideDirection = 1;
+  int _heroBlockedShakeCount = 0;
   int _homeSegmentIndex = 0;
+  final ValueNotifier<double> _scrollOffsetNotifier = ValueNotifier<double>(0);
+  final ValueNotifier<Offset> _heroHoverNotifier = ValueNotifier<Offset>(
+    Offset.zero,
+  );
+  final ValueNotifier<double> _heroDragDxNotifier = ValueNotifier<double>(0);
+  final ValueNotifier<bool> _heroDraggingNotifier = ValueNotifier<bool>(false);
+
+  void _onHomeScroll() {
+    if (!_scrollController.hasClients) return;
+    final next = _scrollController.offset.clamp(0.0, 220.0);
+    if (next != _scrollOffsetNotifier.value) {
+      _scrollOffsetNotifier.value = next;
+    }
+  }
 
   @override
   void initState() {
@@ -54,10 +67,16 @@ class _HomePageState extends State<HomePage>
       vsync: this,
       duration: const Duration(seconds: 12),
     )..repeat();
+    _scrollController.addListener(_onHomeScroll);
   }
 
   @override
   void dispose() {
+    _scrollController.removeListener(_onHomeScroll);
+    _scrollOffsetNotifier.dispose();
+    _heroHoverNotifier.dispose();
+    _heroDragDxNotifier.dispose();
+    _heroDraggingNotifier.dispose();
     _heroGradientCtrl.dispose();
     _scrollController.dispose();
     super.dispose();
@@ -97,15 +116,29 @@ class _HomePageState extends State<HomePage>
                     _buildHeader(store),
                     const SizedBox(height: 16),
 
-                    if (store.shouldShowTransactionReminder) ...[
-                      _buildTransactionReminderBanner(store),
-                      const SizedBox(height: 14),
-                    ],
+                    AnimatedSize(
+                      duration: const Duration(milliseconds: 240),
+                      curve: Curves.easeOutCubic,
+                      alignment: Alignment.topCenter,
+                      child: store.shouldShowTransactionReminder
+                          ? Padding(
+                              padding: const EdgeInsets.only(bottom: 14),
+                              child: _buildTransactionReminderBanner(store),
+                            )
+                          : const SizedBox.shrink(),
+                    ),
 
-                    if (store.activeReachedThreshold != null) ...[
-                      _buildBudgetAlertBanner(store),
-                      const SizedBox(height: 14),
-                    ],
+                    AnimatedSize(
+                      duration: const Duration(milliseconds: 240),
+                      curve: Curves.easeOutCubic,
+                      alignment: Alignment.topCenter,
+                      child: store.activeReachedThreshold != null
+                          ? Padding(
+                              padding: const EdgeInsets.only(bottom: 14),
+                              child: _buildBudgetAlertBanner(store),
+                            )
+                          : const SizedBox.shrink(),
+                    ),
 
                     _buildBalanceHeroCard(store),
                     const SizedBox(height: 12),
@@ -824,6 +857,7 @@ class _HomePageState extends State<HomePage>
       if (delta > 0 && !store.canGoToNextMonth) {
         HapticFeedback.lightImpact();
         store.playSound('blocked');
+        setState(() => _heroBlockedShakeCount++);
         showPinotToast(
           context,
           message: tr('Already on the latest month', 'Sudah di bulan terbaru'),
@@ -844,204 +878,297 @@ class _HomePageState extends State<HomePage>
       store.shiftMonth(delta);
     }
 
-    final dragRatio = (_heroDragDx.abs() / 90.0).clamp(0.0, 1.0);
-    final cardTilt = (_heroDragDx / 420.0).clamp(-0.075, 0.075);
-    final liftScale = _isDraggingHero ? (1.018 + dragRatio * 0.014) : 1.0;
-    final liftY = _isDraggingHero ? (-5.0 - dragRatio * 3.0) : 0.0;
-    final backScale = 0.94 + (dragRatio * 0.05);
-    final backOffsetY = 12.0 - (dragRatio * 8.0);
     final monthKey = '${store.selectedMonth.year}-${store.selectedMonth.month}';
 
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 18),
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          // Back stacked card peeking beneath (rises & scales up as you drag)
-          Positioned.fill(
-            child: IgnorePointer(
-              child: AnimatedContainer(
-                duration: Duration(milliseconds: _isDraggingHero ? 0 : 240),
-                curve: Curves.easeOutCubic,
-                transformAlignment: Alignment.bottomCenter,
-                transform: Matrix4.identity()
-                  ..translateByDouble(0.0, backOffsetY, 0.0, 1.0)
-                  ..scaleByDouble(backScale, backScale, 1.0, 1.0),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(22),
-                  gradient: LinearGradient(
-                    colors: p.isDark
-                        ? [
-                            const Color(0xFF1A2D4A).withValues(alpha: 0.72),
-                            const Color(0xFF101D32).withValues(alpha: 0.72),
-                          ]
-                        : [
-                            const Color(0xFF3B82F6).withValues(alpha: 0.42),
-                            const Color(0xFF0EA5E9).withValues(alpha: 0.34),
-                          ],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
-                  border: Border.all(
-                    color: p.isDark
-                        ? const Color(0xFF2D476E).withValues(alpha: 0.5)
-                        : Colors.white.withValues(alpha: 0.35),
+    final reducedMotion = pinotReducedMotion(context);
+
+    return PinotShakeBox(
+      trigger: _heroBlockedShakeCount,
+      child: ValueListenableBuilder<double>(
+        valueListenable: _scrollOffsetNotifier,
+        builder: (context, scrollOffset, heroStack) {
+          final parallaxProgress = reducedMotion
+              ? 0.0
+              : (scrollOffset / 200.0).clamp(0.0, 1.0);
+          final parallaxY = parallaxProgress * 14.0;
+          final parallaxScale = 1.0 - (parallaxProgress * 0.028);
+          return Transform(
+            alignment: Alignment.topCenter,
+            transform: Matrix4.identity()
+              ..translateByDouble(0.0, parallaxY, 0.0, 1.0)
+              ..scaleByDouble(parallaxScale, parallaxScale, 1.0, 1.0),
+            child: heroStack,
+          );
+        },
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 18),
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              // Back stacked card peeking beneath (rises & scales up smoothly as you drag)
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: ValueListenableBuilder<double>(
+                    valueListenable: _heroDragDxNotifier,
+                    builder: (context, dragDx, backCard) {
+                      final dragRatio = (dragDx.abs() / 90.0).clamp(0.0, 1.0);
+                      final backScale = 0.94 + (dragRatio * 0.05);
+                      final backOffsetY = 12.0 - (dragRatio * 8.0);
+                      return Transform(
+                        alignment: Alignment.bottomCenter,
+                        transform: Matrix4.identity()
+                          ..translateByDouble(0.0, backOffsetY, 0.0, 1.0)
+                          ..scaleByDouble(backScale, backScale, 1.0, 1.0),
+                        child: backCard,
+                      );
+                    },
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(22),
+                        gradient: LinearGradient(
+                          colors: p.isDark
+                              ? [
+                                  const Color(0xFF1A2D4A)
+                                      .withValues(alpha: 0.72),
+                                  const Color(0xFF101D32)
+                                      .withValues(alpha: 0.72),
+                                ]
+                              : [
+                                  const Color(0xFF3B82F6)
+                                      .withValues(alpha: 0.42),
+                                  const Color(0xFF0EA5E9)
+                                      .withValues(alpha: 0.34),
+                                ],
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                        ),
+                        border: Border.all(
+                          color: p.isDark
+                              ? const Color(0xFF2D476E).withValues(alpha: 0.5)
+                              : Colors.white.withValues(alpha: 0.35),
+                        ),
+                      ),
+                    ),
                   ),
                 ),
               ),
-            ),
-          ),
-          // Active draggable & liftable hero card with swap transition
-          MouseRegion(
-            cursor: _isDraggingHero
-                ? SystemMouseCursors.grabbing
-                : SystemMouseCursors.grab,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onHorizontalDragStart: (_) {
-                HapticFeedback.selectionClick();
-                setState(() {
-                  _isDraggingHero = true;
-                  _heroDragDx = 0;
-                });
-              },
-              onHorizontalDragUpdate: (details) {
-                setState(() {
-                  _heroDragDx = (_heroDragDx + details.delta.dx * 0.85).clamp(
-                    -96.0,
-                    96.0,
-                  );
-                });
-              },
-              onHorizontalDragCancel: () {
-                setState(() {
-                  _isDraggingHero = false;
-                  _heroDragDx = 0;
-                });
-              },
-              onHorizontalDragEnd: (details) {
-                final vx = details.primaryVelocity ?? 0;
-                final dx = _heroDragDx;
-                setState(() {
-                  _isDraggingHero = false;
-                  _heroDragDx = 0;
-                });
-                if (dx <= -28 || vx <= -160) {
-                  switchHeroMonth(1);
-                } else if (dx >= 28 || vx >= 160) {
-                  switchHeroMonth(-1);
-                }
-              },
-              child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 340),
-                switchInCurve: Curves.easeOutCubic,
-                switchOutCurve: Curves.easeInCubic,
-                transitionBuilder: (child, animation) {
-                  final isIncoming = child.key == ValueKey<String>(monthKey);
-                  final dir = _heroSlideDirection.toDouble();
-                  if (isIncoming) {
-                    // New card rises smoothly from behind into the front slot
-                    final scaleAnim = Tween<double>(
-                      begin: 0.93,
-                      end: 1.0,
-                    ).animate(animation);
-                    final offsetAnim = Tween<Offset>(
-                      begin: Offset(dir * 0.08, 0.05),
-                      end: Offset.zero,
-                    ).animate(animation);
-                    return FadeTransition(
-                      opacity: animation,
-                      child: SlideTransition(
-                        position: offsetAnim,
-                        child: ScaleTransition(scale: scaleAnim, child: child),
-                      ),
+              // Active draggable & liftable hero card with butter-smooth 3D tilt & swap
+              LayoutBuilder(
+                builder: (context, constraints) => MouseRegion(
+                  cursor: SystemMouseCursors.grab,
+                  onHover: (event) {
+                    if (reducedMotion || _heroDraggingNotifier.value) return;
+                    final w =
+                        constraints.maxWidth > 0 ? constraints.maxWidth : 340.0;
+                    const h = 230.0;
+                    final nx = ((event.localPosition.dx / w) * 2.0 - 1.0).clamp(
+                      -1.0,
+                      1.0,
                     );
-                  } else {
-                    // Old card lifts & flies away to the side with slight tilt
-                    final outOffset = Tween<Offset>(
-                      begin: Offset(-dir * 0.34, -0.04),
-                      end: Offset.zero,
-                    ).animate(animation);
-                    final outRotate = Tween<double>(
-                      begin: -dir * 0.045,
-                      end: 0.0,
-                    ).animate(animation);
-                    return FadeTransition(
-                      opacity: animation,
-                      child: SlideTransition(
-                        position: outOffset,
-                        child: AnimatedBuilder(
-                          animation: outRotate,
-                          builder: (context, c) => Transform.rotate(
-                            angle: outRotate.value,
-                            child: c,
-                          ),
-                          child: child,
-                        ),
-                      ),
+                    final ny = ((event.localPosition.dy / h) * 2.0 - 1.0).clamp(
+                      -1.0,
+                      1.0,
                     );
-                  }
-                },
-                child: KeyedSubtree(
-                  key: ValueKey<String>(monthKey),
-                  child: AnimatedBuilder(
-                    animation: _heroGradientCtrl,
-                    builder: (context, child) {
-                      return AnimatedContainer(
-                        duration: Duration(
-                          milliseconds: _isDraggingHero ? 0 : 240,
-                        ),
-                        curve: Curves.easeOutBack,
-                        transformAlignment: Alignment.center,
-                        transform: Matrix4.identity()
-                          ..translateByDouble(_heroDragDx, liftY, 0.0, 1.0)
-                          ..rotateZ(cardTilt)
-                          ..scaleByDouble(liftScale, liftScale, 1.0, 1.0),
-                        width: double.infinity,
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(22),
-                          border: p.isDark
-                              ? Border.all(color: const Color(0xFF2D476E))
-                              : null,
-                          boxShadow: [
-                            BoxShadow(
-                              color:
-                                  (p.isDark
-                                          ? Colors.black
-                                          : PinotColors.primary)
-                                      .withValues(
-                                        alpha: _isDraggingHero
-                                            ? (p.isDark ? 0.50 : 0.38)
-                                            : (p.isDark ? 0.24 : 0.24),
-                                      ),
-                              blurRadius: _isDraggingHero ? 32 : 22,
-                              offset: Offset(0, _isDraggingHero ? 16 : 10),
+                    _heroHoverNotifier.value = Offset(nx, ny);
+                  },
+                  onExit: (_) {
+                    if (_heroHoverNotifier.value != Offset.zero) {
+                      _heroHoverNotifier.value = Offset.zero;
+                    }
+                  },
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onHorizontalDragStart: (_) {
+                      HapticFeedback.selectionClick();
+                      _heroDraggingNotifier.value = true;
+                      _heroDragDxNotifier.value = 0;
+                    },
+                    onHorizontalDragUpdate: (details) {
+                      _heroDragDxNotifier.value =
+                          (_heroDragDxNotifier.value + details.delta.dx * 0.88)
+                              .clamp(-96.0, 96.0);
+                    },
+                    onHorizontalDragCancel: () {
+                      _heroDraggingNotifier.value = false;
+                      _heroDragDxNotifier.value = 0;
+                    },
+                    onHorizontalDragEnd: (details) {
+                      final vx = details.primaryVelocity ?? 0;
+                      final dx = _heroDragDxNotifier.value;
+                      _heroDraggingNotifier.value = false;
+                      _heroDragDxNotifier.value = 0;
+                      if (dx <= -28 || vx <= -160) {
+                        switchHeroMonth(1);
+                      } else if (dx >= 28 || vx >= 160) {
+                        switchHeroMonth(-1);
+                      }
+                    },
+                    child: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 340),
+                      switchInCurve: Curves.easeOutCubic,
+                      switchOutCurve: Curves.easeInCubic,
+                      transitionBuilder: (child, animation) {
+                        final isIncoming =
+                            child.key == ValueKey<String>(monthKey);
+                        final dir = _heroSlideDirection.toDouble();
+                        if (isIncoming) {
+                          final scaleAnim = Tween<double>(
+                            begin: 0.93,
+                            end: 1.0,
+                          ).animate(animation);
+                          final offsetAnim = Tween<Offset>(
+                            begin: Offset(dir * 0.08, 0.05),
+                            end: Offset.zero,
+                          ).animate(animation);
+                          return FadeTransition(
+                            opacity: animation,
+                            child: SlideTransition(
+                              position: offsetAnim,
+                              child: ScaleTransition(
+                                scale: scaleAnim,
+                                child: child,
+                              ),
                             ),
-                          ],
-                        ),
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(22),
-                          child: Stack(
-                            children: [
-                              Positioned.fill(
-                                child: RepaintBoundary(
-                                  child: CustomPaint(
-                                    painter: _FlowyHeroBackgroundPainter(
-                                      progress: _heroGradientCtrl.value,
-                                      isDark: p.isDark,
+                          );
+                        } else {
+                          final outOffset = Tween<Offset>(
+                            begin: Offset(-dir * 0.34, -0.04),
+                            end: Offset.zero,
+                          ).animate(animation);
+                          final outRotate = Tween<double>(
+                            begin: -dir * 0.045,
+                            end: 0.0,
+                          ).animate(animation);
+                          return FadeTransition(
+                            opacity: animation,
+                            child: SlideTransition(
+                              position: outOffset,
+                              child: AnimatedBuilder(
+                                animation: outRotate,
+                                builder: (context, c) => Transform.rotate(
+                                  angle: outRotate.value,
+                                  child: c,
+                                ),
+                                child: child,
+                              ),
+                            ),
+                          );
+                        }
+                      },
+                      child: KeyedSubtree(
+                        key: ValueKey<String>(monthKey),
+                        child: AnimatedBuilder(
+                          animation: Listenable.merge([
+                            _heroDragDxNotifier,
+                            _heroDraggingNotifier,
+                            _heroHoverNotifier,
+                          ]),
+                          builder: (context, child) {
+                            final isDragging = _heroDraggingNotifier.value;
+                            final dragDx = _heroDragDxNotifier.value;
+                            final hover = (reducedMotion || isDragging)
+                                ? Offset.zero
+                                : _heroHoverNotifier.value;
+                            final dragRatio =
+                                (dragDx.abs() / 90.0).clamp(0.0, 1.0);
+                            final cardTilt =
+                                (dragDx / 420.0).clamp(-0.075, 0.075);
+                            final liftScale = isDragging
+                                ? (1.014 + dragRatio * 0.010)
+                                : 1.0;
+                            final liftY = isDragging
+                                ? (-4.0 - dragRatio * 2.5)
+                                : 0.0;
+                            final isHovered = hover.distance > 0.01;
+                            final cardMatrix = Matrix4.identity()
+                              ..setEntry(3, 2, 0.0010)
+                              ..translateByDouble(dragDx, liftY, 0.0, 1.0)
+                              ..rotateX(-hover.dy * 0.022)
+                              ..rotateY(hover.dx * 0.026)
+                              ..rotateZ(cardTilt)
+                              ..scaleByDouble(liftScale, liftScale, 1.0, 1.0);
+                            return RepaintBoundary(
+                              child: Transform(
+                                alignment: Alignment.center,
+                                transform: cardMatrix,
+                                child: Container(
+                                  width: double.infinity,
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(22),
+                                    border: p.isDark
+                                        ? Border.all(
+                                            color: const Color(0xFF2D476E),
+                                          )
+                                        : null,
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: (p.isDark
+                                                ? Colors.black
+                                                : PinotColors.primary)
+                                            .withValues(
+                                              alpha: isDragging
+                                                  ? (p.isDark ? 0.46 : 0.34)
+                                                  : 0.22,
+                                            ),
+                                        blurRadius: isDragging ? 28 : 20,
+                                        offset: Offset(
+                                          0,
+                                          isDragging ? 13 : 9,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  child: ClipRRect(
+                                    borderRadius: BorderRadius.circular(22),
+                                    child: Stack(
+                                      children: [
+                                        Positioned.fill(
+                                          child: RepaintBoundary(
+                                            child: AnimatedBuilder(
+                                              animation: _heroGradientCtrl,
+                                              builder: (context, _) =>
+                                                  CustomPaint(
+                                                    painter:
+                                                        _FlowyHeroBackgroundPainter(
+                                                          progress:
+                                                              reducedMotion
+                                                                  ? 0.0
+                                                                  : _heroGradientCtrl
+                                                                      .value,
+                                                          isDark: p.isDark,
+                                                        ),
+                                                  ),
+                                            ),
+                                          ),
+                                        ),
+                                        if (isHovered)
+                                          Positioned.fill(
+                                            child: IgnorePointer(
+                                              child: RepaintBoundary(
+                                                child: CustomPaint(
+                                                  painter:
+                                                      _HeroCursorPixelGlowPainter(
+                                                        hover: hover,
+                                                        isDark: p.isDark,
+                                                        progress:
+                                                            _heroGradientCtrl
+                                                                .value,
+                                                      ),
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        Padding(
+                                          padding: const EdgeInsets.all(20),
+                                          child: child!,
+                                        ),
+                                      ],
                                     ),
                                   ),
                                 ),
                               ),
-                              Padding(
-                                padding: const EdgeInsets.all(20),
-                                child: child!,
-                              ),
-                            ],
-                          ),
-                        ),
-                      );
-                    },
+                            );
+                          },
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -1110,33 +1237,47 @@ class _HomePageState extends State<HomePage>
                           ],
                         ),
                         const SizedBox(height: 8),
-                        if (hidden)
-                          Text(
-                            'Rp ••••••••',
-                            style: GoogleFonts.sourceCodePro(
-                              fontSize: 28,
-                              fontWeight: FontWeight.w800,
-                              color: Colors.white,
-                              letterSpacing: 1.5,
-                            ),
-                          )
-                        else
-                          TweenAnimationBuilder<double>(
-                            tween: Tween<double>(
-                              end: store.totalBalanceRp.toDouble(),
-                            ),
-                            duration: const Duration(milliseconds: 420),
-                            curve: Curves.easeOutCubic,
-                            builder: (context, val, _) => Text(
-                              formatRupiah(val.round()),
-                              style: GoogleFonts.sourceCodePro(
-                                fontSize: 28,
-                                fontWeight: FontWeight.w800,
-                                color: Colors.white,
-                                letterSpacing: -0.5,
-                              ),
+                        SizedBox(
+                          height: 36,
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: AnimatedSwitcher(
+                              duration: const Duration(milliseconds: 180),
+                              child: hidden
+                                  ? Text(
+                                      'Rp ••••••••',
+                                      key: const ValueKey('bal_hidden'),
+                                      style: GoogleFonts.sourceCodePro(
+                                        fontSize: 28,
+                                        height: 1.15,
+                                        fontWeight: FontWeight.w800,
+                                        color: Colors.white,
+                                        letterSpacing: 1.5,
+                                      ),
+                                    )
+                                  : TweenAnimationBuilder<double>(
+                                      key: const ValueKey('bal_visible'),
+                                      tween: Tween<double>(
+                                        end: store.totalBalanceRp.toDouble(),
+                                      ),
+                                      duration: const Duration(
+                                        milliseconds: 360,
+                                      ),
+                                      curve: Curves.easeOutCubic,
+                                      builder: (context, val, _) => Text(
+                                        formatRupiah(val.round()),
+                                        style: GoogleFonts.sourceCodePro(
+                                          fontSize: 28,
+                                          height: 1.15,
+                                          fontWeight: FontWeight.w800,
+                                          color: Colors.white,
+                                          letterSpacing: -0.5,
+                                        ),
+                                      ),
+                                    ),
                             ),
                           ),
+                        ),
                         const SizedBox(height: 18),
                         Row(
                           children: [
@@ -1242,6 +1383,7 @@ class _HomePageState extends State<HomePage>
               ),
             ),
           ),
+          ),
           // Floating live Smart Advice pill (Finote-style gentle bobbing)
           Positioned(
             bottom: -14,
@@ -1329,6 +1471,8 @@ class _HomePageState extends State<HomePage>
             ),
           ),
         ],
+      ),
+    ),
       ),
     );
   }
@@ -5605,6 +5749,109 @@ class _HealthArcPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _HealthArcPainter oldDelegate) =>
       oldDelegate.progress != progress || oldDelegate.color != color;
+}
+
+class _HeroCursorPixelGlowPainter extends CustomPainter {
+  final Offset hover;
+  final bool isDark;
+  final double progress;
+
+  const _HeroCursorPixelGlowPainter({
+    required this.hover,
+    required this.isDark,
+    required this.progress,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final strength = hover.distance.clamp(0.0, 1.0);
+    if (strength <= 0.01) return;
+
+    final cx = ((hover.dx + 1.0) * 0.5) * size.width;
+    final cy = ((hover.dy + 1.0) * 0.5) * size.height;
+    final center = Offset(cx, cy);
+
+    // 1. Ultra-smooth multi-stop iridescent cursor aurora glow
+    final glowRadius = math.max(size.width, size.height) * 0.72;
+    final glowPaint = Paint()
+      ..shader = RadialGradient(
+        colors: isDark
+            ? [
+                const Color(0xFF7DD3FC).withValues(alpha: 0.16 * strength),
+                const Color(0xFF60A5FA).withValues(alpha: 0.09 * strength),
+                const Color(0xFF818CF8).withValues(alpha: 0.04 * strength),
+                Colors.transparent,
+              ]
+            : [
+                Colors.white.withValues(alpha: 0.24 * strength),
+                const Color(0xFFBAE6FD).withValues(alpha: 0.12 * strength),
+                const Color(0xFFC7D2FE).withValues(alpha: 0.05 * strength),
+                Colors.transparent,
+              ],
+        stops: const [0.0, 0.32, 0.66, 1.0],
+      ).createShader(Rect.fromCircle(center: center, radius: glowRadius));
+    canvas.drawRect(Offset.zero & size, glowPaint);
+
+    // 2. Subtle interactive pixel-matrix shimmer around the cursor
+    const step = 11.0;
+    const pixelSize = 3.2;
+    const fieldRadius = 118.0;
+    final minCol = math.max(0, ((cx - fieldRadius) / step).floor());
+    final maxCol = math.min(
+      (size.width / step).ceil(),
+      ((cx + fieldRadius) / step).ceil(),
+    );
+    final minRow = math.max(0, ((cy - fieldRadius) / step).floor());
+    final maxRow = math.min(
+      (size.height / step).ceil(),
+      ((cy + fieldRadius) / step).ceil(),
+    );
+
+    final pixelPaint = Paint()..style = PaintingStyle.fill;
+    for (int col = minCol; col <= maxCol; col++) {
+      final px = col * step + 4.0;
+      final dx = px - cx;
+      for (int row = minRow; row <= maxRow; row++) {
+        final py = row * step + 4.0;
+        final dy = py - cy;
+        final dist = math.sqrt(dx * dx + dy * dy);
+        if (dist >= fieldRadius) continue;
+
+        final norm = 1.0 - (dist / fieldRadius);
+        final smoothFalloff = norm * norm * (3.0 - 2.0 * norm); // smoothstep
+        // Deterministic subtle twinkle per pixel cell
+        final seed = ((col * 73 + row * 137) % 100) / 100.0;
+        final twinkle =
+            0.55 +
+            0.45 * math.sin((progress * math.pi * 4.0) + seed * math.pi * 2.0);
+        final alpha =
+            smoothFalloff *
+            twinkle *
+            strength *
+            (isDark ? 0.30 : 0.34);
+        if (alpha < 0.02) continue;
+
+        pixelPaint.color = (seed > 0.65
+                ? const Color(0xFFBAE6FD)
+                : Colors.white)
+            .withValues(alpha: alpha);
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromLTWH(px, py, pixelSize, pixelSize),
+            const Radius.circular(0.9),
+          ),
+          pixelPaint,
+        );
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _HeroCursorPixelGlowPainter oldDelegate) {
+    return oldDelegate.hover != hover ||
+        oldDelegate.isDark != isDark ||
+        (oldDelegate.progress - progress).abs() > 0.01;
+  }
 }
 
 class _FlowyHeroBackgroundPainter extends CustomPainter {

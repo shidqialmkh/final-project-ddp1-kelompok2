@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -11,6 +10,7 @@ import 'cashflow_store.dart';
 import 'home_page.dart';
 import 'pinot_icons.dart';
 import 'pinot_logo.dart';
+import 'pinot_motion.dart';
 import 'settings_account_tools.dart';
 import 'settings_information_page.dart';
 import 'transaction_sheets.dart';
@@ -363,8 +363,8 @@ class _MainShellState extends State<MainShell> {
               ),
               Expanded(
                 child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 220),
-                  switchInCurve: Curves.easeOutCubic,
+                  duration: const Duration(milliseconds: 260),
+                  switchInCurve: Curves.easeOutQuart,
                   switchOutCurve: Curves.easeInCubic,
                   transitionBuilder: (child, animation) {
                     return FadeTransition(
@@ -406,71 +406,97 @@ class _MainShellState extends State<MainShell> {
                         ),
                       ],
                     ),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(31),
-                      child: BackdropFilter(
-                        filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-                        child: Container(
-                          height: 62,
-                          padding: const EdgeInsets.all(5),
-                          decoration: BoxDecoration(
-                            color: p.cardBg.withValues(
-                              alpha: p.isDark ? 0.72 : 0.80,
-                            ),
-                            borderRadius: BorderRadius.circular(31),
-                            border: Border.all(
-                              color: p.isDark
-                                  ? Colors.white.withValues(alpha: 0.14)
-                                  : Colors.white.withValues(alpha: 0.75),
-                            ),
+                    child: RepaintBoundary(
+                      child: Container(
+                        height: 62,
+                        padding: const EdgeInsets.all(5),
+                        decoration: BoxDecoration(
+                          color: p.cardBg.withValues(
+                            alpha: p.isDark ? 0.92 : 0.94,
                           ),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: _FloatingDockItem(
-                                  icon: PinotVectorIcon.home,
-                                  label: tr('Home', 'Beranda'),
-                                  selected: _currentIndex == 0,
-                                  onTap: () {
-                                    if (_currentIndex != 0) {
-                                      HapticFeedback.selectionClick();
-                                      _store.playSound('tap');
-                                      setState(() => _currentIndex = 0);
-                                    }
-                                  },
+                          borderRadius: BorderRadius.circular(31),
+                          border: Border.all(
+                            color: p.isDark
+                                ? Colors.white.withValues(alpha: 0.14)
+                                : p.border.withValues(alpha: 0.85),
+                          ),
+                        ),
+                        child: Stack(
+                          children: [
+                            // Smooth sliding spring pill behind the active tab
+                            AnimatedAlign(
+                              duration: pinotReducedMotion(context)
+                                  ? Duration.zero
+                                  : const Duration(milliseconds: 260),
+                              curve: Curves.easeOutCubic,
+                              alignment: Alignment(
+                                -1.0 + (_currentIndex * 1.0),
+                                0.0,
+                              ),
+                              child: FractionallySizedBox(
+                                  widthFactor: 1 / 3,
+                                  heightFactor: 1.0,
+                                  child: Container(
+                                    decoration: BoxDecoration(
+                                      color: p.accentSoftBg,
+                                      borderRadius: BorderRadius.circular(26),
+                                      border: Border.all(
+                                        color: p.accent.withValues(
+                                          alpha: p.isDark ? 0.28 : 0.14,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
                                 ),
                               ),
-                              Expanded(
-                                child: _FloatingDockItem(
-                                  icon: PinotVectorIcon.cashFlow,
-                                  label: tr('Cash Flow', 'Arus Kas'),
-                                  selected: _currentIndex == 1,
-                                  onTap: () {
-                                    if (_currentIndex != 1) {
-                                      HapticFeedback.selectionClick();
-                                      _store.playSound('tap');
-                                      setState(() => _currentIndex = 1);
-                                    }
-                                  },
-                                ),
-                              ),
-                              Expanded(
-                                child: _FloatingDockItem(
-                                  icon: PinotVectorIcon.settings,
-                                  label: tr('Settings', 'Pengaturan'),
-                                  selected: _currentIndex == 2,
-                                  onTap: () {
-                                    if (_currentIndex != 2) {
-                                      HapticFeedback.selectionClick();
-                                      _store.playSound('tap');
-                                      setState(() => _currentIndex = 2);
-                                    }
-                                  },
-                                ),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: _FloatingDockItem(
+                                      icon: PinotVectorIcon.home,
+                                      label: tr('Home', 'Beranda'),
+                                      selected: _currentIndex == 0,
+                                      onTap: () {
+                                        if (_currentIndex != 0) {
+                                          HapticFeedback.selectionClick();
+                                          _store.playSound('tap');
+                                          setState(() => _currentIndex = 0);
+                                        }
+                                      },
+                                    ),
+                                  ),
+                                  Expanded(
+                                    child: _FloatingDockItem(
+                                      icon: PinotVectorIcon.cashFlow,
+                                      label: tr('Cash Flow', 'Arus Kas'),
+                                      selected: _currentIndex == 1,
+                                      onTap: () {
+                                        if (_currentIndex != 1) {
+                                          HapticFeedback.selectionClick();
+                                          _store.playSound('tap');
+                                          setState(() => _currentIndex = 1);
+                                        }
+                                      },
+                                    ),
+                                  ),
+                                  Expanded(
+                                    child: _FloatingDockItem(
+                                      icon: PinotVectorIcon.settings,
+                                      label: tr('Settings', 'Pengaturan'),
+                                      selected: _currentIndex == 2,
+                                      onTap: () {
+                                        if (_currentIndex != 2) {
+                                          HapticFeedback.selectionClick();
+                                          _store.playSound('tap');
+                                          setState(() => _currentIndex = 2);
+                                        }
+                                      },
+                                    ),
+                                  ),
+                                ],
                               ),
                             ],
                           ),
-                        ),
                       ),
                     ),
                   ),
@@ -500,26 +526,26 @@ class _FloatingDockItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = PinotPalette.of(context);
+    final reduced = pinotReducedMotion(context);
     return Material(
       color: Colors.transparent,
       child: InkWell(
         borderRadius: BorderRadius.circular(26),
         onTap: onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          curve: Curves.easeOutCubic,
+        child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-          decoration: BoxDecoration(
-            color: selected ? p.accentSoftBg : Colors.transparent,
-            borderRadius: BorderRadius.circular(26),
-          ),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              PinotIcon(
-                icon,
-                size: 19,
-                color: selected ? p.accent : p.textSecondary,
+              AnimatedScale(
+                scale: (!reduced && selected) ? 1.10 : 1.0,
+                duration: const Duration(milliseconds: 220),
+                curve: Curves.easeOutBack,
+                child: PinotIcon(
+                  icon,
+                  size: 19,
+                  color: selected ? p.accent : p.textSecondary,
+                ),
               ),
               const SizedBox(height: 3),
               Text(
@@ -1438,7 +1464,10 @@ class _SettingPlaceholderView extends StatelessWidget {
                           Switch(
                             value: store.soundEnabled,
                             activeThumbColor: p.accent,
-                            onChanged: store.setSoundEnabled,
+                            onChanged: (val) {
+                              store.setSoundEnabled(val);
+                              if (val) store.playSound('income');
+                            },
                           ),
                         ],
                       ),
