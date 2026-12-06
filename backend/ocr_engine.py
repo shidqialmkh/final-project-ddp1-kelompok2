@@ -23,33 +23,7 @@ import tempfile
 
 MAX_RECEIPT_BYTES = 15 * 1024 * 1024  # 15 MB
 _MACOS_SWIFT_SCRIPT = Path(__file__).resolve().parent / "macos_ocr.swift"
-
-_WINDOWS_OCR_PS = r"""
-param([string]$ImagePath)
-Add-Type -AssemblyName System.Runtime.WindowsRuntime
-$null = [Windows.Storage.StorageFile, Windows.Storage, ContentType=WindowsRuntime]
-$null = [Windows.Graphics.Imaging.BitmapDecoder, Windows.Graphics.Imaging, ContentType=WindowsRuntime]
-$null = [Windows.Media.Ocr.OcrEngine, Windows.Foundation, ContentType=WindowsRuntime]
-$asTaskGeneric = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {
-    $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1'
-})[0]
-function Await($WinRtTask, $ResultType) {
-    $asTask = $asTaskGeneric.MakeGenericMethod($ResultType)
-    $netTask = $asTask.Invoke($null, @($WinRtTask))
-    $netTask.Wait(-1) | Out-Null
-    return $netTask.Result
-}
-$file = Await ([Windows.Storage.StorageFile]::GetFileFromPathAsync($ImagePath)) ([Windows.Storage.StorageFile])
-$stream = Await ($file.OpenAsync([Windows.Storage.FileAccessMode]::Read)) ([Windows.Storage.Streams.IRandomAccessStream])
-$decoder = Await ([Windows.Graphics.Imaging.BitmapDecoder]::CreateAsync($stream)) ([Windows.Graphics.Imaging.BitmapDecoder])
-$bitmap = Await ($decoder.GetSoftwareBitmapAsync()) ([Windows.Graphics.Imaging.SoftwareBitmap])
-$engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages()
-if ($null -eq $engine) { exit 2 }
-$result = Await ($engine.RecognizeAsync($bitmap)) ([Windows.Media.Ocr.OcrResult])
-foreach ($line in $result.Lines) {
-    Write-Output $line.Text
-}
-"""
+_WINDOWS_PS_SCRIPT = Path(__file__).resolve().parent / "windows_ocr.ps1"
 
 
 def _find_tesseract_binary() -> str | None:
@@ -168,8 +142,8 @@ def extract_text_from_receipt_bytes(
             except subprocess.TimeoutExpired:
                 pass
 
-        # 3. Windows 10/11 built-in native OCR via PowerShell (zero pip/install required)
-        if platform.system() == "Windows" and suffix != ".pdf":
+        # 3. Windows 10/11 built-in native OCR via PowerShell -File (zero install required)
+        if platform.system() == "Windows" and suffix != ".pdf" and _WINDOWS_PS_SCRIPT.exists():
             ps_bin = shutil.which("powershell") or shutil.which("pwsh")
             if ps_bin:
                 try:
@@ -178,12 +152,16 @@ def extract_text_from_receipt_bytes(
                             ps_bin,
                             "-NoProfile",
                             "-NonInteractive",
-                            "-Command",
-                            _WINDOWS_OCR_PS,
+                            "-ExecutionPolicy",
+                            "Bypass",
+                            "-File",
+                            str(_WINDOWS_PS_SCRIPT),
                             str(tmp_path),
                         ],
                         capture_output=True,
                         text=True,
+                        encoding="utf-8",
+                        errors="replace",
                         timeout=25,
                         check=False,
                     )
