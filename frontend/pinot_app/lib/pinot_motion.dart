@@ -178,11 +178,16 @@ void showPinotFloatingPop(
 
   late OverlayEntry entry;
   entry = OverlayEntry(
-    builder: (ctx) => _FloatingPopOverlay(
-      label: label,
-      accent: accent,
-      icon: icon,
-      onDone: () => entry.remove(),
+    builder: (ctx) => Positioned(
+      left: 0,
+      right: 0,
+      top: MediaQuery.of(ctx).size.height * 0.28,
+      child: _FloatingPopOverlay(
+        label: label,
+        accent: accent,
+        icon: icon,
+        onDone: () => entry.remove(),
+      ),
     ),
   );
   overlay.insert(entry);
@@ -231,69 +236,64 @@ class _FloatingPopOverlayState extends State<_FloatingPopOverlay>
 
   @override
   Widget build(BuildContext context) {
-    return Positioned(
-      left: 0,
-      right: 0,
-      top: MediaQuery.of(context).size.height * 0.28,
-      child: IgnorePointer(
-        child: AnimatedBuilder(
-          animation: _ctrl,
-          builder: (context, child) {
-            final t = _ctrl.value;
-            final rise = Curves.easeOutCubic.transform(t) * -64.0;
-            final opacity = t < 0.2
-                ? (t / 0.2)
-                : (t > 0.65 ? (1.0 - (t - 0.65) / 0.35) : 1.0);
-            final scale =
-                0.86 +
-                (0.14 * Curves.easeOutBack.transform(t.clamp(0.0, 1.0)));
+    return IgnorePointer(
+      child: AnimatedBuilder(
+        animation: _ctrl,
+        builder: (context, child) {
+          final t = _ctrl.value;
+          final rise = Curves.easeOutCubic.transform(t) * -64.0;
+          final opacity = t < 0.2
+              ? (t / 0.2)
+              : (t > 0.65 ? (1.0 - (t - 0.65) / 0.35) : 1.0);
+          final scale =
+              0.86 +
+              (0.14 * Curves.easeOutBack.transform(t.clamp(0.0, 1.0)));
 
-            return Center(
-              child: Opacity(
-                opacity: opacity.clamp(0.0, 1.0),
-                child: Transform.translate(
-                  offset: Offset(0, rise),
-                  child: Transform.scale(scale: scale, child: child),
+          return Center(
+            child: Opacity(
+              opacity: opacity.clamp(0.0, 1.0),
+              child: Transform.translate(
+                offset: Offset(0, rise),
+                child: Transform.scale(scale: scale, child: child),
+              ),
+            ),
+          );
+        },
+        child: Material(
+          color: Colors.transparent,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            decoration: BoxDecoration(
+              color: const Color(0xFF0F172A).withValues(alpha: 0.92),
+              borderRadius: BorderRadius.circular(24),
+              border: Border.all(
+                color: widget.accent.withValues(alpha: 0.65),
+                width: 1.2,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: widget.accent.withValues(alpha: 0.28),
+                  blurRadius: 16,
+                  offset: const Offset(0, 6),
                 ),
-              ),
-            );
-          },
-          child: Material(
-            color: Colors.transparent,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-              decoration: BoxDecoration(
-                color: const Color(0xFF0F172A).withValues(alpha: 0.92),
-                borderRadius: BorderRadius.circular(24),
-                border: Border.all(
-                  color: widget.accent.withValues(alpha: 0.65),
-                  width: 1.2,
+              ],
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (widget.icon != null) ...[
+                  Icon(widget.icon, size: 15, color: widget.accent),
+                  const SizedBox(width: 6),
+                ],
+                Text(
+                  widget.label,
+                  style: GoogleFonts.sourceCodePro(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                    color: Colors.white,
+                  ),
                 ),
-                boxShadow: [
-                  BoxShadow(
-                    color: widget.accent.withValues(alpha: 0.28),
-                    blurRadius: 16,
-                    offset: const Offset(0, 6),
-                  ),
-                ],
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (widget.icon != null) ...[
-                    Icon(widget.icon, size: 15, color: widget.accent),
-                    const SizedBox(width: 6),
-                  ],
-                  Text(
-                    widget.label,
-                    style: GoogleFonts.sourceCodePro(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w800,
-                      color: Colors.white,
-                    ),
-                  ),
-                ],
-              ),
+              ],
             ),
           ),
         ),

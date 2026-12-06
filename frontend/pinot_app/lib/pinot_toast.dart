@@ -37,22 +37,33 @@ void showPinotToast(
 
   late OverlayEntry entry;
   entry = OverlayEntry(
-    builder: (ctx) => _PinotToastOverlay(
-      message: message,
-      subtitle: subtitle,
-      tone: tone,
-      icon: icon,
-      actionLabel: actionLabel,
-      onAction: onAction,
-      duration: duration,
-      onDismiss: () {
-        if (_activePinotToastEntry == entry) {
-          dismissPinotToast();
-        } else {
-          entry.remove();
-        }
-      },
-    ),
+    builder: (ctx) {
+      final bottomPadding = MediaQuery.of(ctx).padding.bottom;
+      final viewInsetsBottom = MediaQuery.of(ctx).viewInsets.bottom;
+      final bottomOffset =
+          (viewInsetsBottom > 0 ? viewInsetsBottom + 14 : bottomPadding + 84);
+      return Positioned(
+        left: 16,
+        right: 16,
+        bottom: bottomOffset,
+        child: _PinotToastOverlay(
+          message: message,
+          subtitle: subtitle,
+          tone: tone,
+          icon: icon,
+          actionLabel: actionLabel,
+          onAction: onAction,
+          duration: duration,
+          onDismiss: () {
+            if (_activePinotToastEntry == entry) {
+              dismissPinotToast();
+            } else {
+              entry.remove();
+            }
+          },
+        ),
+      );
+    },
   );
 
   _activePinotToastEntry = entry;
@@ -168,10 +179,6 @@ class _PinotToastOverlayState extends State<_PinotToastOverlay>
   Widget build(BuildContext context) {
     final accent = _accentForTone();
     final iconData = widget.icon ?? _defaultIconForTone();
-    final bottomPadding = MediaQuery.of(context).padding.bottom;
-    final viewInsetsBottom = MediaQuery.of(context).viewInsets.bottom;
-    final bottomOffset =
-        (viewInsetsBottom > 0 ? viewInsetsBottom + 14 : bottomPadding + 84);
 
     final curved = CurvedAnimation(
       parent: _enterCtrl,
@@ -179,18 +186,14 @@ class _PinotToastOverlayState extends State<_PinotToastOverlay>
       reverseCurve: Curves.easeInCubic,
     );
 
-    return Positioned(
-      left: 16,
-      right: 16,
-      bottom: bottomOffset,
-      child: FadeTransition(
-        opacity: _enterCtrl,
-        child: SlideTransition(
-          position: Tween<Offset>(
-            begin: const Offset(0, 0.45),
-            end: Offset.zero,
-          ).animate(curved),
-          child: GestureDetector(
+    return FadeTransition(
+      opacity: _enterCtrl,
+      child: SlideTransition(
+        position: Tween<Offset>(
+          begin: const Offset(0, 0.45),
+          end: Offset.zero,
+        ).animate(curved),
+        child: GestureDetector(
             onVerticalDragEnd: (details) {
               if ((details.primaryVelocity ?? 0) > 120) {
                 _triggerDismiss();
@@ -370,7 +373,6 @@ class _PinotToastOverlayState extends State<_PinotToastOverlay>
             ),
           ),
         ),
-      ),
-    );
+      );
   }
 }
