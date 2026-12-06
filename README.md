@@ -11,19 +11,20 @@ Seluruh logika inti backend (penyimpanan SQLite per akun, hashing kata sandi `PB
 ## Status Fitur dan Kebutuhan Sistem
 
 ### 1. Fitur Aktif (Python Standard Library + Flutter)
-- **Autentikasi & Isolasi Data per Akun:** Registrasi, masuk, keluar, hashing kata sandi `PBKDF2-HMAC-SHA256` (120.000 iterasi), sesi *bearer token* (berlaku 30 hari, disimpan sebagai hash SHA-256), serta berkas SQLite terpisah per akun di `backend/user_data/<user_id>.sqlite3`.
-- **Pencatatan Arus Kas & Kategori Kustom:** Tambah, ubah, hapus, cari, dan filter transaksi (*income/expense*) beserta *swipe actions* dan kategori kustom.
-- **Parser Teks QRIS & Struk:** Ekstraksi merchant, nominal Rupiah bulat, metode pembayaran, dan klasifikasi kategori dari teks struk/notifikasi melalui `backend/qris_parser.py` (`POST /api/parse-qris`).
+- **Autentikasi, Keamanan Akun & Isolasi Data per Akun:** Registrasi, masuk, keluar, ubah kata sandi (`POST /api/auth/change-password` dengan pencabutan sesi lain otomatis), hapus akun permanen (`POST /api/auth/delete-account`), hashing kata sandi `PBKDF2-HMAC-SHA256` (120.000 iterasi), sesi *bearer token* (berlaku 30 hari, disimpan sebagai hash SHA-256), serta berkas SQLite terpisah per akun di `backend/user_data/<user_id>.sqlite3`.
+- **Pencatatan Arus Kas & Kelola Kategori Kustom:** Tambah, ubah, duplikasi, hapus, cari, urutkan, dan filter transaksi (*income/expense*) beserta *swipe actions*, kalkulator mini di input nominal, *1-Tap Quick Log*, serta tambah/ubah nama/hapus kategori kustom (dengan pemindahan transaksi aman bila kategori sedang dipakai).
+- **Parser Teks QRIS & Struk:** Ekstraksi merchant, nominal Rupiah bulat (termasuk normalisasi typo OCR), metode pembayaran, dan klasifikasi kategori dari teks struk/notifikasi melalui `backend/qris_parser.py` (`POST /api/parse-qris`).
 - **Antrean Sinkronisasi Lokal:** Perubahan yang dibuat saat server Python tidak aktif tetap disimpan secara lokal per akun, dipertahankan urutannya (FIFO), dan dapat dikirim ulang lewat tombol **Coba Lagi** (`Retry`).
-- **Analitik & Rekap Lintas Bulan:** Grafik tren (Harian/Mingguan/Bulanan), *Donut Chart* kategori, proyeksi akhir bulan, batas belanja harian aman, skor kesehatan finansial (`0-100`), insight otomatis berbasis aturan, dan komparator antar bulan.
-- **Budget Alert & Target Tabungan:** Peringatan ambang batas budget (`50%`, `75%`, `90%`, `100%`), efek suara yang dapat dimatikan, serta target tabungan (*Savings Goals*) pada tabel SQLite `savings_goals`.
+- **Analitik, Behavioral Insights Pro & Rekap Lintas Bulan:** Grafik tren (Harian/Mingguan/Bulanan), *Donut Chart* kategori, proyeksi akhir bulan, batas belanja harian aman, skor kesehatan finansial (`0-100`), **7-Day Smart Spend Streak & No-Spend Day**, **What-If Savings Simulator**, deteksi transaksi berulang & anomali kategori, alokasi budget 50/30/20 (`backend/insights_engine.py`), dan komparator antar bulan.
+- **Budget Alert, Efek Suara & Target Tabungan:** Peringatan ambang batas budget (`50%`, `75%`, `90%`, `100%`), synthesizer efek suara prosedural Web Audio & Python (`backend/sound_synth.py`) yang dapat dimatikan, serta CRUD target tabungan (*Savings Goals*) lengkap dengan perayaan milestone pada tabel SQLite `savings_goals`.
 - **Ekspor Laporan & Mode CLI:** Ekspor `.csv` tersanitasi (mencegah injeksi formula spreadsheet), workbook Excel `.xlsx` multi-sheet (*Transactions* + *Monthly Recap*), laporan teks bulanan, serta CLI Python (`python3 -m backend.cli`).
-- **Personalisasi:** Tema terang/gelap/otomatis, *Privacy Eye* untuk menyembunyikan saldo, serta dwibahasa **Bahasa Indonesia / English (ID/EN)**.
+- **Personalisasi:** Tema terang/gelap/otomatis (termasuk toggle sejak halaman Welcome/Login), *Privacy Eye* untuk menyembunyikan saldo, serta dwibahasa **Bahasa Indonesia / English (ID/EN)**.
 
 ### 2. Fitur yang Membutuhkan Alat Sistem Tambahan
 - **OCR Gambar & PDF Struk (`POST /api/scan-receipt`):**
   - **macOS:** Menggunakan runtime `swift` sistem untuk menjalankan `backend/macos_ocr.swift` (Apple Vision `VNRecognizeTextRequest` + `PDFKit`).
-  - **Linux / Windows (fallback gambar):** Memerlukan `tesseract` CLI terpasang di `PATH` untuk membaca berkas gambar (`.png`, `.jpg`, `.jpeg`, `.webp`).
+  - **Windows 10/11:** Menggunakan Windows Native OCR bawaan lewat `backend/windows_ocr.ps1` (PowerShell WinRT `Windows.Media.Ocr.OcrEngine`) tanpa perlu instalasi tambahan, dengan fallback otomatis ke `tesseract` jika tersedia.
+  - **Linux (fallback gambar):** Memerlukan `tesseract` CLI terpasang di `PATH` untuk membaca berkas gambar (`.png`, `.jpg`, `.jpeg`, `.webp`).
   - **Fallback PDF tanpa macOS:** Ekstraksi teks Python sederhana (`_extract_pdf_text_fallback`) hanya bekerja pada PDF berbasis teks yang tidak terkompresi.
 - **Pemilih Berkas & Kamera Struk:**
   - **Web (Chrome):** Menggunakan `<input type="file">` browser dan `navigator.mediaDevices.getUserMedia` untuk kamera (jika izin kamera diberikan).
@@ -52,11 +53,13 @@ Seluruh logika inti backend (penyimpanan SQLite per akun, hashing kata sandi `PB
 |                                                                   |
 |  1. cashflow_api.py     -> REST API, SQLite Repo & CSV/XLSX Export|
 |  2. analytics_engine.py -> Trend Bars, Cross-Month Recap, Forecast|
-|  3. auth_engine.py      -> PBKDF2-SHA256 Auth & Bearer Sessions   |
-|  4. qris_parser.py      -> Regex Nominal & Category Classifier    |
-|  5. ocr_engine.py       -> Receipt Image/PDF OCR (Apple Vision /  |
-|                            Tesseract fallback)                    |
-|  6. cli.py              -> Pure-Python Terminal Financial Suite   |
+|  3. insights_engine.py  -> 7-Day Streak, What-If, Anomaly, 50/30/20|
+|  4. auth_engine.py      -> PBKDF2-SHA256 Auth & Bearer Sessions   |
+|  5. qris_parser.py      -> Regex Nominal & Category Classifier    |
+|  6. ocr_engine.py       -> Receipt OCR (macOS Vision / Windows    |
+|                            WinRT PowerShell / Tesseract fallback) |
+|  7. sound_synth.py      -> Procedural Pure-Python WAV Synthesizer |
+|  8. cli.py              -> Pure-Python Terminal Financial Suite   |
 +---------------------------------+---------------------------------+
                                   |
                                   v
@@ -109,6 +112,12 @@ Seluruh mesin perhitungan, buku kas, parser QRIS, dan ekspor CSV juga bisa dijal
 ```bash
 # Laporan keuangan bulanan, proyeksi akhir bulan, dan skor kesehatan finansial
 python3 -m backend.cli report
+
+# Streak 7 hari, simulasi What-If, dan Insights Pro (anomali, recurring, 50/30/20)
+python3 -m backend.cli streak
+python3 -m backend.cli what-if --daily 20000
+python3 -m backend.cli insights
+python3 -m backend.cli goals
 
 # Buku kas terkelompok per tanggal (dengan filter opsional)
 python3 -m backend.cli ledger --type expense
@@ -230,6 +239,7 @@ Semua endpoint selain `/api/health` dan rute `/api/auth/*` (kecuali `/api/auth/l
 - `GET/POST /api/transactions`, `PUT/DELETE /api/transactions/<id>`: Daftar, filter, pencarian, tambah, ubah, dan hapus transaksi.
 - `POST /api/budget`: Perbarui batas budget bulanan.
 - `GET  /api/summary`, `GET /api/analytics`: Ringkasan bulanan, tren, rekap lintas bulan, proyeksi, batas harian aman, dan skor kesehatan.
+- `GET  /api/analytics/insights-pro`, `GET /api/analytics/streak`, `POST /api/analytics/what-if`: Analitik perilaku lanjutan (7-day streak, no-spend days, simulasi penghematan What-If, deteksi transaksi berulang/anomali, dan alokasi 50/30/20).
 - `POST /api/parse-qris`: Ekstraksi merchant, nominal, metode pembayaran, dan kategori dari teks struk.
 - `POST /api/scan-receipt`: OCR gambar/PDF struk (base64) + parsing draft.
 - `GET  /api/export.csv`, `GET /api/export.xlsx`, `GET /api/report.txt`: Ekspor laporan CSV tersanitasi, Excel multi-sheet, dan laporan teks bulanan.
@@ -240,7 +250,7 @@ Semua endpoint selain `/api/health` dan rute `/api/auth/*` (kecuali `/api/auth/l
 
 **Pengujian Backend Python (`unittest`):**
 ```bash
-python3 -m unittest backend/test_cashflow_api.py -v
+python3 -m unittest backend.test_cashflow_api backend.test_insights_engine backend.test_account_settings -v
 ```
 
 **Pengujian Antarmuka & Store Flutter:**
@@ -262,14 +272,19 @@ PINOT/
 │   ├── __init__.py
 │   ├── cashflow_api.py                       # Server REST API, SQLite Repository & ekspor CSV/XLSX
 │   ├── analytics_engine.py                   # Kalkulator tren, rekap lintas bulan, proyeksi & insight
-│   ├── auth_engine.py                        # Autentikasi PBKDF2-SHA256 & sesi bearer token
+│   ├── insights_engine.py                    # 7-day streak, What-If simulator, recurring/anomali & 50/30/20
+│   ├── auth_engine.py                        # Autentikasi PBKDF2-SHA256, sesi bearer, ganti sandi & hapus akun
 │   ├── auth_routes.py                        # Blueprint autentikasi Flask (/api/auth)
 │   ├── db.py                                 # Helper SQLite lama (tidak dipakai route auth aktif)
 │   ├── qris_parser.py                        # Parser teks struk QRIS/transfer/kasir & klasifikasi kategori
-│   ├── ocr_engine.py                         # Mesin OCR gambar & PDF (Apple Vision macOS + fallback Tesseract)
+│   ├── ocr_engine.py                         # Mesin OCR gambar & PDF (Apple Vision / Windows WinRT / Tesseract)
 │   ├── macos_ocr.swift                       # Script Swift Apple Vision & PDFKit untuk OCR macOS
-│   ├── cli.py                                # CLI Python murni untuk laporan & manajemen kas
-│   └── test_cashflow_api.py                  # Unit test otomatis modul Python
+│   ├── windows_ocr.ps1                       # Script PowerShell Windows Native OCR (WinRT) untuk Windows 10/11
+│   ├── sound_synth.py                        # Synthesizer efek suara .wav murni Python (math/wave)
+│   ├── cli.py                                # CLI Python murni untuk laporan, insights & manajemen kas
+│   ├── test_cashflow_api.py                  # Unit test API, CRUD, OCR, parser & ekspor Python
+│   ├── test_insights_engine.py               # Unit test insights pro, streak, what-if, parser & sound synth
+│   └── test_account_settings.py              # Unit test ganti sandi, hapus akun & kelola kategori kustom
 └── frontend/
     └── pinot_app/                            # Aplikasi Flutter lintas platform
         ├── pubspec.yaml
@@ -278,19 +293,26 @@ PINOT/
         │   ├── app_locale.dart               # Pengaturan bahasa (ID/EN), format tanggal & label kategori
         │   ├── login_page.dart               # Halaman Masuk & Daftar (terhubung ke Python Auth)
         │   ├── forgot_password.dart          # Informasi status pemulihan kata sandi (jujur sesuai backend)
-        │   ├── main_shell.dart               # Navigasi utama, Pengaturan, Onboarding & Banner Sinkronisasi
-        │   ├── home_page.dart                # Beranda, Privacy Eye, Proyeksi, Donut Chart & Target Tabungan
-        │   ├── cash_flow_page.dart           # Buku kas bulanan, pencarian, filter, swipe actions & ekspor
-        │   ├── transaction_sheets.dart       # Form Transaksi, Scanner Struk OCR/QRIS & Ekspor Laporan
+        │   ├── main_shell.dart               # Navigasi dock 3-tab, Pengaturan, Onboarding & Banner Sinkronisasi
+        │   ├── settings_account_tools.dart   # Dialog ubah sandi, hapus akun & kelola kategori kustom
+        │   ├── settings_information_page.dart# Halaman informasi aplikasi & privasi di Pengaturan
+        │   ├── home_page.dart                # Beranda, Privacy Eye, Streak, What-If, Donut Chart & Savings Goals
+        │   ├── cash_flow_page.dart           # Buku kas bulanan, pencarian, filter, sort, swipe actions & ekspor
+        │   ├── transaction_sheets.dart       # Form Transaksi (kalkulator mini), Scanner Struk OCR/QRIS & Ekspor
         │   ├── cashflow_store.dart           # State management, antrean sinkronisasi persisten FIFO & API
         │   ├── sync_storage_io.dart          # HTTP, file picker & persistensi antrean untuk Desktop/Mobile
-        │   ├── sync_storage_web.dart         # Fetch HTTP, download & localStorage antrean untuk Web
+        │   ├── sync_storage_web.dart         # Fetch HTTP, Web Audio synth, download & localStorage untuk Web
         │   ├── sync_storage_stub.dart        # Stub adapter lintas platform
+        │   ├── pinot_motion.dart             # Komponen animasi & transisi GPU-friendly
+        │   ├── pinot_toast.dart              # Notifikasi toast glassmorphic dengan Undo & auto-dismiss
         │   ├── pinot_icons.dart              # Ikon vektor kustom
         │   └── pinot_logo.dart               # Komponen logo PINOT
         └── test/
-            ├── home_cashflow_test.dart       # Unit test format Rupiah, store & antrean sinkronisasi
-            └── widget_test.dart              # Widget test tampilan awal, pemulihan akun & scanner struk
+            ├── home_cashflow_test.dart       # Unit test format Rupiah, store & analitik
+            ├── sync_queue_test.dart          # Unit test antrean sinkronisasi persisten FIFO
+            ├── settings_account_tools_test.dart # Unit/widget test ubah sandi, hapus akun & kelola kategori
+            ├── settings_information_test.dart# Widget test halaman informasi pengaturan
+            └── widget_test.dart              # Widget test tampilan awal, Dark Mode, pemulihan & scanner struk
 ```
 
 ---
