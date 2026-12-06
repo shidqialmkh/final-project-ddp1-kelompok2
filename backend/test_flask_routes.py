@@ -215,6 +215,120 @@ class FlaskBootstrapRouteTest(unittest.TestCase):
             persisted["preferences"]["transaction_reminders_enabled"]
         )
 
+    def test_profile_put_accepts_queued_settings_updates(self) -> None:
+        token = self._register_and_get_token()
+        headers = {"Authorization": f"Bearer {token}"}
+
+        name_update = self.client.put(
+            "/api/profile",
+            headers=headers,
+            json={"user_name": "Updated Display Name"},
+        )
+        preferences_update = self.client.put(
+            "/api/profile",
+            headers=headers,
+            json={"preferences": {"sound_enabled": False}},
+        )
+        legacy_update = self.client.post(
+            "/api/profile",
+            headers=headers,
+            json={"alert_thresholds": [50, 90]},
+        )
+
+        self.assertEqual(name_update.status_code, 200)
+        self.assertEqual(name_update.get_json()["user_name"], "Updated Display Name")
+        self.assertEqual(preferences_update.status_code, 200)
+        self.assertFalse(preferences_update.get_json()["preferences"]["sound_enabled"])
+        self.assertEqual(legacy_update.status_code, 200)
+        self.assertEqual(legacy_update.get_json()["alert_thresholds"], [50, 90])
+
+        bootstrap = self.client.get(
+            "/api/bootstrap?year=2026&month=12",
+            headers=headers,
+        ).get_json()
+        self.assertFalse(bootstrap["preferences"]["sound_enabled"])
+        self.assertEqual(bootstrap["alert_thresholds"], [50, 90])
+
+    def test_flutter_queue_mutation_routes_are_authenticated_and_supported(self) -> None:
+        token = self._register_and_get_token()
+        headers = {"Authorization": f"Bearer {token}"}
+
+        category = self.client.post(
+            "/api/categories",
+            headers=headers,
+            json={
+                "id": "queue_category",
+                "name": "Queue Category",
+                "type": "expense",
+            },
+        )
+        self.assertEqual(category.status_code, 201)
+
+        transaction_payload = {
+            "id": "queue_transaction",
+            "title": "Queue Test Transaction",
+            "amount_rp": 1200,
+            "type": "expense",
+            "category_id": "dining",
+            "date": "2026-12-06T10:00:00",
+        }
+        created_transaction = self.client.post(
+            "/api/transactions", headers=headers, json=transaction_payload
+        )
+        self.assertEqual(created_transaction.status_code, 201)
+        transaction_payload["amount_rp"] = 1500
+        updated_transaction = self.client.put(
+            "/api/transactions/queue_transaction",
+            headers=headers,
+            json=transaction_payload,
+        )
+        self.assertEqual(updated_transaction.status_code, 200)
+        self.assertEqual(updated_transaction.get_json()["amount_rp"], 1500)
+        deleted_transaction = self.client.delete(
+            "/api/transactions/queue_transaction", headers=headers
+        )
+        self.assertTrue(deleted_transaction.get_json()["deleted"])
+
+        budget = self.client.post(
+            "/api/budget", headers=headers, json={"limit_rp": 5000}
+        )
+        self.assertEqual(budget.status_code, 200)
+        self.assertEqual(budget.get_json()["monthly_budget_rp"], 5000)
+
+        goal_payload = {
+            "id": "queue_goal",
+            "title": "Queue Test Goal",
+            "target_rp": 10000,
+            "saved_rp": 1000,
+        }
+        created_goal = self.client.post(
+            "/api/savings-goals", headers=headers, json=goal_payload
+        )
+        self.assertEqual(created_goal.status_code, 201)
+        goal_payload["target_rp"] = 12000
+        updated_goal = self.client.put(
+            "/api/savings-goals/queue_goal",
+            headers=headers,
+            json=goal_payload,
+        )
+        self.assertEqual(updated_goal.status_code, 200)
+        contributed_goal = self.client.post(
+            "/api/savings-goals/queue_goal/contribute",
+            headers=headers,
+            json={"amount_rp": 500},
+        )
+        self.assertEqual(contributed_goal.status_code, 200)
+        self.assertEqual(contributed_goal.get_json()["saved_rp"], 1500)
+        deleted_goal = self.client.delete(
+            "/api/savings-goals/queue_goal", headers=headers
+        )
+        self.assertTrue(deleted_goal.get_json()["deleted"])
+
+        denied = self.client.post(
+            "/api/budget", json={"limit_rp": 5000}
+        )
+        self.assertEqual(denied.status_code, 401)
+
 
 if __name__ == "__main__":
     unittest.main()

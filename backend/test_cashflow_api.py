@@ -375,6 +375,19 @@ class PinotCashFlowBackendTest(unittest.TestCase):
                 with urlopen(request) as response:
                     return json.loads(response.read().decode("utf-8"))
 
+            def put_json(path: str, payload: dict, token: str | None = None):
+                headers = {"Content-Type": "application/json"}
+                if token is not None:
+                    headers["Authorization"] = f"Bearer {token}"
+                request = Request(
+                    f"{base}{path}",
+                    data=json.dumps(payload).encode("utf-8"),
+                    headers=headers,
+                    method="PUT",
+                )
+                with urlopen(request) as response:
+                    return json.loads(response.read().decode("utf-8"))
+
             with urlopen(f"{base}/api/health") as resp:
                 health = json.loads(resp.read().decode("utf-8"))
                 self.assertEqual(health["status"], "ok")
@@ -452,6 +465,18 @@ class PinotCashFlowBackendTest(unittest.TestCase):
                 {"user_name": "User A", "monthly_budget_rp": 900_000},
                 token,
             )
+            updated_settings = put_json(
+                "/api/profile",
+                {
+                    "user_name": "Updated User A",
+                    "preferences": {"sound_enabled": False},
+                    "alert_thresholds": [50, 90],
+                },
+                token,
+            )
+            self.assertEqual(updated_settings["user_name"], "Updated User A")
+            self.assertFalse(updated_settings["preferences"]["sound_enabled"])
+            self.assertEqual(updated_settings["alert_thresholds"], [50, 90])
 
             bootstrap_req = Request(
                 f"{base}/api/bootstrap?year=2026&month=12&period=weekly",
@@ -592,6 +617,21 @@ class PinotCashFlowBackendTest(unittest.TestCase):
                 self.assertEqual(
                     json.loads(resp.read().decode("utf-8"))["transactions"], []
                 )
+
+            updated_account = put_json(
+                "/api/profile",
+                {
+                    "full_name": "Updated API User One",
+                    "email": "api-one-updated@example.com",
+                },
+                token,
+            )
+            self.assertEqual(
+                updated_account["user"]["full_name"], "Updated API User One"
+            )
+            self.assertEqual(
+                updated_account["user"]["email"], "api-one-updated@example.com"
+            )
 
             logout_req = Request(
                 f"{base}/api/auth/logout",

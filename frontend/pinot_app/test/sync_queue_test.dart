@@ -250,4 +250,60 @@ void main() {
       expect(adapter.sentRequests.length, 1);
     },
   );
+
+  test(
+    'Retry flushes restored legacy and current profile operations in FIFO order',
+    () async {
+      final adapter = _FakePersistenceAdapter()..online = true;
+      adapter.persistedQueues['profile-queue-test'] = [
+        {
+          'op_id': 'legacy-thresholds',
+          'method': 'POST',
+          'path': '/api/profile',
+          'body': {'alert_thresholds': [50, 75, 90, 100]},
+          'status': 'failed',
+          'created_at': '2026-12-01T10:00:00',
+        },
+        {
+          'op_id': 'current-preferences',
+          'method': 'PUT',
+          'path': '/api/profile',
+          'body': {
+            'preferences': {'sound_enabled': false},
+          },
+          'status': 'failed',
+          'created_at': '2026-12-02T10:00:00',
+        },
+        {
+          'op_id': 'current-display-name',
+          'method': 'PUT',
+          'path': '/api/profile',
+          'body': {'user_name': 'Test User'},
+          'status': 'failed',
+          'created_at': '2026-12-03T10:00:00',
+        },
+      ];
+
+      final store = CashFlowStore.forTesting(adapter);
+      await store.restorePendingSyncQueue('profile-queue-test');
+      expect(store.pendingSyncCount, 3);
+      expect(store.failedSyncCount, 3);
+
+      final flushed = await store.retryPendingSync();
+
+      expect(flushed, isTrue);
+      expect(store.pendingSyncCount, 0);
+      expect(adapter.persistedQueues['profile-queue-test'], isNull);
+      expect(
+        adapter.sentRequests
+            .map((request) => '${request.method} ${request.path}')
+            .toList(),
+        [
+          'POST /api/profile',
+          'PUT /api/profile',
+          'PUT /api/profile',
+        ],
+      );
+    },
+  );
 }

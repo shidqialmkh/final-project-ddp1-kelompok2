@@ -1123,7 +1123,7 @@ class CashFlowStore extends ChangeNotifier {
   }
 
   void _syncPreferencesPatch(Map<String, dynamic> patch) {
-    _enqueueAndSync('POST', '/api/profile', body: {'preferences': patch});
+    _enqueueAndSync('PUT', '/api/profile', body: {'preferences': patch});
   }
 
   void setLanguage(PinotLanguage lang) {
@@ -1543,7 +1543,7 @@ class CashFlowStore extends ChangeNotifier {
     final trimmed = name.trim();
     if (trimmed.isNotEmpty) {
       _userName = trimmed;
-      _enqueueAndSync('POST', '/api/profile', body: {'user_name': trimmed});
+      _enqueueAndSync('PUT', '/api/profile', body: {'user_name': trimmed});
       notifyListeners();
     }
   }

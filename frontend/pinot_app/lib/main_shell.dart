@@ -16,8 +16,9 @@ import 'transaction_sheets.dart';
 
 class MainShell extends StatefulWidget {
   final int initialIndex;
+  final CashFlowStore? store;
 
-  const MainShell({super.key, this.initialIndex = 0});
+  const MainShell({super.key, this.initialIndex = 0, this.store});
 
   @override
   State<MainShell> createState() => _MainShellState();
@@ -25,8 +26,8 @@ class MainShell extends StatefulWidget {
 
 class _MainShellState extends State<MainShell> {
   late int _currentIndex;
+  late final CashFlowStore _store;
   String? _cashFlowCategoryFilter;
-  final CashFlowStore _store = CashFlowStore.instance;
   OverlayEntry? _alertOverlayEntry;
   Timer? _alertOverlayTimer;
 
@@ -35,6 +36,7 @@ class _MainShellState extends State<MainShell> {
   @override
   void initState() {
     super.initState();
+    _store = widget.store ?? CashFlowStore.instance;
     _currentIndex = widget.initialIndex;
     _store.addListener(_onStoreChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -328,7 +330,7 @@ class _MainShellState extends State<MainShell> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge([AppLocale.instance, _store]),
+      listenable: AppLocale.instance,
       builder: (context, _) {
         final p = PinotPalette.of(context);
         final pages = <Widget>[
@@ -351,7 +353,12 @@ class _MainShellState extends State<MainShell> {
           backgroundColor: p.scaffoldBg,
           body: Column(
             children: [
-              if (_store.hasSyncIssue) _buildSyncStatusBanner(context, p),
+              ListenableBuilder(
+                listenable: _store,
+                builder: (context, _) => _store.hasSyncIssue
+                    ? _buildSyncStatusBanner(context, p)
+                    : const SizedBox.shrink(),
+              ),
               Expanded(
                 child: AnimatedSwitcher(
                   duration: const Duration(milliseconds: 220),
@@ -526,122 +533,138 @@ Future<void> _showEditProfileDialog(
   BuildContext context,
   CashFlowStore store,
 ) async {
-  final formKey = GlobalKey<FormState>();
-  final nameController = TextEditingController(text: store.userName);
-  final emailController = TextEditingController(text: store.userEmail);
-  var isSaving = false;
+  final saved = await showDialog<bool>(
+    context: context,
+    builder: (_) => _EditProfileDialog(store: store),
+  );
+  if (saved != true || !context.mounted) return;
 
-  try {
-    await showDialog<void>(
-      context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (dialogContext, setDialogState) {
-          final p = PinotPalette.of(dialogContext);
-          return AlertDialog(
-            backgroundColor: p.modalBg,
-            title: Text(
-              tr('Edit Profile', 'Edit Profil'),
-              style: GoogleFonts.plusJakartaSans(
-                fontWeight: FontWeight.w800,
-                color: p.textPrimary,
-              ),
-            ),
-            content: Form(
-              key: formKey,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 360),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    TextFormField(
-                      controller: nameController,
-                      textCapitalization: TextCapitalization.words,
-                      decoration: InputDecoration(
-                        labelText: tr('Full name', 'Nama lengkap'),
-                      ),
-                      validator: (value) =>
-                          value == null || value.trim().isEmpty
-                          ? tr(
-                              'Name cannot be empty.',
-                              'Nama tidak boleh kosong.',
-                            )
-                          : null,
-                    ),
-                    const SizedBox(height: 12),
-                    TextFormField(
-                      controller: emailController,
-                      keyboardType: TextInputType.emailAddress,
-                      decoration: InputDecoration(
-                        labelText: tr('Email', 'Email'),
-                      ),
-                      validator: (value) {
-                        final email = value?.trim() ?? '';
-                        if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
-                            .hasMatch(email)) {
-                          return tr(
-                            'Enter a valid email address.',
-                            'Masukkan alamat email yang valid.',
-                          );
-                        }
-                        return null;
-                      },
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: isSaving
-                    ? null
-                    : () => Navigator.of(dialogContext).pop(),
-                child: Text(tr('Cancel', 'Batal')),
-              ),
-              FilledButton(
-                onPressed: isSaving
-                    ? null
-                    : () async {
-                        if (!formKey.currentState!.validate()) return;
-                        setDialogState(() => isSaving = true);
-                        final error = await store.updateProfileWithPython(
-                          fullName: nameController.text,
-                          email: emailController.text,
-                        );
-                        if (!dialogContext.mounted) return;
-                        setDialogState(() => isSaving = false);
-                        if (error != null) {
-                          ScaffoldMessenger.of(context)
-                              .showSnackBar(SnackBar(content: Text(error)));
-                          return;
-                        }
-                        Navigator.of(dialogContext).pop();
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              tr(
-                                'Profile updated.',
-                                'Profil berhasil diperbarui.',
-                              ),
-                            ),
-                          ),
-                        );
-                      },
-                child: isSaving
-                    ? const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : Text(tr('Save', 'Simpan')),
-              ),
-            ],
-          );
-        },
-      ),
-    );
-  } finally {
+  ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(
+      content: Text(tr('Profile updated.', 'Profil berhasil diperbarui.')),
+    ),
+  );
+}
+
+class _EditProfileDialog extends StatefulWidget {
+  final CashFlowStore store;
+
+  const _EditProfileDialog({required this.store});
+
+  @override
+  State<_EditProfileDialog> createState() => _EditProfileDialogState();
+}
+
+class _EditProfileDialogState extends State<_EditProfileDialog> {
+  final formKey = GlobalKey<FormState>();
+  late final TextEditingController nameController;
+  late final TextEditingController emailController;
+  bool isSaving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    nameController = TextEditingController(text: widget.store.userName);
+    emailController = TextEditingController(text: widget.store.userEmail);
+  }
+
+  @override
+  void dispose() {
     nameController.dispose();
     emailController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    if (isSaving || !formKey.currentState!.validate()) return;
+    setState(() => isSaving = true);
+
+    final error = await widget.store.updateProfileWithPython(
+      fullName: nameController.text,
+      email: emailController.text,
+    );
+    if (!mounted) return;
+
+    if (error != null) {
+      setState(() => isSaving = false);
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(error)));
+      return;
+    }
+
+    Navigator.of(context).pop(true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = PinotPalette.of(context);
+    return PopScope<bool>(
+      canPop: !isSaving,
+      child: AlertDialog(
+        backgroundColor: p.modalBg,
+        title: Text(
+          tr('Edit Profile', 'Edit Profil'),
+          style: GoogleFonts.plusJakartaSans(
+            fontWeight: FontWeight.w800,
+            color: p.textPrimary,
+          ),
+        ),
+        content: Form(
+          key: formKey,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 360),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextFormField(
+                  controller: nameController,
+                  textCapitalization: TextCapitalization.words,
+                  decoration: InputDecoration(
+                    labelText: tr('Full name', 'Nama lengkap'),
+                  ),
+                  validator: (value) => value == null || value.trim().isEmpty
+                      ? tr('Name cannot be empty.', 'Nama tidak boleh kosong.')
+                      : null,
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: emailController,
+                  keyboardType: TextInputType.emailAddress,
+                  decoration: InputDecoration(labelText: tr('Email', 'Email')),
+                  validator: (value) {
+                    final email = value?.trim() ?? '';
+                    if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
+                        .hasMatch(email)) {
+                      return tr(
+                        'Enter a valid email address.',
+                        'Masukkan alamat email yang valid.',
+                      );
+                    }
+                    return null;
+                  },
+                ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: isSaving ? null : () => Navigator.of(context).pop(false),
+            child: Text(tr('Cancel', 'Batal')),
+          ),
+          FilledButton(
+            onPressed: isSaving ? null : _save,
+            child: isSaving
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : Text(tr('Save', 'Simpan')),
+          ),
+        ],
+      ),
+    );
   }
 }
 
@@ -1525,36 +1548,39 @@ class _SettingPlaceholderView extends StatelessWidget {
                   ),
                   child: Column(
                     children: [
-                      ListTile(
-                        leading: Icon(
-                          Icons.help_outline_rounded,
-                          color: p.accent,
-                        ),
-                        title: Text(
-                          tr('Help & FAQ', 'Bantuan & FAQ'),
-                          style: GoogleFonts.plusJakartaSans(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                            color: p.textPrimary,
+                      Material(
+                        color: Colors.transparent,
+                        child: ListTile(
+                          leading: Icon(
+                            Icons.help_outline_rounded,
+                            color: p.accent,
                           ),
-                        ),
-                        subtitle: Text(
-                          tr(
-                            'Learn how to use PINOT',
-                            'Pelajari cara menggunakan PINOT',
+                          title: Text(
+                            tr('Help & FAQ', 'Bantuan & FAQ'),
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: p.textPrimary,
+                            ),
                           ),
-                          style: GoogleFonts.instrumentSans(
-                            fontSize: 11,
+                          subtitle: Text(
+                            tr(
+                              'Learn how to use PINOT',
+                              'Pelajari cara menggunakan PINOT',
+                            ),
+                            style: GoogleFonts.instrumentSans(
+                              fontSize: 11,
+                              color: p.textSecondary,
+                            ),
+                          ),
+                          trailing: Icon(
+                            Icons.chevron_right_rounded,
                             color: p.textSecondary,
                           ),
-                        ),
-                        trailing: Icon(
-                          Icons.chevron_right_rounded,
-                          color: p.textSecondary,
-                        ),
-                        onTap: () => Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => const HelpFaqPage(),
+                          onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => const HelpFaqPage(),
+                            ),
                           ),
                         ),
                       ),
@@ -1564,36 +1590,39 @@ class _SettingPlaceholderView extends StatelessWidget {
                         indent: 16,
                         endIndent: 16,
                       ),
-                      ListTile(
-                        leading: Icon(
-                          Icons.info_outline_rounded,
-                          color: p.accent,
-                        ),
-                        title: Text(
-                          tr('About PINOT', 'Tentang PINOT'),
-                          style: GoogleFonts.plusJakartaSans(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                            color: p.textPrimary,
+                      Material(
+                        color: Colors.transparent,
+                        child: ListTile(
+                          leading: Icon(
+                            Icons.info_outline_rounded,
+                            color: p.accent,
                           ),
-                        ),
-                        subtitle: Text(
-                          tr(
-                            'App details and version',
-                            'Informasi dan versi aplikasi',
+                          title: Text(
+                            tr('About PINOT', 'Tentang PINOT'),
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: p.textPrimary,
+                            ),
                           ),
-                          style: GoogleFonts.instrumentSans(
-                            fontSize: 11,
+                          subtitle: Text(
+                            tr(
+                              'App details and version',
+                              'Informasi dan versi aplikasi',
+                            ),
+                            style: GoogleFonts.instrumentSans(
+                              fontSize: 11,
+                              color: p.textSecondary,
+                            ),
+                          ),
+                          trailing: Icon(
+                            Icons.chevron_right_rounded,
                             color: p.textSecondary,
                           ),
-                        ),
-                        trailing: Icon(
-                          Icons.chevron_right_rounded,
-                          color: p.textSecondary,
-                        ),
-                        onTap: () => Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => const AboutPinotPage(),
+                          onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => const AboutPinotPage(),
+                            ),
                           ),
                         ),
                       ),

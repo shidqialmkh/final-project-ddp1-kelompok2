@@ -1871,8 +1871,91 @@ def make_handler(repo: CashFlowRepository) -> type[BaseHTTPRequestHandler]:
 
         def do_PUT(self) -> None:  # noqa: N802
             parsed = urlparse(self.path)
-            data_repo = self._require_auth()
-            if data_repo is None:
+            data_repo, user = self._authenticated_repo()
+            if data_repo is None or user is None:
+                self._send_json(HTTPStatus.UNAUTHORIZED, {"error": "Please sign in to continue."})
+                return
+            if parsed.path == "/api/profile":
+                try:
+                    body = self._read_json()
+                    if not isinstance(body, dict):
+                        self._send_json(
+                            HTTPStatus.BAD_REQUEST,
+                            {"error": "A valid JSON object is required."},
+                        )
+                        return
+                    if "user_id" in body:
+                        self._send_json(
+                            HTTPStatus.BAD_REQUEST,
+                            {"error": "User ID cannot be changed."},
+                        )
+                        return
+                    if "full_name" in body or "email" in body:
+                        full_name = body.get("full_name")
+                        email = body.get("email")
+                        if not isinstance(full_name, str) or not isinstance(email, str):
+                            self._send_json(
+                                HTTPStatus.BAD_REQUEST,
+                                {"error": "Name and email are required."},
+                            )
+                            return
+                        updated_user = repo.update_account_profile(
+                            str(user["id"]), full_name, email
+                        )
+                        data_repo.set_user_name(str(updated_user["full_name"]))
+                        self._send_json(
+                            HTTPStatus.OK,
+                            {"success": True, "user": updated_user},
+                        )
+                        return
+
+                    if "preferences" in body and not isinstance(
+                        body["preferences"], dict
+                    ):
+                        self._send_json(
+                            HTTPStatus.BAD_REQUEST,
+                            {"error": "Preferences must be an object."},
+                        )
+                        return
+                    if "alert_thresholds" in body and not isinstance(
+                        body["alert_thresholds"], list
+                    ):
+                        self._send_json(
+                            HTTPStatus.BAD_REQUEST,
+                            {"error": "Alert thresholds must be a list."},
+                        )
+                        return
+                    monthly_budget = body.get("monthly_budget_rp")
+                    if monthly_budget is not None and (
+                        isinstance(monthly_budget, bool)
+                        or not isinstance(monthly_budget, int)
+                        or monthly_budget < 0
+                    ):
+                        self._send_json(
+                            HTTPStatus.BAD_REQUEST,
+                            {"error": "Monthly budget must be non-negative."},
+                        )
+                        return
+                    if "user_name" in body:
+                        data_repo.set_user_name(str(body["user_name"]))
+                    if monthly_budget is not None:
+                        data_repo.set_monthly_budget(monthly_budget)
+                    if "alert_thresholds" in body:
+                        data_repo.set_alert_thresholds(body["alert_thresholds"])
+                    if "preferences" in body:
+                        data_repo.update_preferences(body["preferences"])
+                    self._send_json(
+                        HTTPStatus.OK,
+                        {
+                            "success": True,
+                            "user_name": data_repo.get_user_name(),
+                            "monthly_budget_rp": data_repo.get_monthly_budget(),
+                            "alert_thresholds": data_repo.get_alert_thresholds(),
+                            "preferences": data_repo.get_preferences(),
+                        },
+                    )
+                except ValueError as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
                 return
             if parsed.path.startswith("/api/transactions/"):
                 tx_id = parsed.path.rsplit("/", 1)[-1]

@@ -6,7 +6,27 @@ import 'package:pinot_app/app_locale.dart';
 import 'package:pinot_app/cashflow_store.dart';
 import 'package:pinot_app/forgot_password.dart';
 import 'package:pinot_app/main.dart';
+import 'package:pinot_app/main_shell.dart';
 import 'package:pinot_app/transaction_sheets.dart';
+
+class _ProfilePersistenceAdapter extends PinotPersistenceAdapter {
+  @override
+  Future<Map<String, dynamic>?> requestPythonJson(
+    String method,
+    String path, {
+    Map<String, dynamic>? body,
+    Duration timeout = const Duration(seconds: 2),
+  }) async {
+    if (method == 'PUT' &&
+        path == '/api/profile' &&
+        body?.containsKey('full_name') == true) {
+      return {
+        'user': {'full_name': body!['full_name'], 'email': body['email']},
+      };
+    }
+    return {'success': true};
+  }
+}
 
 void main() {
   setUpAll(() {
@@ -148,5 +168,33 @@ void main() {
       Navigator.of(tester.element(titleLabel)).pop();
       await tester.pumpAndSettle();
     }
+  });
+
+  testWidgets('editing a profile saves without a build-scope error', (
+    WidgetTester tester,
+  ) async {
+    final store = CashFlowStore.forTesting(_ProfilePersistenceAdapter());
+    store.markOnboardingCompleted();
+    addTearDown(store.dispose);
+
+    await tester.pumpWidget(
+      MaterialApp(home: MainShell(initialIndex: 2, store: store)),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Edit Profile'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField).at(0), 'Updated Name');
+    await tester.enterText(
+      find.byType(TextFormField).at(1),
+      'updated@example.com',
+    );
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+
+    expect(store.userName, 'Updated Name');
+    expect(store.userEmail, 'updated@example.com');
+    expect(find.text('Updated Name'), findsNWidgets(2));
+    expect(tester.takeException(), isNull);
   });
 }
