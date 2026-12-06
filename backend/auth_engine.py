@@ -319,3 +319,61 @@ def reset_password_with_token(
         (clean_email,),
     )
     return {"email": clean_email, "password_updated": True}
+
+
+def change_user_password(
+    conn: sqlite3.Connection,
+    user_id: str,
+    current_password: str,
+    new_password: str,
+    *,
+    keep_token: str = "",
+) -> dict[str, Any]:
+    """Change a signed-in user's password after verifying the current one.
+
+    Every other session of the account is revoked; the session identified by
+    `keep_token` (the caller's own) stays signed in.
+    """
+    row = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+    if row is None:
+        raise ValueError("Account was not found.")
+    if not verify_password(current_password, row["password_hash"], row["password_salt"]):
+        raise ValueError("Current password is incorrect.")
+    validate_password(new_password)
+    if hmac.compare_digest(current_password.encode("utf-8"), new_password.encode("utf-8")):
+        raise ValueError("New password must be different from the current password.")
+
+    pw_hash, pw_salt = hash_password(new_password)
+    conn.execute(
+        "UPDATE users SET password_hash = ?, password_salt = ? WHERE id = ?",
+        (pw_hash, pw_salt, user_id),
+    )
+    keep_hash = (
+        hashlib.sha256(keep_token.strip().encode("utf-8")).hexdigest()
+        if keep_token.strip()
+        else ""
+    )
+    conn.execute(
+        "DELETE FROM auth_sessions WHERE user_id = ? AND token_hash != ?",
+        (user_id, keep_hash),
+    )
+    return {"password_updated": True}
+
+
+def delete_user_account(
+    conn: sqlite3.Connection, user_id: str, password: str
+) -> dict[str, Any]:
+    """Permanently delete an account (user row, sessions, recovery codes).
+
+    The caller must supply the account password. Removing the per-account
+    data file is handled by `CashFlowRepository.delete_account`.
+    """
+    row = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+    if row is None:
+        raise ValueError("Account was not found.")
+    if not verify_password(password, row["password_hash"], row["password_salt"]):
+        raise ValueError("Password is incorrect.")
+    conn.execute("DELETE FROM auth_sessions WHERE user_id = ?", (user_id,))
+    conn.execute("DELETE FROM password_resets WHERE email = ?", (row["email"],))
+    conn.execute("DELETE FROM users WHERE id = ?", (user_id,))
+    return {"deleted": True, "email": row["email"]}
