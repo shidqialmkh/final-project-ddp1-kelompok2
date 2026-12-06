@@ -400,6 +400,9 @@ class _LoginPageState extends State<LoginPage> {
                                     : () async {
                                         if (!_formKey.currentState!
                                             .validate()) {
+                                          CashFlowStore.instance.playSound(
+                                            'error',
+                                          );
                                           return;
                                         }
                                         setState(() => _isSubmitting = true);
@@ -415,6 +418,9 @@ class _LoginPageState extends State<LoginPage> {
                                         setState(() => _isSubmitting = false);
 
                                         if (errorMsg != null) {
+                                          CashFlowStore.instance.playSound(
+                                            'error',
+                                          );
                                           ScaffoldMessenger.of(context)
                                               .showSnackBar(
                                                 SnackBar(

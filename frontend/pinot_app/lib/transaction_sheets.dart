@@ -345,9 +345,15 @@ class _TransactionFormSheetState extends State<_TransactionFormSheet> {
   }
 
   void _save() {
-    if (!_formKey.currentState!.validate()) return;
+    if (!_formKey.currentState!.validate()) {
+      widget.store.playSound('error');
+      return;
+    }
     final parsedAmount = _evaluateAmountExpression(_amountCtrl.text);
-    if (parsedAmount <= 0) return;
+    if (parsedAmount <= 0) {
+      widget.store.playSound('error');
+      return;
+    }
 
     final tx = PinotTransaction(
       id: widget.existing?.id ?? 'tx_${DateTime.now().microsecondsSinceEpoch}',

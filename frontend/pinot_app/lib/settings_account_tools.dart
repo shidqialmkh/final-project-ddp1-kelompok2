@@ -129,7 +129,11 @@ class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
   }
 
   Future<void> _submit() async {
-    if (_saving || !_formKey.currentState!.validate()) return;
+    if (_saving) return;
+    if (!_formKey.currentState!.validate()) {
+      widget.store.playSound('error');
+      return;
+    }
     setState(() {
       _saving = true;
       _serverError = null;
@@ -140,6 +144,7 @@ class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
     );
     if (!mounted) return;
     if (error != null) {
+      widget.store.playSound('error');
       setState(() {
         _saving = false;
         _serverError = error;
@@ -284,7 +289,11 @@ class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
   }
 
   Future<void> _submit() async {
-    if (_deleting || !_formKey.currentState!.validate()) return;
+    if (_deleting) return;
+    if (!_formKey.currentState!.validate()) {
+      widget.store.playSound('error');
+      return;
+    }
     setState(() {
       _deleting = true;
       _serverError = null;
@@ -294,6 +303,7 @@ class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
     );
     if (!mounted) return;
     if (error != null) {
+      widget.store.playSound('error');
       setState(() {
         _deleting = false;
         _serverError = error;

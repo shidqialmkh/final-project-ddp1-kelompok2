@@ -689,6 +689,19 @@ class PinotPersistenceAdapter {
           tone(783.99, 0.16, 0.15, 0.085);
           tone(1046.50, 0.24, 0.28, 0.095);
           break;
+        case 'blocked':
+          // Tactile double-bump for hitting a boundary (e.g. latest month limit)
+          tone(215.0, 0.0, 0.065, 0.085, waveType: 'triangle', endFreq: 145.0);
+          tone(175.0, 0.075, 0.085, 0.08, waveType: 'triangle', endFreq: 118.0);
+          break;
+        case 'error':
+        case 'fail':
+          // Distinct low descending error tone for invalid input or failed action
+          tone(310.0, 0.0, 0.095, 0.08, waveType: 'triangle', endFreq: 245.0);
+          tone(310.0, 0.0, 0.085, 0.028, waveType: 'sawtooth', endFreq: 245.0);
+          tone(235.0, 0.095, 0.14, 0.085, waveType: 'triangle', endFreq: 155.0);
+          tone(235.0, 0.095, 0.12, 0.03, waveType: 'sawtooth', endFreq: 155.0);
+          break;
         case 'critical':
           tone(659.25, 0.0, 0.13, 0.10);
           tone(493.88, 0.14, 0.18, 0.10);

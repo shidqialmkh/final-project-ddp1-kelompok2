@@ -822,6 +822,7 @@ class _HomePageState extends State<HomePage>
     void switchHeroMonth(int delta) {
       if (delta > 0 && !store.canGoToNextMonth) {
         HapticFeedback.lightImpact();
+        store.playSound('blocked');
         showPinotToast(
           context,
           message: tr('Already on the latest month', 'Sudah di bulan terbaru'),
@@ -4997,7 +4998,11 @@ class _MonthSwitcherPill extends StatelessWidget {
         children: [
           InkWell(
             borderRadius: BorderRadius.circular(14),
-            onTap: () => store.shiftMonth(-1),
+            onTap: () {
+              HapticFeedback.selectionClick();
+              store.playSound('swoosh');
+              store.shiftMonth(-1);
+            },
             child: Padding(
               padding: const EdgeInsets.all(4),
               child: PinotIcon(
@@ -5020,7 +5025,27 @@ class _MonthSwitcherPill extends StatelessWidget {
           ),
           InkWell(
             borderRadius: BorderRadius.circular(14),
-            onTap: store.canGoToNextMonth ? () => store.shiftMonth(1) : null,
+            onTap: () {
+              if (!store.canGoToNextMonth) {
+                HapticFeedback.lightImpact();
+                store.playSound('blocked');
+                showPinotToast(
+                  context,
+                  message: tr(
+                    'Already on the latest month',
+                    'Sudah di bulan terbaru',
+                  ),
+                  subtitle: store.selectedMonthLabel,
+                  tone: PinotToastTone.info,
+                  icon: Icons.calendar_today_rounded,
+                  duration: const Duration(milliseconds: 2200),
+                );
+                return;
+              }
+              HapticFeedback.selectionClick();
+              store.playSound('swoosh');
+              store.shiftMonth(1);
+            },
             child: Padding(
               padding: const EdgeInsets.all(4),
               child: PinotIcon(

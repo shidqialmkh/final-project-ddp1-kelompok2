@@ -39,6 +39,10 @@ void showPinotToast(
   final overlay = Overlay.maybeOf(context, rootOverlay: true);
   if (overlay == null) return;
 
+  if (tone == PinotToastTone.danger && actionLabel == null) {
+    CashFlowStore.instance.playSound('error');
+  }
+
   void insertToast() {
     if (!overlay.mounted) return;
     dismissPinotToast();

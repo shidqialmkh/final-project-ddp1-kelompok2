@@ -511,7 +511,11 @@ class _CashFlowPageState extends State<CashFlowPage> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   InkWell(
-                    onTap: () => store.shiftMonth(-1),
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      store.playSound('swoosh');
+                      store.shiftMonth(-1);
+                    },
                     borderRadius: BorderRadius.circular(14),
                     child: Padding(
                       padding: const EdgeInsets.all(4),
@@ -534,9 +538,27 @@ class _CashFlowPageState extends State<CashFlowPage> {
                     ),
                   ),
                   InkWell(
-                    onTap: store.canGoToNextMonth
-                        ? () => store.shiftMonth(1)
-                        : null,
+                    onTap: () {
+                      if (!store.canGoToNextMonth) {
+                        HapticFeedback.lightImpact();
+                        store.playSound('blocked');
+                        showPinotToast(
+                          context,
+                          message: tr(
+                            'Already on the latest month',
+                            'Sudah di bulan terbaru',
+                          ),
+                          subtitle: store.selectedMonthLabel,
+                          tone: PinotToastTone.info,
+                          icon: Icons.calendar_today_rounded,
+                          duration: const Duration(milliseconds: 2200),
+                        );
+                        return;
+                      }
+                      HapticFeedback.selectionClick();
+                      store.playSound('swoosh');
+                      store.shiftMonth(1);
+                    },
                     borderRadius: BorderRadius.circular(14),
                     child: Padding(
                       padding: const EdgeInsets.all(4),
