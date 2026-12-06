@@ -23,7 +23,7 @@ import socketserver
 import sqlite3
 import threading
 from typing import Any
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 from xml.sax.saxutils import escape as xml_escape
 import zipfile
 
@@ -42,8 +42,10 @@ try:
     )
     from backend.auth_engine import (
         authenticate_user,
+        change_user_password,
         create_password_reset_token,
         create_session,
+        delete_user_account,
         init_auth_tables,
         register_user,
         resolve_session,
@@ -77,8 +79,10 @@ except ImportError:
     )
     from auth_engine import (  # type: ignore[no-redef]
         authenticate_user,
+        change_user_password,
         create_password_reset_token,
         create_session,
+        delete_user_account,
         init_auth_tables,
         register_user,
         resolve_session,
@@ -818,6 +822,31 @@ class CashFlowRepository:
             conn.commit()
             return revoked
 
+    def change_account_password(
+        self,
+        user_id: str,
+        current_password: str,
+        new_password: str,
+        *,
+        keep_token: str = "",
+    ) -> dict[str, Any]:
+        with self._connect() as conn:
+            res = change_user_password(
+                conn, user_id, current_password, new_password, keep_token=keep_token
+            )
+            conn.commit()
+            return res
+
+    def delete_account(self, user_id: str, password: str) -> dict[str, Any]:
+        """Delete the account and its per-account data file after a password check."""
+        with self._connect() as conn:
+            res = delete_user_account(conn, user_id, password)
+            conn.commit()
+        user_db_dir = Path(self.db_path).parent / "user_data"
+        for suffix in ("", "-wal", "-shm", "-journal"):
+            (user_db_dir / f"{user_id}.sqlite3{suffix}").unlink(missing_ok=True)
+        return res
+
     def update_account_profile(
         self, user_id: str, full_name: str, email: str
     ) -> dict[str, Any]:
@@ -894,6 +923,97 @@ class CashFlowRepository:
             "type": tx_type,
             "color_hex": color_hex,
             "is_custom": True,
+        }
+
+    def update_custom_category(
+        self, cat_id: str, payload: dict[str, Any]
+    ) -> dict[str, Any] | None:
+        """Rename (and optionally recolor) a custom category. None if not found."""
+        name = str(payload.get("name") or "").strip()
+        if not name:
+            raise ValueError("Category name cannot be empty.")
+        if len(name) > 40:
+            raise ValueError("Category name must be 40 characters or fewer.")
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT id, tx_type, color_hex, is_custom FROM categories WHERE id = ?",
+                (cat_id,),
+            ).fetchone()
+            if row is None:
+                return None
+            if not row["is_custom"]:
+                raise ValueError("Built-in categories cannot be renamed.")
+            duplicate = conn.execute(
+                "SELECT 1 FROM categories WHERE lower(name) = lower(?) AND tx_type = ? AND id != ?",
+                (name, row["tx_type"], cat_id),
+            ).fetchone()
+            if duplicate is not None:
+                raise ValueError("A category with this name already exists.")
+            color_hex = str(payload.get("color_hex") or row["color_hex"]).strip()
+            conn.execute(
+                "UPDATE categories SET name = ?, color_hex = ? WHERE id = ?",
+                (name, color_hex, cat_id),
+            )
+            conn.commit()
+        return {
+            "id": cat_id,
+            "name": name,
+            "type": row["tx_type"],
+            "color_hex": color_hex,
+            "is_custom": True,
+        }
+
+    def delete_custom_category(
+        self, cat_id: str, reassign_to: str | None = None
+    ) -> dict[str, Any] | None:
+        """Delete a custom category, moving its transactions to `reassign_to`.
+
+        Returns None when the category does not exist. Built-in categories
+        cannot be deleted. If transactions use the category, `reassign_to`
+        must name a different category of the same type.
+        """
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT id, tx_type, is_custom FROM categories WHERE id = ?",
+                (cat_id,),
+            ).fetchone()
+            if row is None:
+                return None
+            if not row["is_custom"]:
+                raise ValueError("Built-in categories cannot be deleted.")
+            in_use = int(
+                conn.execute(
+                    "SELECT COUNT(*) AS cnt FROM transactions WHERE category_id = ?",
+                    (cat_id,),
+                ).fetchone()["cnt"]
+            )
+            if in_use:
+                if not reassign_to:
+                    raise ValueError(
+                        f"Choose a category to move {in_use} transaction(s) to."
+                    )
+                if reassign_to == cat_id:
+                    raise ValueError("Choose a different category to move transactions to.")
+                target = conn.execute(
+                    "SELECT tx_type FROM categories WHERE id = ?", (reassign_to,)
+                ).fetchone()
+                if target is None:
+                    raise ValueError("The chosen target category was not found.")
+                if target["tx_type"] != row["tx_type"]:
+                    raise ValueError(
+                        "The target category must be the same type (income or expense)."
+                    )
+                conn.execute(
+                    "UPDATE transactions SET category_id = ? WHERE category_id = ?",
+                    (reassign_to, cat_id),
+                )
+            conn.execute("DELETE FROM categories WHERE id = ?", (cat_id,))
+            conn.commit()
+        return {
+            "deleted": True,
+            "id": cat_id,
+            "moved_transactions": in_use,
+            "reassigned_to": reassign_to if in_use else None,
         }
 
     def _category_name_map(self) -> dict[str, str]:
@@ -1749,6 +1869,32 @@ def make_handler(repo: CashFlowRepository) -> type[BaseHTTPRequestHandler]:
                     self._send_json(HTTPStatus.OK, {"success": True, "message": "Signed out."})
                     return
 
+                if parsed.path in (
+                    "/api/auth/change-password",
+                    "/api/auth/delete-account",
+                ):
+                    account = repo.get_session_user(self._bearer_token())
+                    if account is None:
+                        self._send_json(
+                            HTTPStatus.UNAUTHORIZED,
+                            {"error": "Please sign in to continue."},
+                        )
+                        return
+                    if parsed.path == "/api/auth/change-password":
+                        result = repo.change_account_password(
+                            str(account["id"]),
+                            str(body.get("current_password", "")),
+                            str(body.get("new_password", "")),
+                            keep_token=self._bearer_token(),
+                        )
+                    else:
+                        result = repo.delete_account(
+                            str(account["id"]),
+                            str(body.get("password", "")),
+                        )
+                    self._send_json(HTTPStatus.OK, result)
+                    return
+
                 data_repo = self._require_auth()
                 if data_repo is None:
                     return
@@ -1957,6 +2103,21 @@ def make_handler(repo: CashFlowRepository) -> type[BaseHTTPRequestHandler]:
                 except ValueError as exc:
                     self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
                 return
+            if parsed.path.startswith("/api/categories/"):
+                cat_id = unquote(parsed.path.rsplit("/", 1)[-1])
+                try:
+                    body = self._read_json()
+                    if not isinstance(body, dict):
+                        raise ValueError("A valid JSON object is required.")
+                    updated_cat = data_repo.update_custom_category(cat_id, body)
+                except ValueError as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                    return
+                if updated_cat is None:
+                    self._send_json(HTTPStatus.NOT_FOUND, {"error": "Category not found"})
+                else:
+                    self._send_json(HTTPStatus.OK, updated_cat)
+                return
             if parsed.path.startswith("/api/transactions/"):
                 tx_id = parsed.path.rsplit("/", 1)[-1]
                 try:
@@ -1983,6 +2144,19 @@ def make_handler(repo: CashFlowRepository) -> type[BaseHTTPRequestHandler]:
             parsed = urlparse(self.path)
             data_repo = self._require_auth()
             if data_repo is None:
+                return
+            if parsed.path.startswith("/api/categories/"):
+                cat_id = unquote(parsed.path.rsplit("/", 1)[-1])
+                reassign_to = (parse_qs(parsed.query).get("reassign_to") or [""])[0] or None
+                try:
+                    removed = data_repo.delete_custom_category(cat_id, reassign_to)
+                except ValueError as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                    return
+                if removed is None:
+                    self._send_json(HTTPStatus.NOT_FOUND, {"error": "Category not found"})
+                else:
+                    self._send_json(HTTPStatus.OK, removed)
                 return
             if parsed.path.startswith("/api/transactions/"):
                 tx_id = parsed.path.rsplit("/", 1)[-1]

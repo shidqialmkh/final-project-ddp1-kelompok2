@@ -1698,6 +1698,60 @@ class CashFlowStore extends ChangeNotifier {
     }
   }
 
+  /// Changes the signed-in account's password.
+  /// Returns `null` on success, or a user-facing error message.
+  Future<String?> changePasswordWithPython({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    try {
+      final res = await _persistence.requestPythonJson(
+        'POST',
+        '/api/auth/change-password',
+        body: {
+          'current_password': currentPassword,
+          'new_password': newPassword,
+        },
+      );
+      if (res == null) {
+        return tr(
+          'PINOT could not reach the server. Please try again.',
+          'PINOT tidak dapat terhubung ke server. Silakan coba lagi.',
+        );
+      }
+      return null;
+    } on PythonApiException catch (e) {
+      return e.message;
+    }
+  }
+
+  /// Permanently deletes the signed-in account and all of its data on the
+  /// server, then clears everything stored on this device.
+  /// Returns `null` on success, or a user-facing error message.
+  Future<String?> deleteAccountWithPython({required String password}) async {
+    try {
+      final res = await _persistence.requestPythonJson(
+        'POST',
+        '/api/auth/delete-account',
+        body: {'password': password},
+      );
+      if (res == null) {
+        return tr(
+          'PINOT could not reach the server. Your account was not deleted.',
+          'PINOT tidak dapat terhubung ke server. Akunmu belum dihapus.',
+        );
+      }
+      final deletedAccountKey = _activeAccountKey;
+      _persistence.setSessionToken(null);
+      await _persistence.clearSnapshot();
+      await _persistence.clearPendingSyncOps(deletedAccountKey);
+      _resetAccountData();
+      return null;
+    } on PythonApiException catch (e) {
+      return e.message;
+    }
+  }
+
   /// Opens the platform file chooser to pick a receipt image or PDF.
   Future<Map<String, String>?> pickReceiptFile() {
     return _persistence.pickReceiptFile();
@@ -2100,6 +2154,103 @@ class CashFlowStore extends ChangeNotifier {
     );
     notifyListeners();
     return newCat;
+  }
+
+  int transactionCountForCategory(String categoryId) =>
+      _transactions.where((t) => t.categoryId == categoryId).length;
+
+  /// Renames a custom category. Returns `null` on success, or an error message.
+  String? renameCustomCategory(String id, String newName) {
+    final idx = _categories.indexWhere((c) => c.id == id && c.isCustom);
+    if (idx < 0) {
+      return tr('Category not found.', 'Kategori tidak ditemukan.');
+    }
+    final name = newName.trim();
+    if (name.isEmpty) {
+      return tr(
+        'Category name cannot be empty.',
+        'Nama kategori tidak boleh kosong.',
+      );
+    }
+    if (name.length > 40) {
+      return tr(
+        'Category name must be 40 characters or fewer.',
+        'Nama kategori maksimal 40 karakter.',
+      );
+    }
+    final old = _categories[idx];
+    final duplicate = _categories.any(
+      (c) =>
+          c.id != id &&
+          c.type == old.type &&
+          c.name.toLowerCase() == name.toLowerCase(),
+    );
+    if (duplicate) {
+      return tr(
+        'A category with this name already exists.',
+        'Kategori dengan nama ini sudah ada.',
+      );
+    }
+    _categories[idx] = PinotCategory(
+      id: old.id,
+      name: name,
+      type: old.type,
+      icon: old.icon,
+      color: old.color,
+      bgColor: old.bgColor,
+      isCustom: true,
+    );
+    _pythonAnalytics = null;
+    _enqueueAndSync(
+      'PUT',
+      '/api/categories/${Uri.encodeComponent(id)}',
+      body: {'name': name},
+      refreshAnalytics: true,
+    );
+    notifyListeners();
+    return null;
+  }
+
+  /// Deletes a custom category. If transactions use it, [moveToId] must be a
+  /// different category of the same type; those transactions are moved there.
+  /// Returns `null` on success, or an error message.
+  String? deleteCustomCategory(String id, {String? moveToId}) {
+    final idx = _categories.indexWhere((c) => c.id == id && c.isCustom);
+    if (idx < 0) {
+      return tr('Category not found.', 'Kategori tidak ditemukan.');
+    }
+    final category = _categories[idx];
+    final used = transactionCountForCategory(id);
+    if (used > 0) {
+      final targetIdx = moveToId == null
+          ? -1
+          : _categories.indexWhere((c) => c.id == moveToId);
+      if (targetIdx < 0 ||
+          moveToId == id ||
+          _categories[targetIdx].type != category.type) {
+        return tr(
+          'Choose another category of the same type to move your transactions to.',
+          'Pilih kategori lain dengan jenis yang sama untuk memindahkan transaksimu.',
+        );
+      }
+      for (var i = 0; i < _transactions.length; i++) {
+        if (_transactions[i].categoryId == id) {
+          _transactions[i] = _transactions[i].copyWith(categoryId: moveToId);
+        }
+      }
+    }
+    _categories.removeAt(idx);
+    _pythonAnalytics = null;
+    final query = used > 0
+        ? '?reassign_to=${Uri.encodeComponent(moveToId!)}'
+        : '';
+    _enqueueAndSync(
+      'DELETE',
+      '/api/categories/${Uri.encodeComponent(id)}$query',
+      refreshAnalytics: true,
+    );
+    notifyListeners();
+    return null;
   }
 
   void toggleAlertThreshold(int percent) {

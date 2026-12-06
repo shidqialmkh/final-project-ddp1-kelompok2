@@ -11,6 +11,7 @@ import 'cashflow_store.dart';
 import 'home_page.dart';
 import 'pinot_icons.dart';
 import 'pinot_logo.dart';
+import 'settings_account_tools.dart';
 import 'settings_information_page.dart';
 import 'transaction_sheets.dart';
 
@@ -683,6 +684,57 @@ String _profileInitials(String name) {
       .toUpperCase();
 }
 
+Future<void> _confirmSignOut(BuildContext context, CashFlowStore store) async {
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (ctx) {
+      final p = PinotPalette.of(ctx);
+      return AlertDialog(
+        backgroundColor: p.modalBg,
+        title: Text(
+          tr('Sign out?', 'Keluar dari akun?'),
+          style: GoogleFonts.plusJakartaSans(
+            fontWeight: FontWeight.w800,
+            color: p.textPrimary,
+          ),
+        ),
+        content: Text(
+          tr(
+            'You can sign back in anytime with your email and password.',
+            'Kamu dapat masuk kembali kapan saja dengan email dan kata sandimu.',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: Text(tr('Cancel', 'Batal')),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: PinotColors.expenseRed,
+            ),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text(tr('Sign Out', 'Keluar Akun')),
+          ),
+        ],
+      );
+    },
+  );
+  if (confirmed != true) return;
+  await store.logoutFromPython();
+  if (!context.mounted) return;
+  Navigator.of(context).popUntil((r) => r.isFirst);
+}
+
+Future<void> _startDeleteAccount(
+  BuildContext context,
+  CashFlowStore store,
+) async {
+  final deleted = await showDeleteAccountDialog(context, store: store);
+  if (!deleted || !context.mounted) return;
+  Navigator.of(context).popUntil((r) => r.isFirst);
+}
+
 Widget _settingsToggleRow({
   required PinotPalette palette,
   required IconData icon,
@@ -1098,6 +1150,92 @@ class _SettingPlaceholderView extends StatelessWidget {
                               borderRadius: BorderRadius.circular(11),
                             ),
                           ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 18),
+
+                Text(
+                  tr('Budget & Categories', 'Budget & Kategori'),
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    color: p.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Container(
+                  width: double.infinity,
+                  decoration: BoxDecoration(
+                    color: p.cardBg,
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(color: p.border),
+                  ),
+                  child: Column(
+                    children: [
+                      Material(
+                        color: Colors.transparent,
+                        child: ListTile(
+                          leading: Icon(
+                            Icons.account_balance_wallet_outlined,
+                            color: p.accent,
+                          ),
+                          title: Text(
+                            tr('Monthly Budget', 'Budget Bulanan'),
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: p.textPrimary,
+                            ),
+                          ),
+                          subtitle: Text(
+                            store.monthlyBudgetRp > 0
+                                ? formatRupiah(store.monthlyBudgetRp)
+                                : tr('Not set yet', 'Belum diatur'),
+                            style: GoogleFonts.instrumentSans(
+                              fontSize: 12,
+                              color: p.textSecondary,
+                            ),
+                          ),
+                          trailing: Icon(
+                            Icons.chevron_right_rounded,
+                            color: p.textSecondary,
+                          ),
+                          onTap: () =>
+                              showBudgetLimitDialog(context, store: store),
+                        ),
+                      ),
+                      Divider(height: 1, color: p.border),
+                      Material(
+                        color: Colors.transparent,
+                        child: ListTile(
+                          leading: Icon(Icons.category_outlined, color: p.accent),
+                          title: Text(
+                            tr('Manage Categories', 'Kelola Kategori'),
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: p.textPrimary,
+                            ),
+                          ),
+                          subtitle: Text(
+                            tr(
+                              '${store.categories.where((c) => c.isCustom).length} custom categories',
+                              '${store.categories.where((c) => c.isCustom).length} kategori buatan',
+                            ),
+                            style: GoogleFonts.instrumentSans(
+                              fontSize: 12,
+                              color: p.textSecondary,
+                            ),
+                          ),
+                          trailing: Icon(
+                            Icons.chevron_right_rounded,
+                            color: p.textSecondary,
+                          ),
+                          onTap: () =>
+                              showManageCategoriesSheet(context, store: store),
                         ),
                       ),
                     ],
@@ -1697,12 +1835,36 @@ class _SettingPlaceholderView extends StatelessWidget {
                       SizedBox(
                         width: double.infinity,
                         height: 44,
+                        child: OutlinedButton.icon(
+                          onPressed: () =>
+                              showChangePasswordDialog(context, store: store),
+                          icon: Icon(
+                            Icons.lock_reset_rounded,
+                            size: 16,
+                            color: p.accent,
+                          ),
+                          label: Text(
+                            tr('Change Password', 'Ubah Kata Sandi'),
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: p.accent,
+                            side: BorderSide(color: p.border),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(11),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      SizedBox(
+                        width: double.infinity,
+                        height: 44,
                         child: OutlinedButton(
-                          onPressed: () async {
-                            await store.logoutFromPython();
-                            if (!context.mounted) return;
-                            Navigator.of(context).popUntil((r) => r.isFirst);
-                          },
+                          onPressed: () => _confirmSignOut(context, store),
                           style: OutlinedButton.styleFrom(
                             foregroundColor: PinotColors.expenseRed,
                             side: const BorderSide(
@@ -1729,6 +1891,66 @@ class _SettingPlaceholderView extends StatelessWidget {
                                 ),
                               ),
                             ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+
+                // Danger Zone Card
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(20),
+                  decoration: BoxDecoration(
+                    color: p.cardBg,
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(
+                      color: PinotColors.expenseRed.withValues(alpha: 0.4),
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        tr('Danger Zone', 'Zona Berbahaya'),
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w800,
+                          color: p.expense,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        tr(
+                          'Deleting your account permanently removes your transactions, categories, goals and settings. This cannot be undone.',
+                          'Menghapus akun akan menghapus permanen transaksi, kategori, target, dan pengaturanmu. Tindakan ini tidak dapat dibatalkan.',
+                        ),
+                        style: GoogleFonts.instrumentSans(
+                          fontSize: 12,
+                          color: p.textSecondary,
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      SizedBox(
+                        width: double.infinity,
+                        height: 44,
+                        child: FilledButton.icon(
+                          onPressed: () => _startDeleteAccount(context, store),
+                          icon: const Icon(Icons.delete_forever_rounded, size: 18),
+                          label: Text(
+                            tr('Delete Account', 'Hapus Akun'),
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: PinotColors.expenseRed,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(11),
+                            ),
                           ),
                         ),
                       ),

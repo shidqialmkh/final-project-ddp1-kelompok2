@@ -219,10 +219,13 @@ Semua endpoint selain `/api/health` dan rute `/api/auth/*` (kecuali `/api/auth/l
 
 - `GET  /api/health`: Status server Python dan SQLite.
 - `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/logout`: Registrasi, masuk, dan cabut sesi bearer token.
+- `POST /api/auth/change-password`: Ubah sandi akun yang sedang masuk (memerlukan `current_password` dan `new_password`; sesi lain otomatis dicabut).
+- `POST /api/auth/delete-account`: Hapus akun beserta seluruh datanya secara permanen (memerlukan `password`).
 - `POST /api/auth/forgot-password`, `POST /api/auth/reset-password`: Endpoint pemulihan sandi. Secara default mengembalikan `recovery_available: false` karena pengiriman email belum tersedia. Mode kode lokal (`PINOT_DEMO_RECOVERY_CODES=1`) hanya untuk pengujian lokal terisolasi dan tidak diaktifkan pada penggunaan normal.
 - `GET  /api/bootstrap?year=2026&month=12&period=weekly`: Snapshot profil, preferensi, target tabungan, transaksi, kategori, dan analitik.
 - `GET/POST /api/profile`: Baca/ubah nama pengguna, budget, ambang batas alert, dan preferensi.
 - `GET/POST /api/categories`: Daftar dan tambah kategori kustom.
+- `PUT/DELETE /api/categories/<id>`: Ubah nama atau hapus kategori kustom. Jika kategori dipakai transaksi, `DELETE` memerlukan `?reassign_to=<id kategori lain bertipe sama>`.
 - `GET/POST /api/savings-goals`, `PUT/DELETE /api/savings-goals/<id>`, `POST /api/savings-goals/<id>/contribute`: CRUD target tabungan dan kontribusi saldo.
 - `GET/POST /api/transactions`, `PUT/DELETE /api/transactions/<id>`: Daftar, filter, pencarian, tambah, ubah, dan hapus transaksi.
 - `POST /api/budget`: Perbarui batas budget bulanan.
