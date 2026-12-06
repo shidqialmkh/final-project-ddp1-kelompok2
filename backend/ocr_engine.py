@@ -13,6 +13,7 @@ Cross-platform fallback: `tesseract` CLI + pure-Python PDF stream extraction.
 from __future__ import annotations
 
 import base64
+import os
 from pathlib import Path
 import platform
 import re
@@ -22,6 +23,49 @@ import tempfile
 
 MAX_RECEIPT_BYTES = 15 * 1024 * 1024  # 15 MB
 _MACOS_SWIFT_SCRIPT = Path(__file__).resolve().parent / "macos_ocr.swift"
+
+_WINDOWS_OCR_PS = r"""
+param([string]$ImagePath)
+Add-Type -AssemblyName System.Runtime.WindowsRuntime
+$null = [Windows.Storage.StorageFile, Windows.Storage, ContentType=WindowsRuntime]
+$null = [Windows.Graphics.Imaging.BitmapDecoder, Windows.Graphics.Imaging, ContentType=WindowsRuntime]
+$null = [Windows.Media.Ocr.OcrEngine, Windows.Foundation, ContentType=WindowsRuntime]
+$asTaskGeneric = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {
+    $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1'
+})[0]
+function Await($WinRtTask, $ResultType) {
+    $asTask = $asTaskGeneric.MakeGenericMethod($ResultType)
+    $netTask = $asTask.Invoke($null, @($WinRtTask))
+    $netTask.Wait(-1) | Out-Null
+    return $netTask.Result
+}
+$file = Await ([Windows.Storage.StorageFile]::GetFileFromPathAsync($ImagePath)) ([Windows.Storage.StorageFile])
+$stream = Await ($file.OpenAsync([Windows.Storage.FileAccessMode]::Read)) ([Windows.Storage.Streams.IRandomAccessStream])
+$decoder = Await ([Windows.Graphics.Imaging.BitmapDecoder]::CreateAsync($stream)) ([Windows.Graphics.Imaging.BitmapDecoder])
+$bitmap = Await ($decoder.GetSoftwareBitmapAsync()) ([Windows.Graphics.Imaging.SoftwareBitmap])
+$engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages()
+if ($null -eq $engine) { exit 2 }
+$result = Await ($engine.RecognizeAsync($bitmap)) ([Windows.Media.Ocr.OcrResult])
+foreach ($line in $result.Lines) {
+    Write-Output $line.Text
+}
+"""
+
+
+def _find_tesseract_binary() -> str | None:
+    found = shutil.which("tesseract")
+    if found:
+        return found
+    if platform.system() == "Windows":
+        candidates = [
+            Path(r"C:\Program Files\Tesseract-OCR\tesseract.exe"),
+            Path(r"C:\Program Files (x86)\Tesseract-OCR\tesseract.exe"),
+            Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "Tesseract-OCR" / "tesseract.exe",
+        ]
+        for candidate in candidates:
+            if candidate.is_file():
+                return str(candidate)
+    return None
 
 
 def _ensure_macos_ocr_binary() -> None:
@@ -108,8 +152,8 @@ def extract_text_from_receipt_bytes(
                     "Waktu pembacaan gambar habis. Coba ulangi dengan gambar yang lebih kecil."
                 ) from exc
 
-        # 2. Cross-platform Tesseract CLI fallback
-        tesseract_bin = shutil.which("tesseract")
+        # 2. Cross-platform Tesseract CLI (with Windows default-install auto-discovery)
+        tesseract_bin = _find_tesseract_binary()
         if tesseract_bin and suffix != ".pdf":
             try:
                 proc = subprocess.run(
@@ -124,11 +168,41 @@ def extract_text_from_receipt_bytes(
             except subprocess.TimeoutExpired:
                 pass
 
-        # 3. Pure-Python PDF text stream fallback
+        # 3. Windows 10/11 built-in native OCR via PowerShell (zero pip/install required)
+        if platform.system() == "Windows" and suffix != ".pdf":
+            ps_bin = shutil.which("powershell") or shutil.which("pwsh")
+            if ps_bin:
+                try:
+                    proc = subprocess.run(
+                        [
+                            ps_bin,
+                            "-NoProfile",
+                            "-NonInteractive",
+                            "-Command",
+                            _WINDOWS_OCR_PS,
+                            str(tmp_path),
+                        ],
+                        capture_output=True,
+                        text=True,
+                        timeout=25,
+                        check=False,
+                    )
+                    if proc.returncode == 0 and proc.stdout.strip():
+                        return proc.stdout.strip()
+                except subprocess.TimeoutExpired:
+                    pass
+
+        # 4. Pure-Python PDF text stream fallback
         if suffix == ".pdf":
             pdf_text = _extract_pdf_text_fallback(file_bytes)
             if pdf_text:
                 return pdf_text
+
+        if platform.system() != "Darwin" and not tesseract_bin:
+            raise ValueError(
+                "Mesin OCR belum aktif di perangkat ini. Di Windows/Linux, pasang Tesseract OCR "
+                "(winget install UB-Mannheim.TesseractOCR) atau gunakan Input Manual / Tempel Teks."
+            )
 
         raise ValueError(
             "Tidak dapat menemukan teks yang terbaca pada gambar/file bukti transaksi."
