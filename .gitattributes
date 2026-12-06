@@ -1,5 +1,7 @@
-# Exclude Flutter frontend and generated platform files from GitHub Linguist language bar
-frontend/** linguist-detectable=false
+# Focus GitHub Linguist language bar on the core Python backend engine
+frontend/** linguist-vendored
+frontend/pinot_app/lib/*.dart linguist-vendored
+frontend/pinot_app/test/*.dart linguist-vendored
 frontend/pinot_app/android/** linguist-generated=true
 frontend/pinot_app/ios/** linguist-generated=true
 frontend/pinot_app/macos/** linguist-generated=true
