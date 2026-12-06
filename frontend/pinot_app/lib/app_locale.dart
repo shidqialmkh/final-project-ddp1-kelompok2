@@ -63,6 +63,31 @@ class AppLocale extends ChangeNotifier {
 
   String monthYear(int year, int month) => '${monthShort(month)} $year';
 
+  String formatDate(DateTime date) {
+    final day = date.day.toString().padLeft(2, '0');
+    return '$day ${monthShort(date.month)} ${date.year}';
+  }
+
+  String healthGradeLabel(String grade) {
+    if (!isIndonesian) return grade;
+    return switch (grade.toLowerCase()) {
+      'excellent' => 'Sangat Baik',
+      'healthy' => 'Sehat',
+      'watchlist' => 'Perlu Perhatian',
+      'critical' => 'Kritis',
+      _ => grade,
+    };
+  }
+
+  String paymentMethodLabel(String method) {
+    if (!isIndonesian) return method;
+    return switch (method) {
+      'Bank Transfer' => 'Transfer Bank',
+      'Cash' => 'Tunai',
+      _ => method,
+    };
+  }
+
   String categoryLabel(String categoryId, String fallbackName) {
     if (!isIndonesian) return fallbackName;
     return switch (categoryId) {

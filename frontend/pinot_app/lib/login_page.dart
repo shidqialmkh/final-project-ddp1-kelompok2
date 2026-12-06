@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import 'app_locale.dart';
 import 'pinot_logo.dart';
 import 'forgot_password.dart';
 import 'cashflow_store.dart';
@@ -48,29 +49,32 @@ class _LoginPageState extends State<LoginPage> {
 
   @override
   Widget build(BuildContext context) {
-    final p = PinotPalette.of(context);
-    return Scaffold(
-      backgroundColor: p.scaffoldBg,
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
-            child: Column(
-              children: [
-                // BACK BUTTON
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: IconButton(
-                    onPressed: () {
-                      Navigator.pop(context);
-                    },
-                    icon: const Icon(
-                      Icons.arrow_back_ios_new_rounded,
-                      color: Color(0xFF0F172A),
-                      size: 21,
+    return ListenableBuilder(
+      listenable: AppLocale.instance,
+      builder: (context, _) {
+        final p = PinotPalette.of(context);
+        return Scaffold(
+          backgroundColor: p.scaffoldBg,
+          body: SafeArea(
+            child: Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+                child: Column(
+                  children: [
+                    // BACK BUTTON
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: IconButton(
+                        onPressed: () {
+                          Navigator.pop(context);
+                        },
+                        icon: Icon(
+                          Icons.arrow_back_ios_new_rounded,
+                          color: p.textPrimary,
+                          size: 21,
+                        ),
+                      ),
                     ),
-                  ),
-                ),
 
                 // LOGO
                 const PinotLogo(size: 43),
@@ -122,14 +126,17 @@ class _LoginPageState extends State<LoginPage> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         if (!isLogin) ...[
-                          _buildLabel('Full name'),
+                          _buildLabel(tr('Full name', 'Nama lengkap')),
                           _buildInput(
                             controller: fullNameController,
-                            hint: 'e.g. Nadia Kusuma',
+                            hint: tr('e.g. Nadia Kusuma', 'cth. Nadia Kusuma'),
                             icon: Icons.person_outline,
                             validator: (value) {
                               if (value == null || value.trim().isEmpty) {
-                                return 'Full name cannot be empty!';
+                                return tr(
+                                  'Full name cannot be empty',
+                                  'Nama lengkap wajib diisi',
+                                );
                               }
 
                               return null;
@@ -146,12 +153,18 @@ class _LoginPageState extends State<LoginPage> {
                           keyboardType: TextInputType.emailAddress,
                           validator: (value) {
                             if (value == null || value.trim().isEmpty) {
-                              return 'Email cannot be empty!';
+                              return tr(
+                                'Email cannot be empty',
+                                'Email wajib diisi',
+                              );
                             }
 
                             if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
                                 .hasMatch(value.trim())) {
-                              return 'Please enter a valid email address';
+                              return tr(
+                                'Please enter a valid email address',
+                                'Masukkan alamat email yang valid',
+                              );
                             }
 
                             return null;
@@ -164,7 +177,9 @@ class _LoginPageState extends State<LoginPage> {
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             _buildLabel(
-                              isLogin ? 'Password' : 'Create password',
+                              isLogin
+                                  ? tr('Password', 'Kata sandi')
+                                  : tr('Create password', 'Buat kata sandi'),
                             ),
                             if (isLogin)
                               GestureDetector(
@@ -178,9 +193,9 @@ class _LoginPageState extends State<LoginPage> {
                                   );
                                 },
                                 child: Text(
-                                  'Forgot password?',
+                                  tr('Forgot password?', 'Lupa kata sandi?'),
                                   style: GoogleFonts.instrumentSans(
-                                    color: primary,
+                                    color: p.accent,
                                     fontSize: 11,
                                     fontWeight: FontWeight.w600,
                                   ),
@@ -192,16 +207,28 @@ class _LoginPageState extends State<LoginPage> {
                         _buildInput(
                           controller: passwordController,
                           hint: isLogin
-                              ? 'Enter your password'
-                              : 'Minimum 8 characters',
+                              ? tr(
+                                  'Enter your password',
+                                  'Masukkan kata sandi',
+                                )
+                              : tr(
+                                  'Minimum 8 characters',
+                                  'Minimal 8 karakter',
+                                ),
                           icon: Icons.lock_outline,
                           validator: (value) {
                             if (value == null || value.isEmpty) {
-                              return 'Password cannot be empty!';
+                              return tr(
+                                'Password cannot be empty',
+                                'Kata sandi wajib diisi',
+                              );
                             }
 
                             if (value.length < 8) {
-                              return 'Password must be at least 8 characters';
+                              return tr(
+                                'Password must be at least 8 characters',
+                                'Kata sandi minimal 8 karakter',
+                              );
                             }
 
                             return null;
@@ -218,7 +245,7 @@ class _LoginPageState extends State<LoginPage> {
                                   ? Icons.visibility_off_outlined
                                   : Icons.visibility_outlined,
                               size: 19,
-                              color: const Color(0xFF6F778E),
+                              color: p.textSecondary,
                             ),
                           ),
                         ),
@@ -226,29 +253,43 @@ class _LoginPageState extends State<LoginPage> {
                         if (!isLogin) ...[
                           const SizedBox(height: 8),
                           Text(
-                            'Use at least 8 characters for your password.',
+                            tr(
+                              'Use at least 8 characters for your password.',
+                              'Gunakan minimal 8 karakter untuk kata sandi.',
+                            ),
                             style: GoogleFonts.instrumentSans(
                               fontSize: 10,
-                              color: const Color(0xFF6F778E),
+                              color: p.textSecondary,
                             ),
                           ),
                         ],
                         if (!isLogin) ...[
                           const SizedBox(height: 17),
 
-                          _buildLabel('Confirm password'),
+                          _buildLabel(
+                            tr('Confirm password', 'Konfirmasi kata sandi'),
+                          ),
                           _buildInput(
                             controller: confirmPasswordController,
-                            hint: 'Re-enter your password',
+                            hint: tr(
+                              'Re-enter your password',
+                              'Ulangi kata sandi',
+                            ),
                             icon: Icons.lock_outline,
                             obscureText: obscurePassword,
                             validator: (value) {
                               if (value == null || value.isEmpty) {
-                                return 'Please confirm your password';
+                                return tr(
+                                  'Please confirm your password',
+                                  'Konfirmasi kata sandi wajib diisi',
+                                );
                               }
 
                               if (value != passwordController.text) {
-                                return 'Passwords do not match';
+                                return tr(
+                                  'Passwords do not match',
+                                  'Kata sandi tidak cocok',
+                                );
                               }
 
                               return null;
@@ -324,7 +365,7 @@ class _LoginPageState extends State<LoginPage> {
                                       ),
                                       const SizedBox(width: 10),
                                       Text(
-                                        'Verifying...',
+                                        tr('Verifying...', 'Memverifikasi...'),
                                         style: GoogleFonts.plusJakartaSans(
                                           fontSize: 13,
                                           fontWeight: FontWeight.w700,
@@ -333,7 +374,9 @@ class _LoginPageState extends State<LoginPage> {
                                     ],
                                   )
                                 : Text(
-                                    isLogin ? 'Sign In' : 'Create Account',
+                                    isLogin
+                                        ? tr('Sign In', 'Masuk')
+                                        : tr('Create Account', 'Buat Akun'),
                                     style: GoogleFonts.plusJakartaSans(
                                       fontSize: 13,
                                       fontWeight: FontWeight.w700,
@@ -351,11 +394,14 @@ class _LoginPageState extends State<LoginPage> {
                 const SizedBox(height: 18),
 
                 Text(
-                  'Protected by end-to-end receipt encryption.',
+                  tr(
+                    'Passwords are stored locally as PBKDF2-SHA256 hashes in SQLite.',
+                    'Kata sandi disimpan lokal sebagai hash PBKDF2-SHA256 di SQLite.',
+                  ),
                   textAlign: TextAlign.center,
                   style: GoogleFonts.instrumentSans(
                     fontSize: 10,
-                    color: const Color(0xFF6F778E),
+                    color: p.textSecondary,
                   ),
                 ),
               ],
@@ -363,6 +409,8 @@ class _LoginPageState extends State<LoginPage> {
           ),
         ),
       ),
+        );
+      },
     );
   }
 

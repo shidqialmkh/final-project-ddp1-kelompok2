@@ -31,6 +31,66 @@ class PinotPersistenceAdapter {
 
   void setSessionToken(String? token) => _sessionToken = token;
 
+  String _sanitizeAccountKey(String accountKey) {
+    final normalized = accountKey.trim().toLowerCase();
+    final safe = normalized.replaceAll(RegExp(r'[^a-z0-9._-]'), '_');
+    return safe.isEmpty ? 'default' : safe;
+  }
+
+  File _pendingSyncFile(String accountKey) {
+    final home =
+        Platform.environment['HOME'] ?? Platform.environment['USERPROFILE'];
+    final baseDir = (home != null && home.isNotEmpty)
+        ? '$home${Platform.pathSeparator}.pinot'
+        : Directory.systemTemp.path;
+    final key = _sanitizeAccountKey(accountKey);
+    return File('$baseDir${Platform.pathSeparator}pending_sync_$key.json');
+  }
+
+  Future<List<Map<String, dynamic>>> loadPendingSyncOps(
+    String accountKey,
+  ) async {
+    if (_isRunningFlutterTest) return const [];
+    try {
+      final file = _pendingSyncFile(accountKey);
+      if (!await file.exists()) return const [];
+      final raw = await file.readAsString();
+      if (raw.trim().isEmpty) return const [];
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return const [];
+      return decoded
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<void> savePendingSyncOps(
+    String accountKey,
+    List<Map<String, dynamic>> ops,
+  ) async {
+    if (_isRunningFlutterTest) return;
+    try {
+      final file = _pendingSyncFile(accountKey);
+      if (ops.isEmpty) {
+        if (await file.exists()) await file.delete();
+        return;
+      }
+      await file.parent.create(recursive: true);
+      await file.writeAsString(jsonEncode(ops), flush: true);
+    } catch (_) {}
+  }
+
+  Future<void> clearPendingSyncOps(String accountKey) async {
+    if (_isRunningFlutterTest) return;
+    try {
+      final file = _pendingSyncFile(accountKey);
+      if (await file.exists()) await file.delete();
+    } catch (_) {}
+  }
+
   Future<void> clearSnapshot() async {
     try {
       if (await _cacheFile.exists()) await _cacheFile.delete();

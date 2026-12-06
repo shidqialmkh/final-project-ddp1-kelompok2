@@ -192,12 +192,24 @@ class _MainShellState extends State<MainShell> {
 
   Widget _buildSyncStatusBanner(BuildContext context, PinotPalette p) {
     final pending = _store.pendingSyncCount;
-    final message =
+    final failed = _store.failedSyncCount;
+    final status = _store.syncStatus;
+    final isFailed = status == SyncStatus.failed;
+    final bgColor = isFailed ? p.expenseSoftBg : p.warningSoftBg;
+    final accentColor = isFailed ? p.expense : p.warning;
+    final statusBadge = _store.syncStatusLabel;
+
+    final detail =
         _store.lastSyncError ??
-        tr(
-          '$pending change(s) waiting to sync with Python server.',
-          '$pending perubahan menunggu sinkronisasi ke server Python.',
-        );
+        (isFailed
+            ? tr(
+                '$failed change(s) failed to send. Tap Retry to try again.',
+                '$failed perubahan gagal dikirim. Ketuk Coba Lagi untuk mencoba ulang.',
+              )
+            : tr(
+                '$pending change(s) waiting to sync with Python server.',
+                '$pending perubahan menunggu dikirim ke server Python.',
+              ));
 
     return SafeArea(
       bottom: false,
@@ -205,29 +217,45 @@ class _MainShellState extends State<MainShell> {
         width: double.infinity,
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
         decoration: BoxDecoration(
-          color: p.warningSoftBg,
+          color: bgColor,
           border: Border(
-            bottom: BorderSide(color: p.warning.withValues(alpha: 0.45)),
+            bottom: BorderSide(color: accentColor.withValues(alpha: 0.45)),
           ),
         ),
         child: Row(
           children: [
             Icon(
-              Icons.cloud_off_rounded,
+              isFailed ? Icons.error_outline_rounded : Icons.cloud_off_rounded,
               size: 17,
-              color: p.warning,
+              color: accentColor,
             ),
             const SizedBox(width: 9),
             Expanded(
-              child: Text(
-                pending > 0 ? '($pending) $message' : message,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: GoogleFonts.instrumentSans(
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w600,
-                  color: p.textPrimary,
-                ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    pending > 0 ? '$statusBadge ($pending)' : statusBadge,
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                      color: isFailed
+                          ? (p.isDark ? p.expense : PinotColors.expenseDark)
+                          : (p.isDark ? p.warning : PinotColors.warningDark),
+                    ),
+                  ),
+                  Text(
+                    detail,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.instrumentSans(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w500,
+                      color: p.textPrimary,
+                    ),
+                  ),
+                ],
               ),
             ),
             const SizedBox(width: 8),
@@ -257,7 +285,21 @@ class _MainShellState extends State<MainShell> {
                       ),
                     ),
             ),
-            if (pending == 0)
+            if (failed > 0)
+              IconButton(
+                tooltip: tr('Discard failed change', 'Buang perubahan gagal'),
+                onPressed: _store.isSyncing
+                    ? null
+                    : () => unawaited(_store.discardFailedSyncOp()),
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                icon: Icon(
+                  Icons.delete_outline_rounded,
+                  size: 16,
+                  color: p.textSecondary,
+                ),
+              )
+            else if (pending == 0)
               IconButton(
                 onPressed: _store.clearSyncError,
                 padding: EdgeInsets.zero,
@@ -827,6 +869,65 @@ class _SettingPlaceholderView extends StatelessWidget {
                       fontSize: 12,
                       color: p.textSecondary,
                     ),
+                  ),
+                  const SizedBox(height: 12),
+                  Builder(
+                    builder: (context) {
+                      final status = store.syncStatus;
+                      final badgeColor = switch (status) {
+                        SyncStatus.synced => p.income,
+                        SyncStatus.syncing => p.accent,
+                        SyncStatus.pending => p.warning,
+                        SyncStatus.failed => p.expense,
+                      };
+                      final badgeBg = switch (status) {
+                        SyncStatus.synced => p.incomeSoftBg,
+                        SyncStatus.syncing => p.accentSoftBg,
+                        SyncStatus.pending => p.warningSoftBg,
+                        SyncStatus.failed => p.expenseSoftBg,
+                      };
+                      final badgeIcon = switch (status) {
+                        SyncStatus.synced => Icons.cloud_done_rounded,
+                        SyncStatus.syncing => Icons.sync_rounded,
+                        SyncStatus.pending => Icons.schedule_rounded,
+                        SyncStatus.failed => Icons.error_outline_rounded,
+                      };
+                      return Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: badgeBg,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(badgeIcon, size: 14, color: badgeColor),
+                            const SizedBox(width: 6),
+                            Text(
+                              store.pendingSyncCount > 0
+                                  ? '${store.syncStatusLabel} (${store.pendingSyncCount})'
+                                  : store.syncStatusLabel,
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                                color: status == SyncStatus.synced
+                                    ? (p.isDark
+                                          ? p.income
+                                          : PinotColors.incomeDark)
+                                    : (status == SyncStatus.failed
+                                          ? (p.isDark
+                                                ? p.expense
+                                                : PinotColors.expenseDark)
+                                          : p.textPrimary),
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
                   ),
                   const SizedBox(height: 18),
                   SizedBox(

@@ -170,7 +170,9 @@ class _TransactionFormSheetState extends State<_TransactionFormSheet> {
                 borderRadius: BorderRadius.circular(18),
               ),
               title: Text(
-                'New ${_type == TransactionType.expense ? 'Expense' : 'Income'} Category',
+                _type == TransactionType.expense
+                    ? tr('New Expense Category', 'Kategori Pengeluaran Baru')
+                    : tr('New Income Category', 'Kategori Pemasukan Baru'),
                 style: GoogleFonts.plusJakartaSans(
                   fontSize: 16,
                   fontWeight: FontWeight.w700,
@@ -185,7 +187,10 @@ class _TransactionFormSheetState extends State<_TransactionFormSheet> {
                     controller: nameCtrl,
                     autofocus: true,
                     decoration: InputDecoration(
-                      hintText: 'e.g. Books, Laundry, Gift',
+                      hintText: tr(
+                        'e.g. Books, Laundry, Gift',
+                        'cth. Buku, Laundry, Hadiah',
+                      ),
                       hintStyle: GoogleFonts.instrumentSans(fontSize: 13),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(10),
@@ -194,7 +199,7 @@ class _TransactionFormSheetState extends State<_TransactionFormSheet> {
                   ),
                   const SizedBox(height: 14),
                   Text(
-                    'Badge Color',
+                    tr('Badge Color', 'Warna Lencana'),
                     style: GoogleFonts.plusJakartaSans(
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
@@ -239,7 +244,7 @@ class _TransactionFormSheetState extends State<_TransactionFormSheet> {
               actions: [
                 TextButton(
                   onPressed: () => Navigator.pop(ctx),
-                  child: const Text('Cancel'),
+                  child: Text(tr('Cancel', 'Batal')),
                 ),
                 ElevatedButton(
                   onPressed: () {
@@ -256,7 +261,7 @@ class _TransactionFormSheetState extends State<_TransactionFormSheet> {
                     backgroundColor: PinotColors.primary,
                     foregroundColor: Colors.white,
                   ),
-                  child: const Text('Add'),
+                  child: Text(tr('Add', 'Tambah')),
                 ),
               ],
             );
@@ -299,14 +304,19 @@ class _TransactionFormSheetState extends State<_TransactionFormSheet> {
     }
 
     Navigator.pop(context);
+    final cat = widget.store.getCategoryById(_selectedCategoryId);
+    final catLabel = AppLocale.instance.categoryLabel(cat.id, cat.name);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         behavior: SnackBarBehavior.floating,
         backgroundColor: PinotColors.darkNavy,
         content: Text(
           widget.existing != null
-              ? 'Transaction updated!'
-              : 'Saved ${formatRupiah(parsedAmount, type: _type)} to ${widget.store.getCategoryById(_selectedCategoryId).name}',
+              ? tr('Transaction updated!', 'Transaksi berhasil diperbarui!')
+              : tr(
+                  'Saved ${formatRupiah(parsedAmount, type: _type)} to $catLabel',
+                  'Tersimpan ${formatRupiah(parsedAmount, type: _type)} ke $catLabel',
+                ),
           style: GoogleFonts.instrumentSans(fontSize: 13),
         ),
       ),
@@ -318,8 +328,7 @@ class _TransactionFormSheetState extends State<_TransactionFormSheet> {
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
     final categories = widget.store.categoriesByType(_type);
     final p = PinotPalette.of(context);
-    final dateLabel =
-        '${_selectedDate.day.toString().padLeft(2, '0')}/${_selectedDate.month.toString().padLeft(2, '0')}/${_selectedDate.year}';
+    final dateLabel = AppLocale.instance.formatDate(_selectedDate);
 
     return Container(
       padding: EdgeInsets.fromLTRB(20, 14, 20, bottomInset + 22),
@@ -419,14 +428,14 @@ class _TransactionFormSheetState extends State<_TransactionFormSheet> {
                 child: Row(
                   children: [
                     _buildTypeOption(
-                      label: 'Expense',
+                      label: tr('Expense', 'Pengeluaran'),
                       vIcon: PinotVectorIcon.arrowUpRight,
                       selected: _type == TransactionType.expense,
                       activeColor: PinotColors.primary,
                       onTap: () => _switchType(TransactionType.expense),
                     ),
                     _buildTypeOption(
-                      label: 'Income',
+                      label: tr('Income', 'Pemasukan'),
                       vIcon: PinotVectorIcon.arrowDownLeft,
                       selected: _type == TransactionType.income,
                       activeColor: PinotColors.incomeGreen,
@@ -439,8 +448,8 @@ class _TransactionFormSheetState extends State<_TransactionFormSheet> {
 
               _fieldLabel(
                 _type == TransactionType.expense
-                    ? 'Merchant / Expense Title'
-                    : 'Income Source',
+                    ? tr('Merchant / Expense Title', 'Merchant / Nama Pengeluaran')
+                    : tr('Income Source', 'Sumber Pemasukan'),
               ),
               TextFormField(
                 controller: _titleCtrl,
@@ -450,20 +459,26 @@ class _TransactionFormSheetState extends State<_TransactionFormSheet> {
                 ),
                 validator: (val) {
                   if (val == null || val.trim().isEmpty) {
-                    return 'Title cannot be empty';
+                    return tr('Title cannot be empty', 'Judul tidak boleh kosong');
                   }
                   return null;
                 },
                 decoration: _inputDecoration(
                   hint: _type == TransactionType.expense
-                      ? 'e.g. Kopi Kenangan, MRT Jakarta'
-                      : 'e.g. Monthly Allowance, Freelance',
+                      ? tr(
+                          'e.g. Kopi Kenangan, MRT Jakarta',
+                          'cth. Kopi Kenangan, MRT Jakarta',
+                        )
+                      : tr(
+                          'e.g. Monthly Allowance, Freelance',
+                          'cth. Uang Saku Bulanan, Freelance',
+                        ),
                   vIcon: PinotVectorIcon.shoppingBag,
                 ),
               ),
               const SizedBox(height: 14),
 
-              _fieldLabel('Amount (IDR)'),
+              _fieldLabel(tr('Amount (IDR)', 'Nominal (Rp)')),
               TextFormField(
                 controller: _amountCtrl,
                 keyboardType: TextInputType.number,
@@ -477,7 +492,10 @@ class _TransactionFormSheetState extends State<_TransactionFormSheet> {
                   final digits = (val ?? '').replaceAll(RegExp(r'[^0-9]'), '');
                   final parsed = int.tryParse(digits) ?? 0;
                   if (parsed <= 0) {
-                    return 'Enter a valid Rupiah amount greater than 0';
+                    return tr(
+                      'Enter a valid Rupiah amount greater than 0',
+                      'Masukkan nominal Rupiah yang valid (> 0)',
+                    );
                   }
                   return null;
                 },
@@ -524,7 +542,7 @@ class _TransactionFormSheetState extends State<_TransactionFormSheet> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  _fieldLabel('Category'),
+                  _fieldLabel(tr('Category', 'Kategori')),
                   GestureDetector(
                     onTap: _openNewCategoryDialog,
                     child: Padding(
@@ -539,7 +557,7 @@ class _TransactionFormSheetState extends State<_TransactionFormSheet> {
                           ),
                           const SizedBox(width: 4),
                           Text(
-                            'Custom Category',
+                            tr('Custom Category', 'Kategori Kustom'),
                             style: GoogleFonts.plusJakartaSans(
                               fontSize: 11,
                               fontWeight: FontWeight.w700,
@@ -582,7 +600,7 @@ class _TransactionFormSheetState extends State<_TransactionFormSheet> {
                           ),
                           const SizedBox(width: 6),
                           Text(
-                            cat.name,
+                            AppLocale.instance.categoryLabel(cat.id, cat.name),
                             style: GoogleFonts.instrumentSans(
                               fontSize: 12,
                               fontWeight: isSelected
@@ -605,7 +623,7 @@ class _TransactionFormSheetState extends State<_TransactionFormSheet> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        _fieldLabel('Date'),
+                        _fieldLabel(tr('Date', 'Tanggal')),
                         InkWell(
                           onTap: _pickDate,
                           borderRadius: BorderRadius.circular(11),
@@ -647,7 +665,7 @@ class _TransactionFormSheetState extends State<_TransactionFormSheet> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        _fieldLabel('Method'),
+                        _fieldLabel(tr('Method', 'Metode')),
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 10),
                           decoration: BoxDecoration(
@@ -668,7 +686,10 @@ class _TransactionFormSheetState extends State<_TransactionFormSheet> {
                                   .map(
                                     (m) => DropdownMenuItem(
                                       value: m,
-                                      child: Text(m),
+                                      child: Text(
+                                        AppLocale.instance
+                                            .paymentMethodLabel(m),
+                                      ),
                                     ),
                                   )
                                   .toList(),
@@ -687,7 +708,7 @@ class _TransactionFormSheetState extends State<_TransactionFormSheet> {
               ),
               const SizedBox(height: 14),
 
-              _fieldLabel('Note (Optional)'),
+              _fieldLabel(tr('Note (Optional)', 'Catatan (Opsional)')),
               TextFormField(
                 controller: _noteCtrl,
                 maxLines: 2,
@@ -696,7 +717,10 @@ class _TransactionFormSheetState extends State<_TransactionFormSheet> {
                   color: PinotColors.darkNavy,
                 ),
                 decoration: _inputDecoration(
-                  hint: 'Add a short note or receipt detail...',
+                  hint: tr(
+                    'Add a short note or receipt detail...',
+                    'Tambahkan catatan singkat atau detail struk...',
+                  ),
                   vIcon: PinotVectorIcon.editPen,
                 ),
               ),
@@ -719,10 +743,10 @@ class _TransactionFormSheetState extends State<_TransactionFormSheet> {
                   ),
                   child: Text(
                     widget.existing != null
-                        ? 'Save Changes'
+                        ? tr('Save Changes', 'Simpan Perubahan')
                         : (_type == TransactionType.income
-                              ? 'Save Income'
-                              : 'Save Expense'),
+                              ? tr('Save Income', 'Simpan Pemasukan')
+                              : tr('Save Expense', 'Simpan Pengeluaran')),
                     style: GoogleFonts.plusJakartaSans(
                       fontSize: 14,
                       fontWeight: FontWeight.w700,
@@ -873,8 +897,11 @@ Future<void> showQrisScannerSheet(
   ];
 
   final rawCtrl = TextEditingController();
-  bool autoSaveToExpense = true;
+  final draftTitleCtrl = TextEditingController();
+  final draftAmountCtrl = TextEditingController();
+  bool autoSaveToExpense = false;
   bool isScanningFile = false;
+  bool openManualAfterClose = false;
   String? scanError;
   String? uploadedFileName;
   Uint8List? previewImageBytes;
@@ -897,7 +924,15 @@ Future<void> showQrisScannerSheet(
                 if (picked == null) return;
                 final fileName = picked['filename'] ?? 'receipt.png';
                 final b64 = picked['base64'] ?? '';
-                if (b64.isEmpty) return;
+                if (b64.isEmpty) {
+                  setSheetState(() {
+                    scanError = tr(
+                      'Selected file is empty. Try another image/PDF or enter the transaction manually.',
+                      'File yang dipilih kosong. Coba gambar/PDF lain atau masukkan transaksi secara manual.',
+                    );
+                  });
+                  return;
+                }
 
                 Uint8List? decodedImg;
                 if (!fileName.toLowerCase().endsWith('.pdf')) {
@@ -930,23 +965,38 @@ Future<void> showQrisScannerSheet(
 
                   if (res['saved_transaction'] != null) {
                     final savedTitle =
-                        (draft['title'] ?? 'Bukti Transaksi').toString();
+                        (draft['title'] ?? tr('Receipt', 'Bukti Transaksi'))
+                            .toString();
                     final savedAmount =
                         (draft['amount_rp'] as num?)?.toInt() ?? 0;
-                    final catName = store.getCategoryById(detectedCatId).name;
+                    final cat = store.getCategoryById(detectedCatId);
+                    final catName = AppLocale.instance.categoryLabel(
+                      cat.id,
+                      cat.name,
+                    );
                     Navigator.pop(ctx);
                     if (context.mounted) {
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
                           backgroundColor: PinotColors.incomeDark,
                           content: Text(
-                            'Otomatis masuk $catName: $savedTitle · -${formatRupiah(savedAmount)}',
+                            tr(
+                              'Auto-logged to $catName: $savedTitle · -${formatRupiah(savedAmount)}',
+                              'Otomatis masuk $catName: $savedTitle · -${formatRupiah(savedAmount)}',
+                            ),
                           ),
                         ),
                       );
                     }
                     return;
                   }
+
+                  draftTitleCtrl.text =
+                      (draft['title'] ?? '').toString().trim();
+                  final detectedAmt =
+                      (draft['amount_rp'] as num?)?.toInt() ?? 0;
+                  draftAmountCtrl.text =
+                      detectedAmt > 0 ? detectedAmt.toString() : '';
 
                   setSheetState(() {
                     isScanningFile = false;
@@ -957,14 +1007,18 @@ Future<void> showQrisScannerSheet(
                   if (!ctx.mounted) return;
                   setSheetState(() {
                     isScanningFile = false;
+                    scannedDraft = null;
                     scanError = e.message;
                   });
                 } catch (_) {
                   if (!ctx.mounted) return;
                   setSheetState(() {
                     isScanningFile = false;
-                    scanError =
-                        'Gagal membaca struk/bukti transaksi. Pastikan teks pada gambar terlihat jelas.';
+                    scannedDraft = null;
+                    scanError = tr(
+                      'Could not read receipt text. Ensure the image is clear or enter the transaction manually.',
+                      'Gagal membaca teks struk/bukti transaksi. Pastikan gambar terlihat jelas atau masukkan transaksi secara manual.',
+                    );
                   });
                 }
               }
@@ -1224,12 +1278,62 @@ Future<void> showQrisScannerSheet(
                               ),
                             if (scanError != null) ...[
                               const SizedBox(height: 10),
-                              Text(
-                                scanError!,
-                                style: GoogleFonts.instrumentSans(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w600,
-                                  color: PinotColors.expenseDark,
+                              Container(
+                                width: double.infinity,
+                                padding: const EdgeInsets.all(10),
+                                decoration: BoxDecoration(
+                                  color: p.expenseSoftBg,
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(
+                                    color: p.expense.withValues(alpha: 0.4),
+                                  ),
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      scanError!,
+                                      style: GoogleFonts.instrumentSans(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: p.isDark
+                                            ? p.expense
+                                            : PinotColors.expenseDark,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 8),
+                                    Align(
+                                      alignment: Alignment.centerRight,
+                                      child: TextButton.icon(
+                                        onPressed: () {
+                                          openManualAfterClose = true;
+                                          Navigator.pop(ctx);
+                                        },
+                                        style: TextButton.styleFrom(
+                                          foregroundColor: p.accent,
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 10,
+                                            vertical: 4,
+                                          ),
+                                          minimumSize: const Size(0, 30),
+                                        ),
+                                        icon: const Icon(
+                                          Icons.edit_note_rounded,
+                                          size: 16,
+                                        ),
+                                        label: Text(
+                                          tr(
+                                            'Enter Manually',
+                                            'Input Manual',
+                                          ),
+                                          style: GoogleFonts.plusJakartaSans(
+                                            fontSize: 11.5,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
                             ],
@@ -1238,11 +1342,9 @@ Future<void> showQrisScannerSheet(
                               Container(
                                 padding: const EdgeInsets.all(12),
                                 decoration: BoxDecoration(
-                                  color: Colors.white,
+                                  color: p.cardBg,
                                   borderRadius: BorderRadius.circular(12),
-                                  border: Border.all(
-                                    color: PinotColors.cardBorder,
-                                  ),
+                                  border: Border.all(color: p.border),
                                 ),
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -1269,55 +1371,121 @@ Future<void> showQrisScannerSheet(
                                                 CrossAxisAlignment.start,
                                             children: [
                                               Text(
-                                                (scannedDraft!['title'] ??
-                                                        'Bukti Transaksi')
-                                                    .toString(),
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
+                                                tr(
+                                                  'Review & Correct OCR Result',
+                                                  'Tinjau & Koreksi Hasil OCR',
+                                                ),
                                                 style:
                                                     GoogleFonts.plusJakartaSans(
-                                                      fontSize: 13,
+                                                      fontSize: 12,
                                                       fontWeight:
                                                           FontWeight.w800,
-                                                      color:
-                                                          PinotColors.darkNavy,
+                                                      color: p.textPrimary,
                                                     ),
                                               ),
                                               Text(
-                                                '${scannedDraft!['payment_method'] ?? 'QRIS'} · ${uploadedFileName ?? ''}',
+                                                '${AppLocale.instance.paymentMethodLabel((scannedDraft!['payment_method'] ?? 'QRIS').toString())} · ${uploadedFileName ?? ''}',
                                                 maxLines: 1,
                                                 overflow: TextOverflow.ellipsis,
                                                 style:
                                                     GoogleFonts.instrumentSans(
                                                       fontSize: 10.5,
-                                                      color:
-                                                          PinotColors.slateText,
+                                                      color: p.textSecondary,
                                                     ),
                                               ),
                                             ],
-                                          ),
-                                        ),
-                                        Text(
-                                          formatRupiah(
-                                            (scannedDraft!['amount_rp'] as num?)
-                                                    ?.toInt() ??
-                                                0,
-                                          ),
-                                          style: GoogleFonts.sourceCodePro(
-                                            fontSize: 12.5,
-                                            fontWeight: FontWeight.w800,
-                                            color: PinotColors.expenseDark,
                                           ),
                                         ),
                                       ],
                                     ),
                                     const SizedBox(height: 10),
                                     Text(
-                                      'Kategori (klik jika ingin ubah):',
+                                      tr('Merchant / Title', 'Merchant / Judul'),
                                       style: GoogleFonts.plusJakartaSans(
                                         fontSize: 10.5,
                                         fontWeight: FontWeight.w700,
-                                        color: PinotColors.slateText,
+                                        color: p.textSecondary,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    TextField(
+                                      controller: draftTitleCtrl,
+                                      style: GoogleFonts.instrumentSans(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: p.textPrimary,
+                                      ),
+                                      decoration: InputDecoration(
+                                        isDense: true,
+                                        filled: true,
+                                        fillColor: p.nestedBg,
+                                        hintText: tr(
+                                          'Enter merchant name',
+                                          'Masukkan nama merchant',
+                                        ),
+                                        contentPadding:
+                                            const EdgeInsets.symmetric(
+                                              horizontal: 10,
+                                              vertical: 9,
+                                            ),
+                                        border: OutlineInputBorder(
+                                          borderRadius:
+                                              BorderRadius.circular(9),
+                                          borderSide:
+                                              BorderSide(color: p.border),
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 8),
+                                    Text(
+                                      tr('Amount (IDR)', 'Nominal (Rp)'),
+                                      style: GoogleFonts.plusJakartaSans(
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: p.textSecondary,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    TextField(
+                                      controller: draftAmountCtrl,
+                                      keyboardType: TextInputType.number,
+                                      inputFormatters: [
+                                        FilteringTextInputFormatter.digitsOnly,
+                                      ],
+                                      style: GoogleFonts.sourceCodePro(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w700,
+                                        color: p.textPrimary,
+                                      ),
+                                      decoration: InputDecoration(
+                                        isDense: true,
+                                        prefixText: 'Rp ',
+                                        filled: true,
+                                        fillColor: p.nestedBg,
+                                        hintText: '25000',
+                                        contentPadding:
+                                            const EdgeInsets.symmetric(
+                                              horizontal: 10,
+                                              vertical: 9,
+                                            ),
+                                        border: OutlineInputBorder(
+                                          borderRadius:
+                                              BorderRadius.circular(9),
+                                          borderSide:
+                                              BorderSide(color: p.border),
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 10),
+                                    Text(
+                                      tr(
+                                        'Category (tap to change):',
+                                        'Kategori (ketuk untuk ubah):',
+                                      ),
+                                      style: GoogleFonts.plusJakartaSans(
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: p.textSecondary,
                                       ),
                                     ),
                                     const SizedBox(height: 6),
@@ -1346,18 +1514,21 @@ Future<void> showQrisScannerSheet(
                                                   ? cat.color.withValues(
                                                       alpha: 0.14,
                                                     )
-                                                  : PinotColors.background,
+                                                  : p.nestedBg,
                                               borderRadius:
                                                   BorderRadius.circular(18),
                                               border: Border.all(
                                                 color: selected
                                                     ? cat.color
-                                                    : PinotColors.cardBorder,
+                                                    : p.border,
                                                 width: selected ? 1.4 : 1,
                                               ),
                                             ),
                                             child: Text(
-                                              cat.name,
+                                              AppLocale.instance.categoryLabel(
+                                                cat.id,
+                                                cat.name,
+                                              ),
                                               style:
                                                   GoogleFonts.plusJakartaSans(
                                                     fontSize: 10.5,
@@ -1366,7 +1537,7 @@ Future<void> showQrisScannerSheet(
                                                         : FontWeight.w600,
                                                     color: selected
                                                         ? cat.color
-                                                        : PinotColors.darkNavy,
+                                                        : p.textPrimary,
                                                   ),
                                             ),
                                           ),
@@ -1379,16 +1550,32 @@ Future<void> showQrisScannerSheet(
                                         Expanded(
                                           child: OutlinedButton(
                                             onPressed: () {
+                                              final editedTitle =
+                                                  draftTitleCtrl.text.trim();
+                                              final editedAmount =
+                                                  int.tryParse(
+                                                    draftAmountCtrl.text
+                                                        .replaceAll(
+                                                          RegExp(r'[^0-9]'),
+                                                          '',
+                                                        ),
+                                                  ) ??
+                                                  0;
                                               Navigator.pop(ctx, (
-                                                title:
-                                                    (scannedDraft!['title'] ??
-                                                            'Bukti Transaksi')
-                                                        .toString(),
-                                                amount:
-                                                    (scannedDraft!['amount_rp']
-                                                            as num?)
-                                                        ?.toInt() ??
-                                                    25000,
+                                                title: editedTitle.isNotEmpty
+                                                    ? editedTitle
+                                                    : (scannedDraft!['title'] ??
+                                                              tr(
+                                                                'Receipt',
+                                                                'Bukti Transaksi',
+                                                              ))
+                                                          .toString(),
+                                                amount: editedAmount > 0
+                                                    ? editedAmount
+                                                    : ((scannedDraft!['amount_rp']
+                                                                  as num?)
+                                                              ?.toInt() ??
+                                                          25000),
                                                 category:
                                                     selectedDraftCategoryId,
                                                 method:
@@ -1398,18 +1585,18 @@ Future<void> showQrisScannerSheet(
                                               ));
                                             },
                                             style: OutlinedButton.styleFrom(
-                                              foregroundColor:
-                                                  PinotColors.darkNavy,
-                                              side: const BorderSide(
-                                                color: PinotColors.outline,
-                                              ),
+                                              foregroundColor: p.textPrimary,
+                                              side: BorderSide(color: p.border),
                                               shape: RoundedRectangleBorder(
                                                 borderRadius:
                                                     BorderRadius.circular(9),
                                               ),
                                             ),
                                             child: Text(
-                                              'Edit Detail',
+                                              tr(
+                                                'Full Form',
+                                                'Edit Detail',
+                                              ),
                                               style:
                                                   GoogleFonts.plusJakartaSans(
                                                     fontSize: 11.5,
@@ -1423,14 +1610,26 @@ Future<void> showQrisScannerSheet(
                                           child: ElevatedButton(
                                             onPressed: () {
                                               final title =
-                                                  (scannedDraft!['title'] ??
-                                                          'Bukti Transaksi')
-                                                      .toString();
+                                                  draftTitleCtrl.text.trim();
                                               final amount =
-                                                  (scannedDraft!['amount_rp']
-                                                          as num?)
-                                                      ?.toInt() ??
-                                                  25000;
+                                                  int.tryParse(
+                                                    draftAmountCtrl.text
+                                                        .replaceAll(
+                                                          RegExp(r'[^0-9]'),
+                                                          '',
+                                                        ),
+                                                  ) ??
+                                                  0;
+                                              if (title.isEmpty ||
+                                                  amount <= 0) {
+                                                setSheetState(() {
+                                                  scanError = tr(
+                                                    'Please fill in a valid merchant name and Rupiah amount (> 0) before saving.',
+                                                    'Lengkapi nama merchant dan nominal Rupiah (> 0) sebelum menyimpan.',
+                                                  );
+                                                });
+                                                return;
+                                              }
                                               final method =
                                                   (scannedDraft!['payment_method'] ??
                                                           'QRIS')
@@ -1455,11 +1654,14 @@ Future<void> showQrisScannerSheet(
                                                   isAutoScanned: true,
                                                 ),
                                               );
-                                              final catName = store
-                                                  .getCategoryById(
-                                                    selectedDraftCategoryId,
-                                                  )
-                                                  .name;
+                                              final cat = store.getCategoryById(
+                                                selectedDraftCategoryId,
+                                              );
+                                              final catName = AppLocale.instance
+                                                  .categoryLabel(
+                                                    cat.id,
+                                                    cat.name,
+                                                  );
                                               Navigator.pop(ctx);
                                               if (context.mounted) {
                                                 ScaffoldMessenger.of(
@@ -1469,7 +1671,10 @@ Future<void> showQrisScannerSheet(
                                                     backgroundColor:
                                                         PinotColors.incomeDark,
                                                     content: Text(
-                                                      'Tercatat ke $catName: $title · -${formatRupiah(amount)}',
+                                                      tr(
+                                                        'Saved to $catName: $title · -${formatRupiah(amount)}',
+                                                        'Tercatat ke $catName: $title · -${formatRupiah(amount)}',
+                                                      ),
                                                     ),
                                                   ),
                                                 );
@@ -1486,7 +1691,10 @@ Future<void> showQrisScannerSheet(
                                               ),
                                             ),
                                             child: Text(
-                                              'Simpan Pengeluaran',
+                                              tr(
+                                                'Save Expense',
+                                                'Simpan Pengeluaran',
+                                              ),
                                               style:
                                                   GoogleFonts.plusJakartaSans(
                                                     fontSize: 11.5,
@@ -1508,64 +1716,67 @@ Future<void> showQrisScannerSheet(
                       const SizedBox(height: 16),
                       Text(
                         tr(
-                          'Quick Sample QRIS Receipts',
-                          'Contoh Cepat Struk QRIS',
+                          'Synthetic Sample QRIS Receipts (Demo)',
+                          'Contoh Struk QRIS Sintetis (Demo)',
                         ),
                         style: GoogleFonts.plusJakartaSans(
                           fontSize: 12,
                           fontWeight: FontWeight.w700,
-                          color: PinotColors.darkNavy,
+                          color: p.textPrimary,
                         ),
                       ),
                       const SizedBox(height: 8),
                       ...samples.map((s) {
                         final cat = store.getCategoryById(s.category);
-                        return Container(
-                          margin: const EdgeInsets.only(bottom: 8),
-                          decoration: BoxDecoration(
-                            color: PinotColors.background,
-                            borderRadius: BorderRadius.circular(13),
-                            border: Border.all(color: PinotColors.cardBorder),
-                          ),
-                          child: ListTile(
-                            dense: true,
-                            onTap: () {
-                              Navigator.pop(ctx, (
-                                title: s.title,
-                                amount: s.amount,
-                                category: s.category,
-                                method: 'QRIS',
-                              ));
-                            },
-                            leading: PinotIconBadge(
-                              icon: categoryVectorIcon(s.category),
-                              iconColor: cat.color,
-                              backgroundColor: cat.bgColor,
-                              boxSize: 36,
-                              iconSize: 16,
-                              radius: 10,
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Material(
+                            color: p.nestedBg,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(13),
+                              side: BorderSide(color: p.border),
                             ),
-                            title: Text(
-                              s.title,
-                              style: GoogleFonts.plusJakartaSans(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w700,
-                                color: PinotColors.darkNavy,
+                            clipBehavior: Clip.antiAlias,
+                            child: ListTile(
+                              dense: true,
+                              onTap: () {
+                                Navigator.pop(ctx, (
+                                  title: s.title,
+                                  amount: s.amount,
+                                  category: s.category,
+                                  method: 'QRIS',
+                                ));
+                              },
+                              leading: PinotIconBadge(
+                                icon: categoryVectorIcon(s.category),
+                                iconColor: cat.color,
+                                backgroundColor: cat.bgColor,
+                                boxSize: 36,
+                                iconSize: 16,
+                                radius: 10,
                               ),
-                            ),
-                            subtitle: Text(
-                              s.desc,
-                              style: GoogleFonts.instrumentSans(
-                                fontSize: 11,
-                                color: PinotColors.slateText,
+                              title: Text(
+                                s.title,
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                  color: p.textPrimary,
+                                ),
                               ),
-                            ),
-                            trailing: Text(
-                              formatRupiah(s.amount),
-                              style: GoogleFonts.sourceCodePro(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                                color: PinotColors.primary,
+                              subtitle: Text(
+                                s.desc,
+                                style: GoogleFonts.instrumentSans(
+                                  fontSize: 11,
+                                  color: p.textSecondary,
+                                ),
+                              ),
+                              trailing: Text(
+                                formatRupiah(s.amount),
+                                style: GoogleFonts.sourceCodePro(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: p.accent,
+                                ),
                               ),
                             ),
                           ),
@@ -1605,7 +1816,15 @@ Future<void> showQrisScannerSheet(
                         child: OutlinedButton(
                           onPressed: () async {
                             final raw = rawCtrl.text.trim();
-                            if (raw.isEmpty) return;
+                            if (raw.isEmpty) {
+                              setSheetState(() {
+                                scanError = tr(
+                                  'Receipt text is empty. Paste receipt text first or enter the transaction manually.',
+                                  'Teks struk masih kosong. Tempel teks struk terlebih dahulu atau masukkan transaksi secara manual.',
+                                );
+                              });
+                              return;
+                            }
                             final parsed = await store.parseQrisReceipt(raw);
                             if (!ctx.mounted) return;
                             Navigator.pop(ctx, (
@@ -1659,6 +1878,19 @@ Future<void> showQrisScannerSheet(
           );
         },
       );
+
+  rawCtrl.dispose();
+  draftTitleCtrl.dispose();
+  draftAmountCtrl.dispose();
+
+  if (openManualAfterClose && context.mounted) {
+    await showTransactionFormSheet(
+      context,
+      store: store,
+      initialType: TransactionType.expense,
+    );
+    return;
+  }
 
   if (chosen != null && context.mounted) {
     await showTransactionFormSheet(
@@ -1814,7 +2046,7 @@ Future<void> confirmDeleteTransaction(
         behavior: SnackBarBehavior.floating,
         backgroundColor: PinotColors.darkNavy,
         content: Text(
-          'Deleted "${tx.title}"',
+          tr('Deleted "${tx.title}"', '"${tx.title}" dihapus'),
           style: GoogleFonts.instrumentSans(fontSize: 13),
         ),
       ),
@@ -2008,8 +2240,14 @@ Future<void> showPythonReportSheet(
                                   SnackBar(
                                     content: Text(
                                       saved != null
-                                          ? 'Excel exported: $saved'
-                                          : 'Could not save Excel file on this platform.',
+                                          ? tr(
+                                              'Excel exported: $saved',
+                                              'Excel diekspor: $saved',
+                                            )
+                                          : tr(
+                                              'Could not save Excel file on this platform.',
+                                              'Tidak dapat menyimpan file Excel di platform ini.',
+                                            ),
                                     ),
                                   ),
                                 );
@@ -2053,8 +2291,14 @@ Future<void> showPythonReportSheet(
                                   SnackBar(
                                     content: Text(
                                       saved != null
-                                          ? 'CSV exported: $saved'
-                                          : 'Could not save CSV file on this platform.',
+                                          ? tr(
+                                              'CSV exported: $saved',
+                                              'CSV diekspor: $saved',
+                                            )
+                                          : tr(
+                                              'Could not save CSV file on this platform.',
+                                              'Tidak dapat menyimpan file CSV di platform ini.',
+                                            ),
                                     ),
                                   ),
                                 );
@@ -2145,9 +2389,12 @@ Future<void> showPythonReportSheet(
                           if (!ctx.mounted) return;
                           Navigator.pop(ctx);
                           ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
+                            SnackBar(
                               content: Text(
-                                'Copied sanitized CSV to clipboard!',
+                                tr(
+                                  'Copied sanitized CSV to clipboard!',
+                                  'CSV tersanitasi disalin ke papan klip!',
+                                ),
                               ),
                             ),
                           );

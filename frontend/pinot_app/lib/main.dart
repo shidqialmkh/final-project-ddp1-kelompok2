@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:flutter/services.dart';
 
+import 'app_locale.dart';
 import 'cashflow_store.dart';
 import 'pinot_logo.dart';
 import 'login_page.dart';
@@ -118,52 +119,79 @@ class WelcomePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = PinotPalette.of(context);
-    final isDark = p.isDark;
+    return ListenableBuilder(
+      listenable: AppLocale.instance,
+      builder: (context, _) {
+        final p = PinotPalette.of(context);
+        final isDark = p.isDark;
 
-    return Scaffold(
-      backgroundColor: p.scaffoldBg,
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(24, 20, 24, 18),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // HEADER
-              Row(
+        return Scaffold(
+          backgroundColor: p.scaffoldBg,
+          body: SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(24, 20, 24, 18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const PinotLogo(size: 38),
-                  const SizedBox(width: 10),
-                  Text(
-                    'PINOT',
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w700,
-                      color: p.textPrimary,
-                    ),
-                  ),
-                  const Spacer(),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 7,
-                    ),
-                    decoration: BoxDecoration(
-                      color: p.accentSoftBg,
-                      borderRadius: BorderRadius.circular(20),
-                      border: isDark ? Border.all(color: p.border) : null,
-                    ),
-                    child: Text(
-                      'QRIS Ready',
-                      style: GoogleFonts.instrumentSans(
-                        color: p.accent,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
+                  // HEADER
+                  Row(
+                    children: [
+                      const PinotLogo(size: 38),
+                      const SizedBox(width: 10),
+                      Text(
+                        'PINOT',
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
+                          color: p.textPrimary,
+                        ),
                       ),
-                    ),
+                      const Spacer(),
+                      InkWell(
+                        onTap: AppLocale.instance.toggleLanguage,
+                        borderRadius: BorderRadius.circular(18),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 9,
+                            vertical: 6,
+                          ),
+                          decoration: BoxDecoration(
+                            color: p.cardBg,
+                            borderRadius: BorderRadius.circular(18),
+                            border: Border.all(color: p.border),
+                          ),
+                          child: Text(
+                            AppLocale.instance.code,
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w800,
+                              color: p.accent,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 7,
+                        ),
+                        decoration: BoxDecoration(
+                          color: p.accentSoftBg,
+                          borderRadius: BorderRadius.circular(20),
+                          border: isDark ? Border.all(color: p.border) : null,
+                        ),
+                        child: Text(
+                          tr('QRIS Ready', 'Siap QRIS'),
+                          style: GoogleFonts.instrumentSans(
+                            color: p.accent,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                ],
-              ),
 
               const Spacer(),
 
@@ -348,7 +376,10 @@ class WelcomePage extends StatelessWidget {
 
               // HERO CONTENT
               Text(
-                'SMART PERSONAL EXPENSE TRACKER',
+                tr(
+                  'SMART PERSONAL EXPENSE TRACKER',
+                  'PENCATAT KEUANGAN PRIBADI',
+                ),
                 style: GoogleFonts.plusJakartaSans(
                   color: p.accent,
                   fontSize: 10,
@@ -360,7 +391,10 @@ class WelcomePage extends StatelessWidget {
               const SizedBox(height: 10),
 
               Text(
-                'Spend Smart.\nStay in Control.',
+                tr(
+                  'Spend Smart.\nStay in Control.',
+                  'Belanja Cerdas.\nTetap Terkendali.',
+                ),
                 style: GoogleFonts.plusJakartaSans(
                   color: p.textPrimary,
                   fontSize: 32,
@@ -372,9 +406,14 @@ class WelcomePage extends StatelessWidget {
               const SizedBox(height: 12),
 
               Text(
-                'Import your QRIS payment receipts in one tap. '
-                'PINOT reads merchants, amounts, and categories '
-                'automatically so your budget stays effortlessly up to date.',
+                tr(
+                  'Import your QRIS payment receipts in one tap. '
+                      'PINOT reads merchants, amounts, and categories '
+                      'so you can review and keep your budget up to date.',
+                  'Unggah struk QRIS atau bukti transfer dalam satu ketukan. '
+                      'PINOT membaca merchant, nominal, dan kategori agar '
+                      'kamu bisa meninjau dan menjaga budget tetap terkendali.',
+                ),
                 style: GoogleFonts.instrumentSans(
                   color: p.textSecondary,
                   fontSize: 14,
@@ -409,7 +448,7 @@ class WelcomePage extends StatelessWidget {
                     ),
                   ),
                   child: Text(
-                    'Get Started  →',
+                    tr('Get Started  →', 'Mulai Sekarang  →'),
                     style: GoogleFonts.plusJakartaSans(
                       fontSize: 14,
                       fontWeight: FontWeight.w700,
@@ -438,9 +477,14 @@ class WelcomePage extends StatelessWidget {
                         fontSize: 12,
                       ),
                       children: [
-                        const TextSpan(text: 'Already tracking with PINOT? '),
                         TextSpan(
-                          text: 'Sign In',
+                          text: tr(
+                            'Already tracking with PINOT? ',
+                            'Sudah punya akun PINOT? ',
+                          ),
+                        ),
+                        TextSpan(
+                          text: tr('Sign In', 'Masuk'),
                           style: TextStyle(
                             color: p.accent,
                             fontWeight: FontWeight.w700,
@@ -455,6 +499,8 @@ class WelcomePage extends StatelessWidget {
           ),
         ),
       ),
+        );
+      },
     );
   }
 }

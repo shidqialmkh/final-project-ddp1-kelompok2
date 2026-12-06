@@ -4,6 +4,12 @@ import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
 import 'dart:typed_data';
 
+@JS('window.localStorage.getItem')
+external JSString? _jsGetItem(JSString key);
+
+@JS('window.localStorage.setItem')
+external void _jsSetItem(JSString key, JSString value);
+
 @JS('window.localStorage.removeItem')
 external void _jsRemoveItem(JSString key);
 
@@ -64,9 +70,53 @@ class PinotPersistenceAdapter {
     return 'http://127.0.0.1:8050';
   }
   static const String _storageKey = 'pinot_kelompok2_cashflow_v1';
+  static const String _pendingSyncPrefix = 'pinot_kelompok2_pending_sync_v1_';
   String? _sessionToken;
 
   void setSessionToken(String? token) => _sessionToken = token;
+
+  String _pendingSyncKey(String accountKey) {
+    final normalized = accountKey.trim().toLowerCase();
+    final safe = normalized.replaceAll(RegExp(r'[^a-z0-9._-]'), '_');
+    return '$_pendingSyncPrefix${safe.isEmpty ? 'default' : safe}';
+  }
+
+  Future<List<Map<String, dynamic>>> loadPendingSyncOps(
+    String accountKey,
+  ) async {
+    try {
+      final raw = _jsGetItem(_pendingSyncKey(accountKey).toJS)?.toDart ?? '';
+      if (raw.trim().isEmpty) return const [];
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return const [];
+      return decoded
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<void> savePendingSyncOps(
+    String accountKey,
+    List<Map<String, dynamic>> ops,
+  ) async {
+    try {
+      final key = _pendingSyncKey(accountKey);
+      if (ops.isEmpty) {
+        _jsRemoveItem(key.toJS);
+        return;
+      }
+      _jsSetItem(key.toJS, jsonEncode(ops).toJS);
+    } catch (_) {}
+  }
+
+  Future<void> clearPendingSyncOps(String accountKey) async {
+    try {
+      _jsRemoveItem(_pendingSyncKey(accountKey).toJS);
+    } catch (_) {}
+  }
 
   Future<void> clearSnapshot() async {
     try {

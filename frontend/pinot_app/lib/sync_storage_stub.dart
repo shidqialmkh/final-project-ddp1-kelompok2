@@ -19,6 +19,17 @@ class PinotPersistenceAdapter {
 
   Future<void> clearSnapshot() async {}
 
+  Future<List<Map<String, dynamic>>> loadPendingSyncOps(
+    String accountKey,
+  ) async => const [];
+
+  Future<void> savePendingSyncOps(
+    String accountKey,
+    List<Map<String, dynamic>> ops,
+  ) async {}
+
+  Future<void> clearPendingSyncOps(String accountKey) async {}
+
   Future<Map<String, dynamic>?> requestPythonJson(
     String method,
     String path, {

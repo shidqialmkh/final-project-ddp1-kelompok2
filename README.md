@@ -1,32 +1,49 @@
-# PINOT — Smart Personal Expense Tracker
+# PINOT: Smart Personal Expense Tracker
 
 > *Spend Smart. Stay in Control.*
 
-**PINOT** adalah aplikasi pencatat keuangan pribadi (*personal expense & cash flow tracker*) yang menempatkan **Python** sebagai **mesin utama (*Core Financial, Auth, OCR, & Analytics Engine*)** dan **Flutter** sebagai antarmuka pengguna lintas platform (*Cross-Platform UI*).
+**PINOT** adalah aplikasi pencatat keuangan pribadi (*personal expense & cash flow tracker*), proyek DDP1 Kelompok 2, yang menggunakan **Python** sebagai mesin utama (*backend API, autentikasi, parser struk/OCR, analitik, dan SQLite*) dan **Flutter** sebagai antarmuka pengguna lintas platform.
 
-Seluruh logika inti—mulai dari penyimpanan basis data SQLite per akun (termasuk tabel relasional `transactions`, `categories`, `settings`, dan `savings_goals`), enkripsi kata sandi `PBKDF2-HMAC-SHA256`, OCR struk gambar/PDF (Apple Vision / Tesseract) dan ekstraksi **QRIS** berbasis ekspresi reguler, perhitungan saldo dan *budget alert* bulat (*integer Rupiah*), proyeksi pengeluaran akhir bulan (*spending forecast*), rekap lintas bulan, skor kesehatan finansial, ekspor laporan `.csv` & `.xlsx` multi-sheet, hingga CLI terminal—dijalankan sepenuhnya di **Python Standard Library** tanpa ketergantungan pustaka berbayar.
-
----
-
-## Fitur Utama
-
-- **Pencatatan Kas & Kategori Kustom:** Tambah, ubah, hapus, cari, dan filter transaksi (*income/expense*) dengan *swipe actions* serta antrean sinkronisasi (*sync queue*) dan banner **Coba Lagi** saat koneksi ke server Python terputus.
-- **Scan Struk OCR & Parser QRIS:** Unggah gambar/PDF struk m-banking, QRIS, atau struk belanja fisik (via Apple Vision native macOS atau fallback Tesseract) untuk mengekstrak merchant, nominal, metode pembayaran, dan kategori secara otomatis.
-- **Analitik, Donut Chart & Rekap Lintas Bulan:** Grafik tren (Harian/Mingguan/Bulanan), *interactive Donut Chart*, *spending forecast*, batas belanja harian aman (*safe daily spend*), skor kesehatan finansial (`0–100`), serta komparator arus kas antar bulan.
-- **Budget Alert & Efek Suara:** Ambang batas peringatan budget yang dapat dikustomisasi (`50%`, `75%`, `90%`, `100%`), banner notifikasi *overlay*, prompt konfirmasi budget bulan baru, dan efek suara halus yang bisa diaktifkan/dimatikan.
-- **Savings Goals (Target Tabungan):** Buat target tabungan, catat kontribusi secara atomik di tabel SQLite khusus `savings_goals`, dan pantau progresnya.
-- **Personalisasi & Privasi:** *Material Dark Mode* (`Auto` / `Light` / `Dark`), *Privacy Eye* untuk menyembunyikan saldo, dukungan dwibahasa **Bahasa Indonesia / English (ID/EN)**, serta *3-step onboarding*.
-- **Ekspor Laporan Siap Pakai:** Ekspor `.csv` tersanitasi, workbook Excel `.xlsx` multi-sheet (*Transactions* + *Monthly Recap* 6 bulan), dan laporan teks bulanan siap cetak.
+Seluruh logika inti backend (penyimpanan SQLite per akun, hashing kata sandi `PBKDF2-HMAC-SHA256`, parser teks QRIS/struk berbasis regex, perhitungan Rupiah bulat *integer*, proyeksi pengeluaran, rekap lintas bulan, skor kesehatan finansial, ekspor `.csv` & `.xlsx`, serta CLI terminal) berjalan menggunakan **Python Standard Library** tanpa dependensi `pip` wajib.
 
 ---
 
-## Arsitektur Sistem (Python-First)
+## Status Fitur dan Kebutuhan Sistem
+
+### 1. Fitur Aktif (Python Standard Library + Flutter)
+- **Autentikasi & Isolasi Data per Akun:** Registrasi, masuk, keluar, hashing kata sandi `PBKDF2-HMAC-SHA256` (120.000 iterasi), sesi *bearer token* (berlaku 30 hari, disimpan sebagai hash SHA-256), serta berkas SQLite terpisah per akun di `backend/user_data/<user_id>.sqlite3`.
+- **Pencatatan Arus Kas & Kategori Kustom:** Tambah, ubah, hapus, cari, dan filter transaksi (*income/expense*) beserta *swipe actions* dan kategori kustom.
+- **Parser Teks QRIS & Struk:** Ekstraksi merchant, nominal Rupiah bulat, metode pembayaran, dan klasifikasi kategori dari teks struk/notifikasi melalui `backend/qris_parser.py` (`POST /api/parse-qris`).
+- **Antrean Sinkronisasi Lokal:** Perubahan yang dibuat saat server Python tidak aktif tetap disimpan secara lokal per akun, dipertahankan urutannya (FIFO), dan dapat dikirim ulang lewat tombol **Coba Lagi** (`Retry`).
+- **Analitik & Rekap Lintas Bulan:** Grafik tren (Harian/Mingguan/Bulanan), *Donut Chart* kategori, proyeksi akhir bulan, batas belanja harian aman, skor kesehatan finansial (`0-100`), insight otomatis berbasis aturan, dan komparator antar bulan.
+- **Budget Alert & Target Tabungan:** Peringatan ambang batas budget (`50%`, `75%`, `90%`, `100%`), efek suara yang dapat dimatikan, serta target tabungan (*Savings Goals*) pada tabel SQLite `savings_goals`.
+- **Ekspor Laporan & Mode CLI:** Ekspor `.csv` tersanitasi (mencegah injeksi formula spreadsheet), workbook Excel `.xlsx` multi-sheet (*Transactions* + *Monthly Recap*), laporan teks bulanan, serta CLI Python (`python3 -m backend.cli`).
+- **Personalisasi:** Tema terang/gelap/otomatis, *Privacy Eye* untuk menyembunyikan saldo, serta dwibahasa **Bahasa Indonesia / English (ID/EN)**.
+
+### 2. Fitur yang Membutuhkan Alat Sistem Tambahan
+- **OCR Gambar & PDF Struk (`POST /api/scan-receipt`):**
+  - **macOS:** Menggunakan runtime `swift` sistem untuk menjalankan `backend/macos_ocr.swift` (Apple Vision `VNRecognizeTextRequest` + `PDFKit`).
+  - **Linux / Windows (fallback gambar):** Memerlukan `tesseract` CLI terpasang di `PATH` untuk membaca berkas gambar (`.png`, `.jpg`, `.jpeg`, `.webp`).
+  - **Fallback PDF tanpa macOS:** Ekstraksi teks Python sederhana (`_extract_pdf_text_fallback`) hanya bekerja pada PDF berbasis teks yang tidak terkompresi.
+- **Pemilih Berkas & Kamera Struk:**
+  - **Web (Chrome):** Menggunakan `<input type="file">` browser dan `navigator.mediaDevices.getUserMedia` untuk kamera (jika izin kamera diberikan).
+  - **Desktop (Flutter IO):** Membutuhkan `osascript` (macOS), `zenity` (Linux), atau `powershell` (Windows).
+- **Web Server Flask Opsional (`app.py`):** Tidak digunakan oleh aplikasi Flutter. Jika ingin menjalankan rute web Flask, pasang dependensi di `requirements.txt` (`pip install -r requirements.txt`).
+
+### 3. Fitur yang Belum Tersedia
+- **Pemulihan Kata Sandi Mandiri / Pengiriman Email:** Pengiriman email reset sandi belum tersedia. Halaman **Lupa kata sandi** (`ForgotPasswordPage`) menjelaskan kondisi ini secara jujur, dan kode pemulihan demo dinonaktifkan secara default pada penggunaan normal.
+- **Sinkronisasi Cloud Multi-Perangkat:** Data disimpan pada SQLite lokal di mesin tempat `backend/cashflow_api.py` berjalan, bukan pada layanan cloud publik.
+- **Enkripsi End-to-End Berkas Struk:** Berkas gambar struk diproses sementara untuk OCR lalu dihapus; PINOT tidak menerapkan enkripsi end-to-end.
+
+---
+
+## Arsitektur Sistem
 
 ```text
 +-------------------------------------------------------------------+
 |                  FLUTTER PRESENTATION LAYER                       |
 |   Welcome · Auth · Home & Charts · Cash Flow · Savings · Settings |
-|         (Dark Mode · ID/EN · Sync Queue & Retry Banner)           |
+|      (Dark Mode · ID/EN · Persistent Sync Queue & Retry UI)       |
 +---------------------------------+---------------------------------+
                                   | HTTP JSON / CSV / XLSX / Text (Port 8050)
                                   v
@@ -35,9 +52,10 @@ Seluruh logika inti—mulai dari penyimpanan basis data SQLite per akun (termasu
 |                                                                   |
 |  1. cashflow_api.py     -> REST API, SQLite Repo & CSV/XLSX Export|
 |  2. analytics_engine.py -> Trend Bars, Cross-Month Recap, Forecast|
-|  3. auth_engine.py      -> PBKDF2-SHA256 Auth & Recovery Tokens   |
+|  3. auth_engine.py      -> PBKDF2-SHA256 Auth & Bearer Sessions   |
 |  4. qris_parser.py      -> Regex Nominal & Category Classifier    |
-|  5. ocr_engine.py       -> Receipt Image/PDF OCR (macos_ocr.swift)|
+|  5. ocr_engine.py       -> Receipt Image/PDF OCR (Apple Vision /  |
+|                            Tesseract fallback)                    |
 |  6. cli.py              -> Pure-Python Terminal Financial Suite   |
 +---------------------------------+---------------------------------+
                                   |
@@ -47,111 +65,35 @@ Seluruh logika inti—mulai dari penyimpanan basis data SQLite per akun (termasu
 
 ---
 
-## Pemetaan Konsep Python
+## Panduan Menjalankan Proyek
 
-1. **Pemrograman Berorientasi Objek (OOP) & Enkapsulasi:** Kelas `CashFlowRepository` dan `PinotApiHandler` di `backend/cashflow_api.py`.
-2. **Modularisasi Paket Python:** Pemisahan tanggung jawab ke dalam modul `analytics_engine.py`, `auth_engine.py`, `qris_parser.py`, `ocr_engine.py`, `cashflow_api.py`, dan `cli.py`.
-3. **Aritmetika Integer Presisi & Algoritma Proyeksi:** Perhitungan nominal Rupiah bulat (bebas galat *floating-point*), proyeksi pengeluaran akhir bulan (*daily burn rate*), rekomendasi batas belanja harian aman (*safe daily spend*), rekap lintas bulan, serta skor kesehatan finansial (`0–100`).
-4. **Pengolahan Teks, OCR & Regular Expressions (`re`, `subprocess`):** Ekstraksi teks struk gambar/PDF di `backend/ocr_engine.py` (`macos_ocr.swift` / Tesseract) serta ekstraksi nama merchant, nominal Rupiah, metode pembayaran, dan klasifikasi kategori di `backend/qris_parser.py`.
-5. **Keamanan & Kriptografi Pustaka Standar (`hashlib`, `secrets`, `hmac`):** Penyimpanan kata sandi dengan *salted* `PBKDF2-HMAC-SHA256` (120.000 iterasi), sesi *bearer token* ter-hash, kode pemulihan 6 digit, dan sanitasi formula berbahaya pada ekspor CSV/XLSX (`sanitize_csv_cell`).
-6. **Persistensi Basis Data & Berkas (`sqlite3`, `csv`, `zipfile`, `argparse`):** Penyimpanan relasional lokal per akun (termasuk tabel `transactions`, `categories`, `settings`, dan `savings_goals`), pembuatan workbook Excel `.xlsx` (OpenXML) tanpa library eksternal, serta CLI interaktif (`backend/cli.py`).
-7. **Pengujian Otomatis (`unittest`):** Pengujian unit menyeluruh pada logika perhitungan, autentikasi, parser QRIS & struk multi-baris, ekspor CSV/XLSX, tabel `savings_goals` + migrasi otomatis, CLI, dan endpoint HTTP di `backend/test_cashflow_api.py`.
+### Prasyarat
+- **Python 3.10+** (tanpa instalasi `pip` untuk backend utama)
+- **Flutter SDK** dengan Dart SDK `^3.14.0` (sesuai `frontend/pinot_app/pubspec.yaml`)
+- **Chrome** (untuk menjalankan Flutter Web) atau target desktop seperti **macOS**
 
----
-
-## Struktur Repositori
-
-```text
-final-project-ddp1-kelompok2/
-├── README.md                                 # Dokumentasi utama proyek
-├── app.py                                    # Aplikasi Flask (web route & auth blueprint)
-├── requirements.txt                          # Dependensi Flask opsional
-├── backend/                                  # MESIN UTAMA PYTHON (Logika Bisnis, Auth, OCR, Analitik, SQLite)
-│   ├── __init__.py
-│   ├── cashflow_api.py                       # Server REST API, SQLite Repository (termasuk savings_goals) & ekspor CSV/XLSX
-│   ├── analytics_engine.py                   # Kalkulator tren (Daily/Weekly/Monthly), Cross-Month Recap, Forecast & Insight
-│   ├── auth_engine.py                        # Autentikasi pengguna PBKDF2-SHA256, sesi bearer token & token reset sandi
-│   ├── auth_routes.py                        # Blueprint autentikasi Flask (/api/auth)
-│   ├── db.py                                 # Helper SQLite lama; tidak dipakai route auth aktif
-│   ├── qris_parser.py                        # Parser teks struk QRIS/transfer/kasir & klasifikasi kategori otomatis
-│   ├── ocr_engine.py                         # Mesin OCR gambar & PDF struk (Apple Vision macOS + fallback Tesseract/PDF)
-│   ├── macos_ocr.swift                       # Script Swift native Apple Vision & PDFKit untuk OCR di macOS
-│   ├── cli.py                                # Aplikasi CLI Python murni untuk laporan & manajemen kas
-│   └── test_cashflow_api.py                  # Unit test otomatis seluruh modul Python
-└── frontend/
-    └── pinot_app/                            # Antarmuka pengguna lintas platform (Flutter Web, Desktop & Mobile)
-        ├── pubspec.yaml
-        ├── lib/
-        │   ├── main.dart                     # Entry point, tema Material Dark Mode & Welcome / Landing Page
-        │   ├── app_locale.dart               # Pengaturan bahasa aplikasi (Bahasa Indonesia / English)
-        │   ├── login_page.dart               # Halaman Sign In & Create Account (terhubung ke Python Auth)
-        │   ├── forgot_password.dart          # Halaman Reset Password (token pemulihan Python)
-        │   ├── main_shell.dart               # Navigasi utama, Settings, Onboarding, Budget Rollover & Banner Sync
-        │   ├── home_page.dart                # Home, Privacy Eye, Forecast, Donut Chart, Cross-Month Recap & Savings Goals
-        │   ├── cash_flow_page.dart           # Buku kas bulanan, pencarian, filter, swipe actions & ekspor CSV/XLSX
-        │   ├── transaction_sheets.dart       # Modal Transaksi, Scanner Struk OCR/QRIS Python, & Laporan Python
-        │   ├── cashflow_store.dart           # State management, antrean sinkronisasi FIFO & integrasi API Python
-        │   ├── sync_storage_io.dart          # HTTP, file picker & session adapter untuk Desktop / Android / iOS
-        │   ├── sync_storage_web.dart         # Fetch HTTP, file download & localStorage adapter untuk Web (Chrome)
-        │   ├── sync_storage_stub.dart        # Stub adapter lintas platform
-        │   ├── pinot_icons.dart              # Sistem ikon vektor kustom bergaya fintech
-        │   └── pinot_logo.dart               # Komponen identitas logo PINOT
-        └── test/
-            ├── home_cashflow_test.dart       # Unit test format Rupiah & sinkronisasi store
-            └── widget_test.dart              # Widget test tampilan awal PINOT
-```
-
----
-
-## Cara Menjalankan Proyek
-
-### 1. Menjalankan Mesin Utama Python (`backend/`) — **Wajib Dinyalakan Pertama**
-Hanya memerlukan **Python 3.10+** (tanpa instalasi paket eksternal `pip`):
+### Langkah 1: Jalankan Backend Python (Wajib Pertama)
+Buka terminal pertama di direktori akar repositori, lalu jalankan:
 
 ```bash
-# Jalankan mesin utama Python di [http://127.0.0.1:8050](http://127.0.0.1:8050)
 python3 backend/cashflow_api.py
 ```
 
-Endpoint API Python yang tersedia:
-- `GET  /api/health` — Status koneksi mesin Python & SQLite
-- `GET  /api/bootstrap?year=2026&month=12&period=weekly` — Muat profil, preferensi, *savings goals*, transaksi, kategori, & analitik penuh
-- `POST /api/auth/register` & `POST /api/auth/login` — Registrasi/login PBKDF2 dan penerbitan bearer token
-- `POST /api/auth/logout` — Cabut token sesi aktif
-- `POST /api/auth/forgot-password` & `POST /api/auth/reset-password` — Pemulihan sandi dengan kode 6 digit
-- `GET/POST /api/profile` — Baca/ubah nama pengguna, budget, ambang batas alert, dan preferensi (tema, bahasa, suara, privasi, onboarding)
-- `GET/POST /api/categories` — Daftar dan tambah kategori kustom
-- `GET/POST /api/savings-goals`, `PUT/DELETE /api/savings-goals/<id>`, & `POST /api/savings-goals/<id>/contribute` — CRUD target tabungan dan kontribusi saldo atomik
-- `GET/POST /api/transactions` & `PUT/DELETE /api/transactions/<id>` — Daftar, filter, pencarian, tambah, ubah, dan hapus transaksi
-- `POST /api/budget` — Perbarui batas budget bulanan
-- `GET  /api/summary` & `GET /api/analytics?year=2026&month=12&period=daily|weekly|monthly` — Ringkasan bulanan, grafik tren, rekap lintas bulan, *forecast*, *safe daily spend*, & *health score*
-- `POST /api/parse-qris` — Ekstraksi merchant, nominal, dan kategori otomatis dari teks struk QRIS
-- `POST /api/scan-receipt` — OCR gambar/PDF struk (base64) + parsing otomatis (dengan opsi `auto_save`)
-- `GET  /api/export.csv` — Unduh transaksi dalam format CSV yang telah disanitasi
-- `GET  /api/export.xlsx` — Unduh workbook Excel multi-sheet (*Transactions* + *Monthly Recap*)
-- `GET  /api/report.txt` — Laporan finansial bulanan siap cetak dari Python
-
-Semua endpoint data selain `/api/health` memerlukan header `Authorization: Bearer <token>`. Sesi berlaku 30 hari dan token disimpan dalam bentuk hash di SQLite. Data kas, kategori, target tabungan, profil, dan budget disimpan terpisah per akun di `backend/user_data/`. Pengiriman email pemulihan belum tersedia dan kode recovery dinonaktifkan secara default. Untuk uji lokal saja, jalankan `PINOT_DEMO_RECOVERY_CODES=1 python3 backend/cashflow_api.py`; mode ini mengirim kode ke caller sehingga jangan aktifkan pada server yang terbuka ke jaringan.
-
-### 2. Menjalankan Mode CLI Python Murni (Opsional)
-Seluruh kemampuan inti PINOT juga dapat dijalankan langsung lewat terminal tanpa membuka browser:
+Server akan berjalan di `http://127.0.0.1:8050`. Anda dapat memastikan server aktif dengan perintah opsional:
 
 ```bash
-# Tampilkan laporan keuangan bulanan, proyeksi akhir bulan, & skor kesehatan finansial
-python3 -m backend.cli report
-
-# Tampilkan buku kas terkelompok per tanggal (dengan filter opsional)
-python3 -m backend.cli ledger --type expense
-
-# Uji ekstraksi struk QRIS langsung dari Python (tambahkan --save untuk menyimpan ke SQLite)
-python3 -m backend.cli parse-qris "QRIS Kopi Tuku Total Rp 31.000 berhasil"
-
-# Ekspor laporan transaksi ke berkas CSV
-python3 -m backend.cli export-csv --out laporan_pinot.csv
+curl http://127.0.0.1:8050/api/health
 ```
 
-### 3. Menjalankan Antarmuka Flutter (`frontend/pinot_app`)
-Buka terminal kedua (biarkan server Python tetap berjalan di terminal pertama), lalu jalankan:
+Respons yang diharapkan:
+```json
+{"status": "ok", "service": "pinot-python-api", "engine": "python-sqlite3"}
+```
+
+> Catatan konfigurasi opsional: host dan port dapat diubah melalui variabel lingkungan `PINOT_API_HOST` dan `PINOT_API_PORT`.
+
+### Langkah 2: Jalankan Aplikasi Flutter
+Biarkan terminal backend Python tetap menyala. Buka terminal kedua, lalu jalankan:
 
 ```bash
 cd frontend/pinot_app
@@ -159,18 +101,146 @@ flutter pub get
 flutter run -d chrome
 ```
 
-*(Untuk membuka sebagai aplikasi desktop macOS, ganti `-d chrome` menjadi `-d macos`.)*
+Untuk menjalankan sebagai aplikasi desktop macOS, ganti `-d chrome` menjadi `-d macos`.
+
+### Langkah 3 (Opsional): Mode CLI Python Murni
+Seluruh mesin perhitungan, buku kas, parser QRIS, dan ekspor CSV juga bisa dijalankan langsung di terminal:
+
+```bash
+# Laporan keuangan bulanan, proyeksi akhir bulan, dan skor kesehatan finansial
+python3 -m backend.cli report
+
+# Buku kas terkelompok per tanggal (dengan filter opsional)
+python3 -m backend.cli ledger --type expense
+
+# Uji ekstraksi teks struk QRIS sintetis (tambahkan --save untuk simpan ke SQLite)
+python3 -m backend.cli parse-qris "QRIS Kopi Tuku Total Rp 31.000 berhasil"
+
+# Ekspor transaksi ke berkas CSV
+python3 -m backend.cli export-csv --out laporan_pinot.csv
+```
 
 ---
 
-## Menjalankan Pengujian Otomatis (Unit Tests)
+## Skenario Demo Singkat (Data Sintetis)
 
-**Pengujian Mesin Utama Python (`unittest`):**
+Gunakan seluruh contoh berikut sebagai **data sintetis (khusus demo/pengujian)** agar tidak mencampur data pribadi nyata:
+
+1. **Daftar atau Masuk Akun Sintetis:**
+   - Pada halaman awal, pilih bahasa (`ID` atau `EN`) bila diinginkan, lalu klik **Mulai Sekarang / Get Started**.
+   - Daftar dengan data sintetis, misalnya:
+     - Nama: `Nadia Demo (Sintetis)`
+     - Email: `nadia.demo@example.com`
+     - Kata sandi: `pinotdemo123` (minimal 8 karakter)
+   - Jika akun sudah terdaftar sebelumnya, gunakan halaman **Masuk / Sign In**.
+2. **Tambah Transaksi Sintetis:**
+   - Buka tombol tambah transaksi di Beranda atau Arus Kas.
+   - Tambahkan Pemasukan sintetis: `Uang Saku Bulanan (Sintetis)`, nominal `Rp 3.500.000`, kategori `Uang Saku / Gaji`.
+   - Tambahkan Pengeluaran sintetis: `Kopi Kenangan (Sintetis)`, nominal `Rp 38.000`, kategori `Makan & Minum`, metode `QRIS`.
+3. **Coba Scan Struk / Parser QRIS:**
+   - Buka **Scan QRIS / Struk**.
+   - **Jika alat OCR tersedia** (macOS `swift` atau `tesseract`): unggah gambar/PDF struk uji, lalu tinjau dan koreksi kolom **Merchant** serta **Nominal (Rp)** sebelum menekan **Simpan Pengeluaran**.
+   - **Jika tidak memakai gambar:** tempel teks struk sintetis seperti `QRIS Fore Coffee Total Rp 34.000 berhasil` lalu klik **Ekstrak Teks ke Form Draft**, atau pilih salah satu **Contoh Struk QRIS Sintetis (Demo)**.
+   - Jika OCR gagal membaca gambar atau teks kosong, aplikasi menampilkan pesan galat dan tombol **Input Manual** agar pencatatan tetap bisa dilanjutkan.
+4. **Tinjau Ringkasan, Analitik, dan Ekspor:**
+   - Di tab **Beranda**, periksa kartu Saldo, progres Budget Bulanan, Rekap Lintas Bulan, Grafik Tren (Harian/Mingguan/Bulanan), Donut Chart kategori, Proyeksi Akhir Bulan, Batas Aman Harian, dan Skor Kesehatan Finansial.
+   - Di tab **Arus Kas**, uji pencarian, filter kategori/tipe, *swipe* ubah/hapus, serta ekspor laporan `.xlsx` atau `.csv`.
+
+---
+
+## Perilaku Saat Backend Tidak Aktif & Sinkronisasi Ulang
+
+Saat aplikasi sudah masuk (*signed in*) lalu server `backend/cashflow_api.py` dimatikan atau koneksi terputus:
+- **Perubahan tetap tercatat lokal:** Transaksi baru, suntingan, penghapusan, perubahan budget, dan preferensi dimasukkan ke antrean sinkronisasi berurutan (**FIFO**) dan disimpan secara persisten per akun (`localStorage` pada Web, atau `~/.pinot/pending_sync_<akun>.json` pada Desktop/Mobile) agar tidak hilang saat aplikasi ditutup dan dibuka kembali.
+- **Pencegahan duplikasi:** Operasi tertunda yang belum dikirim digabungkan secara aman bila menyasar entitas yang sama (misalnya suntingan pada transaksi yang masih antre memperbarui payload aslinya, dan penghapusan transaksi yang belum pernah sampai ke server membatalkan antrean pembuatannya).
+- **Status sinkronisasi di antarmuka:**
+  - **Tersimpan di server** (`Saved on server`): seluruh perubahan sudah tersinkron dengan SQLite.
+  - **Menunggu dikirim** (`Waiting to sync`): server belum terjangkau; perubahan tersimpan lokal di antrean.
+  - **Gagal dikirim** (`Failed to send`): server menolak permintaan (misalnya validasi 4xx atau sesi 401 berakhir). Perubahan **tidak dihapus secara diam-diam**; pengguna dapat mencoba ulang atau membuangnya secara eksplisit bila memang tidak valid.
+- **Cara mencoba lagi setelah koneksi pulih:**
+  1. Jalankan kembali `python3 backend/cashflow_api.py`.
+  2. Ketuk tombol **Coba Lagi** (`Retry`) pada banner sinkronisasi di bagian atas layar.
+  3. Antrean akan dikirim berurutan hingga kosong, lalu data dan analitik disegarkan dari server.
+
+---
+
+## Transparansi Rumus Analitik (`backend/analytics_engine.py`)
+
+Seluruh metrik analitik dihitung secara deterministik oleh backend Python menggunakan aritmetika Rupiah bulat (*integer*), dengan fallback perhitungan lokal di Flutter saat offline. Berikut rumus aktual, asumsi, dan keterbatasannya:
+
+### 1. Grafik Tren (`compute_trend_bars`)
+- **Daily (`daily`):** 7 hari berurutan yang berakhir pada hari ini (untuk bulan berjalan) atau hari terakhir bulan terpilih (untuk bulan lampau).
+- **Weekly (`weekly`):** 4 blok tanggal tetap dalam bulan terpilih: `W1` (1-7), `W2` (8-14), `W3` (15-21), dan `W4` (22 hingga akhir bulan).
+- **Monthly (`monthly`):** 6 bulan terakhir yang berakhir pada bulan terpilih.
+- **Keterbatasan:** Pembagian mingguan memakai rentang tanggal tetap (bukan minggu ISO Senin-Minggu), sehingga blok `W4` bisa berisi 7 sampai 10 hari tergantung panjang bulan.
+
+### 2. Proyeksi Pengeluaran Akhir Bulan (`compute_spending_forecast`)
+- **Rumus aktual:**
+  - `elapsed_days`: `max(1, tanggal_hari_ini)` untuk bulan berjalan; `days_in_month` untuk bulan lampau; `1` untuk bulan mendatang.
+  - `remaining_days`: `max(0, days_in_month - tanggal_hari_ini)` untuk bulan berjalan; `0` untuk bulan lampau.
+  - `daily_average_rp = round(monthly_expense_rp / elapsed_days)`
+  - `projected_expense_rp = monthly_expense_rp + (daily_average_rp * remaining_days)` (jika `remaining_days > 0`, selain itu sama dengan `monthly_expense_rp`).
+- **Asumsi & keterbatasan:** Mengasumsikan rata-rata pengeluaran harian bersifat linear/konstan hingga akhir bulan. Pengeluaran besar satu kali di awal bulan (seperti bayar kos atau UKT) dapat membuat proyeksi akhir bulan terlihat jauh lebih tinggi dari realisasi sebenarnya.
+
+### 3. Batas Belanja Harian Aman (`safe_daily_spend_rp`)
+- **Rumus aktual:**
+  - `budget_remaining_rp = max(0, budget_limit_rp - monthly_expense_rp)`
+  - Jika `budget_limit_rp > 0` dan `remaining_days > 0`: `safe_daily_spend_rp = budget_remaining_rp // max(1, remaining_days)` (pembagian bulat ke bawah).
+  - Selain kondisi tersebut: `safe_daily_spend_rp = budget_remaining_rp`.
+- **Asumsi & keterbatasan:** Bergantung pada nilai batas budget bulanan (`budget_limit_rp > 0`). Sisa hari dihitung dari `days_in_month - tanggal_hari_ini` (tidak termasuk hari ini); pada hari terakhir bulan (`remaining_days = 0`), nilainya sama dengan sisa budget.
+
+### 4. Skor Kesehatan Finansial (`health_score`, rentang `0-100`)
+- **Rumus aktual:**
+  - Nilai dasar: `70`.
+  - **Komponen rasio tabungan** (hanya dihitung bila `monthly_income_rp > 0`), dengan `savings_ratio = (monthly_income_rp - monthly_expense_rp) / monthly_income_rp`:
+    - `>= 30%`: `+20`
+    - `10%` sampai `< 30%`: `+10`
+    - `0%` sampai `< 10%`: `+0`
+    - `< 0%` (defisit): `-25`
+  - **Komponen disiplin budget** (hanya dihitung bila `budget_limit_rp > 0`), dengan `usage = monthly_expense_rp / budget_limit_rp`:
+    - `<= 75%`: `+10`
+    - `> 75%` sampai `<= 100%`: `-5`
+    - `> 100%` (melebihi budget): `-25`
+  - Skor akhir dibatasi pada rentang `0..100` dengan kategori: `>= 80` **Excellent** (Sangat Baik), `>= 60` **Healthy** (Sehat), `>= 40` **Watchlist** (Perlu Perhatian), `< 40` **Critical** (Kritis).
+- **Asumsi & keterbatasan:** Hanya mengevaluasi arus kas dan budget pada bulan terpilih. Jika belum ada pemasukan atau batas budget belum diatur, skor tetap berada di sekitar nilai dasar `70` dan tidak merepresentasikan kondisi aset, utang, atau dana darurat pengguna.
+
+### 5. Insight Otomatis (`generate_smart_insight`)
+- **Cara kerja:** Evaluasi aturan deterministik (`if/elif`) berdasarkan surplus/defisit bulanan (`net_cashflow_rp`), kategori pengeluaran terbesar (`category_breakdown[0]`), sisa hari, dan batas budget. Saat terjadi defisit, sistem menghitung contoh penghematan `15%` dari kategori pengeluaran terbesar.
+- **Keterbatasan:** Bukan model *machine learning* atau penasihat keuangan profesional, melainkan ringkasan berbasis aturan dari transaksi bulan terpilih.
+
+### 6. Rekap Lintas Bulan (`compute_cross_month_recap`)
+- **Cara kerja:** Mengagregasi pemasukan, pengeluaran, arus kas bersih (`income - expense`), dan rasio tabungan untuk 6 bulan terakhir (atau 2-12 bulan), lalu membandingkan bulan terpilih dengan bulan sebelumnya (*Month-over-Month*). Persentase perubahan bernilai `null` jika nilai bulan sebelumnya `<= 0`.
+
+---
+
+## Ringkasan Endpoint API Python
+
+Semua endpoint selain `/api/health` dan rute `/api/auth/*` (kecuali `/api/auth/logout`) memerlukan header `Authorization: Bearer <token>`.
+
+- `GET  /api/health`: Status server Python dan SQLite.
+- `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/logout`: Registrasi, masuk, dan cabut sesi bearer token.
+- `POST /api/auth/forgot-password`, `POST /api/auth/reset-password`: Endpoint pemulihan sandi. Secara default mengembalikan `recovery_available: false` karena pengiriman email belum tersedia. Mode kode lokal (`PINOT_DEMO_RECOVERY_CODES=1`) hanya untuk pengujian lokal terisolasi dan tidak diaktifkan pada penggunaan normal.
+- `GET  /api/bootstrap?year=2026&month=12&period=weekly`: Snapshot profil, preferensi, target tabungan, transaksi, kategori, dan analitik.
+- `GET/POST /api/profile`: Baca/ubah nama pengguna, budget, ambang batas alert, dan preferensi.
+- `GET/POST /api/categories`: Daftar dan tambah kategori kustom.
+- `GET/POST /api/savings-goals`, `PUT/DELETE /api/savings-goals/<id>`, `POST /api/savings-goals/<id>/contribute`: CRUD target tabungan dan kontribusi saldo.
+- `GET/POST /api/transactions`, `PUT/DELETE /api/transactions/<id>`: Daftar, filter, pencarian, tambah, ubah, dan hapus transaksi.
+- `POST /api/budget`: Perbarui batas budget bulanan.
+- `GET  /api/summary`, `GET /api/analytics`: Ringkasan bulanan, tren, rekap lintas bulan, proyeksi, batas harian aman, dan skor kesehatan.
+- `POST /api/parse-qris`: Ekstraksi merchant, nominal, metode pembayaran, dan kategori dari teks struk.
+- `POST /api/scan-receipt`: OCR gambar/PDF struk (base64) + parsing draft.
+- `GET  /api/export.csv`, `GET /api/export.xlsx`, `GET /api/report.txt`: Ekspor laporan CSV tersanitasi, Excel multi-sheet, dan laporan teks bulanan.
+
+---
+
+## Menjalankan Pengujian Otomatis
+
+**Pengujian Backend Python (`unittest`):**
 ```bash
 python3 -m unittest backend/test_cashflow_api.py -v
 ```
 
-**Pengujian Antarmuka Flutter:**
+**Pengujian Antarmuka & Store Flutter:**
 ```bash
 cd frontend/pinot_app
 flutter test
@@ -178,5 +248,49 @@ flutter test
 
 ---
 
+## Struktur Repositori
+
+```text
+PINOT/
+├── README.md                                 # Dokumentasi utama proyek
+├── app.py                                    # Aplikasi Flask opsional (rute web & auth blueprint)
+├── requirements.txt                          # Dependensi Flask opsional
+├── backend/                                  # Mesin utama Python (API, Auth, OCR, Analitik, SQLite)
+│   ├── __init__.py
+│   ├── cashflow_api.py                       # Server REST API, SQLite Repository & ekspor CSV/XLSX
+│   ├── analytics_engine.py                   # Kalkulator tren, rekap lintas bulan, proyeksi & insight
+│   ├── auth_engine.py                        # Autentikasi PBKDF2-SHA256 & sesi bearer token
+│   ├── auth_routes.py                        # Blueprint autentikasi Flask (/api/auth)
+│   ├── db.py                                 # Helper SQLite lama (tidak dipakai route auth aktif)
+│   ├── qris_parser.py                        # Parser teks struk QRIS/transfer/kasir & klasifikasi kategori
+│   ├── ocr_engine.py                         # Mesin OCR gambar & PDF (Apple Vision macOS + fallback Tesseract)
+│   ├── macos_ocr.swift                       # Script Swift Apple Vision & PDFKit untuk OCR macOS
+│   ├── cli.py                                # CLI Python murni untuk laporan & manajemen kas
+│   └── test_cashflow_api.py                  # Unit test otomatis modul Python
+└── frontend/
+    └── pinot_app/                            # Aplikasi Flutter lintas platform
+        ├── pubspec.yaml
+        ├── lib/
+        │   ├── main.dart                     # Entry point, tema Material Dark Mode & Welcome Page
+        │   ├── app_locale.dart               # Pengaturan bahasa (ID/EN), format tanggal & label kategori
+        │   ├── login_page.dart               # Halaman Masuk & Daftar (terhubung ke Python Auth)
+        │   ├── forgot_password.dart          # Informasi status pemulihan kata sandi (jujur sesuai backend)
+        │   ├── main_shell.dart               # Navigasi utama, Pengaturan, Onboarding & Banner Sinkronisasi
+        │   ├── home_page.dart                # Beranda, Privacy Eye, Proyeksi, Donut Chart & Target Tabungan
+        │   ├── cash_flow_page.dart           # Buku kas bulanan, pencarian, filter, swipe actions & ekspor
+        │   ├── transaction_sheets.dart       # Form Transaksi, Scanner Struk OCR/QRIS & Ekspor Laporan
+        │   ├── cashflow_store.dart           # State management, antrean sinkronisasi persisten FIFO & API
+        │   ├── sync_storage_io.dart          # HTTP, file picker & persistensi antrean untuk Desktop/Mobile
+        │   ├── sync_storage_web.dart         # Fetch HTTP, download & localStorage antrean untuk Web
+        │   ├── sync_storage_stub.dart        # Stub adapter lintas platform
+        │   ├── pinot_icons.dart              # Ikon vektor kustom
+        │   └── pinot_logo.dart               # Komponen logo PINOT
+        └── test/
+            ├── home_cashflow_test.dart       # Unit test format Rupiah, store & antrean sinkronisasi
+            └── widget_test.dart              # Widget test tampilan awal, pemulihan akun & scanner struk
+```
+
+---
+
 ## Catatan Privasi Data
-Seluruh data transaksi contoh, akun pengguna bawaan, dan simulasi struk QRIS di dalam repositori ini merupakan **100% data sintetis** untuk keperluan pengujian dan demonstrasi aplikasi.
+Seluruh contoh transaksi, akun demo, dan contoh struk QRIS di dalam dokumentasi maupun pengujian repositori ini merupakan **100% data sintetis**. Tidak ada data demo yang dimasukkan otomatis ke akun pengguna nyata saat registrasi.

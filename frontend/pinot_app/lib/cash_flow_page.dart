@@ -87,21 +87,6 @@ class _CashFlowPageState extends State<CashFlowPage> {
     final today = DateTime(now.year, now.month, now.day);
     final yesterday = today.subtract(const Duration(days: 1));
 
-    const months = [
-      'Jan',
-      'Feb',
-      'Mar',
-      'Apr',
-      'May',
-      'Jun',
-      'Jul',
-      'Aug',
-      'Sep',
-      'Oct',
-      'Nov',
-      'Dec',
-    ];
-
     for (final tx in list) {
       final txDay = DateTime(tx.date.year, tx.date.month, tx.date.day);
       final mShort = AppLocale.instance.monthShort(tx.date.month);

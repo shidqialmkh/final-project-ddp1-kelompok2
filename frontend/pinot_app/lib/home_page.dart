@@ -2761,7 +2761,9 @@ class _HomePageState extends State<HomePage> {
         : 0;
 
     final score = store.financialHealthScore;
-    final grade = store.financialHealthGrade;
+    final grade = AppLocale.instance.healthGradeLabel(
+      store.financialHealthGrade,
+    );
     final scoreColor = !hasData
         ? p.textSecondary
         : (score >= 80

@@ -13,11 +13,13 @@ import 'sync_storage_stub.dart'
 export 'sync_storage_stub.dart'
     if (dart.library.io) 'sync_storage_io.dart'
     if (dart.library.js_interop) 'sync_storage_web.dart'
-    show PythonApiException;
+    show PinotPersistenceAdapter, PythonApiException;
 
 enum TransactionType { income, expense }
 
 enum AnalyticsPeriod { daily, weekly, monthly }
+
+enum SyncStatus { synced, syncing, pending, failed }
 
 class PinotColors {
   static const Color primary = Color(0xFF2563EB);
@@ -459,16 +461,17 @@ String formatRupiah(int amount, {bool signed = false, TransactionType? type}) {
 
 String formatCompactRupiah(int amount) {
   final absVal = amount.abs();
+  final isId = AppLocale.instance.isIndonesian;
   if (absVal >= 1000000) {
     final jt = absVal / 1000000;
     final formatted = jt == jt.roundToDouble()
         ? jt.toInt().toString()
-        : jt.toStringAsFixed(1);
-    return 'Rp ${formatted}M';
+        : (isId ? jt.toStringAsFixed(1).replaceAll('.', ',') : jt.toStringAsFixed(1));
+    return isId ? 'Rp $formatted jt' : 'Rp ${formatted}M';
   }
   if (absVal >= 1000) {
     final rb = (absVal / 1000).round();
-    return 'Rp ${rb}k';
+    return isId ? 'Rp $rb rb' : 'Rp ${rb}k';
   }
   return 'Rp $absVal';
 }
@@ -502,28 +505,108 @@ String _colorToHex(Color color) {
 }
 
 class _PendingSyncOp {
+  final String opId;
   final String method;
   final String path;
   final Map<String, dynamic>? body;
   final bool refreshAnalytics;
+  final String status; // 'pending' | 'failed'
+  final String? errorMessage;
+  final String createdAt;
 
   const _PendingSyncOp({
+    required this.opId,
     required this.method,
     required this.path,
     this.body,
     this.refreshAnalytics = false,
+    this.status = 'pending',
+    this.errorMessage,
+    required this.createdAt,
   });
+
+  bool get isFailed => status == 'failed';
+
+  _PendingSyncOp copyWith({
+    String? method,
+    String? path,
+    Map<String, dynamic>? body,
+    bool? refreshAnalytics,
+    String? status,
+    String? errorMessage,
+    bool clearErrorMessage = false,
+  }) {
+    return _PendingSyncOp(
+      opId: opId,
+      method: method ?? this.method,
+      path: path ?? this.path,
+      body: body ?? this.body,
+      refreshAnalytics: refreshAnalytics ?? this.refreshAnalytics,
+      status: status ?? this.status,
+      errorMessage: clearErrorMessage
+          ? null
+          : (errorMessage ?? this.errorMessage),
+      createdAt: createdAt,
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'op_id': opId,
+      'method': method,
+      'path': path,
+      if (body != null) 'body': body,
+      'refresh_analytics': refreshAnalytics,
+      'status': status,
+      if (errorMessage != null) 'error_message': errorMessage,
+      'created_at': createdAt,
+    };
+  }
+
+  factory _PendingSyncOp.fromJson(Map<String, dynamic> json) {
+    final rawBody = json['body'];
+    return _PendingSyncOp(
+      opId:
+          (json['op_id'] ??
+                  'op_${DateTime.now().microsecondsSinceEpoch}_${json['path']}')
+              .toString(),
+      method: (json['method'] ?? 'POST').toString().toUpperCase(),
+      path: (json['path'] ?? '').toString(),
+      body: rawBody is Map ? Map<String, dynamic>.from(rawBody) : null,
+      refreshAnalytics: json['refresh_analytics'] == true,
+      status: json['status'] == 'failed' ? 'failed' : 'pending',
+      errorMessage: json['error_message']?.toString(),
+      createdAt:
+          (json['created_at'] ?? DateTime.now().toIso8601String()).toString(),
+    );
+  }
 }
 
 class CashFlowStore extends ChangeNotifier {
-  CashFlowStore._internal() {
-    _seedInitialData();
+  CashFlowStore._internal({
+    PinotPersistenceAdapter? persistence,
+    bool seedInitialData = true,
+  }) : _persistence = persistence ?? PinotPersistenceAdapter() {
+    if (seedInitialData) {
+      _seedInitialData();
+    }
     unawaited(_persistence.clearSnapshot());
+  }
+
+  @visibleForTesting
+  factory CashFlowStore.forTesting(
+    PinotPersistenceAdapter persistence, {
+    bool seedInitialData = false,
+  }) {
+    return CashFlowStore._internal(
+      persistence: persistence,
+      seedInitialData: seedInitialData,
+    );
   }
 
   static final CashFlowStore instance = CashFlowStore._internal();
 
-  final PinotPersistenceAdapter _persistence = PinotPersistenceAdapter();
+  final PinotPersistenceAdapter _persistence;
 
   static const List<int> availableAlertThresholds = [50, 75, 90, 100];
 
@@ -545,7 +628,10 @@ class CashFlowStore extends ChangeNotifier {
   final List<_PendingSyncOp> _pendingSyncOps = [];
   bool _isFlushingSync = false;
   bool _isSyncing = false;
+  String? _inFlightOpId;
   String? _lastSyncError;
+  String _activeAccountKey = 'local';
+  int _opSequence = 0;
 
   final List<PinotCategory> _categories = [
     const PinotCategory(
@@ -647,14 +733,130 @@ class CashFlowStore extends ChangeNotifier {
   String get userName => _userName;
 
   int get pendingSyncCount => _pendingSyncOps.length;
+  int get failedSyncCount => _pendingSyncOps.where((op) => op.isFailed).length;
+  int get waitingSyncCount => _pendingSyncOps.where((op) => !op.isFailed).length;
   bool get isSyncing => _isSyncing;
   String? get lastSyncError => _lastSyncError;
   bool get hasSyncIssue => _lastSyncError != null || _pendingSyncOps.isNotEmpty;
+
+  SyncStatus get syncStatus {
+    if (_isSyncing) return SyncStatus.syncing;
+    if (failedSyncCount > 0) return SyncStatus.failed;
+    if (_pendingSyncOps.isNotEmpty) return SyncStatus.pending;
+    if (_lastSyncError != null && !_isPythonEngineConnected) {
+      return SyncStatus.failed;
+    }
+    return SyncStatus.synced;
+  }
+
+  String get syncStatusLabel {
+    return switch (syncStatus) {
+      SyncStatus.synced => tr('Saved on server', 'Tersimpan di server'),
+      SyncStatus.syncing => tr('Syncing...', 'Menyinkronkan...'),
+      SyncStatus.pending => tr('Waiting to sync', 'Menunggu dikirim'),
+      SyncStatus.failed => tr('Failed to send', 'Gagal dikirim'),
+    };
+  }
 
   void clearSyncError() {
     if (_lastSyncError == null) return;
     _lastSyncError = null;
     notifyListeners();
+  }
+
+  Future<void> _persistPendingQueue() async {
+    final serialized = _pendingSyncOps.map((op) => op.toJson()).toList();
+    await _persistence.savePendingSyncOps(_activeAccountKey, serialized);
+  }
+
+  void _applyPendingTransactionsLocally() {
+    for (final op in _pendingSyncOps) {
+      if (op.method == 'POST' &&
+          op.path == '/api/transactions' &&
+          op.body != null) {
+        final tx = PinotTransaction.fromJson(op.body!);
+        final idx = _transactions.indexWhere((t) => t.id == tx.id);
+        if (idx >= 0) {
+          _transactions[idx] = tx;
+        } else {
+          _transactions.insert(0, tx);
+        }
+      } else if (op.method == 'PUT' &&
+          op.path.startsWith('/api/transactions/') &&
+          op.body != null) {
+        final tx = PinotTransaction.fromJson(op.body!);
+        final idx = _transactions.indexWhere((t) => t.id == tx.id);
+        if (idx >= 0) {
+          _transactions[idx] = tx;
+        } else {
+          _transactions.insert(0, tx);
+        }
+      } else if (op.method == 'DELETE' &&
+          op.path.startsWith('/api/transactions/')) {
+        final id = op.path.substring('/api/transactions/'.length);
+        _transactions.removeWhere((t) => t.id == id);
+      } else if (op.method == 'POST' &&
+          op.path == '/api/budget' &&
+          op.body?['limit_rp'] is num) {
+        _monthlyBudgetRp = (op.body!['limit_rp'] as num).toInt();
+      }
+    }
+    _sortTransactions();
+  }
+
+  /// Restores any persisted unsynced operations for [accountKey] after restart
+  /// or re-login, applies pending local changes in memory, and attempts to flush.
+  Future<bool> restorePendingSyncQueue(String accountKey) async {
+    _activeAccountKey = accountKey.trim().isEmpty
+        ? 'local'
+        : accountKey.trim().toLowerCase();
+    final savedRaw = await _persistence.loadPendingSyncOps(_activeAccountKey);
+    if (savedRaw.isEmpty) return true;
+
+    final existingIds = _pendingSyncOps.map((e) => e.opId).toSet();
+    for (final raw in savedRaw) {
+      final op = _PendingSyncOp.fromJson(raw);
+      if (op.path.isEmpty || existingIds.contains(op.opId)) continue;
+      _pendingSyncOps.add(op);
+      existingIds.add(op.opId);
+    }
+
+    _applyPendingTransactionsLocally();
+    if (failedSyncCount > 0) {
+      final firstFailed = _pendingSyncOps.firstWhere((op) => op.isFailed);
+      _lastSyncError =
+          firstFailed.errorMessage ??
+          tr(
+            'Some changes failed to sync. Tap Retry to try again.',
+            'Sebagian perubahan gagal dikirim. Ketuk Coba Lagi untuk mencoba ulang.',
+          );
+    }
+    notifyListeners();
+    if (waitingSyncCount > 0) {
+      return _flushPendingSync();
+    }
+    return false;
+  }
+
+  /// Explicitly discards only the head failed operation (never called silently)
+  /// and refreshes state from the server.
+  Future<void> discardFailedSyncOp() async {
+    if (_pendingSyncOps.isEmpty || !_pendingSyncOps.first.isFailed) return;
+    _pendingSyncOps.removeAt(0);
+    await _persistPendingQueue();
+    if (_pendingSyncOps.isEmpty) {
+      _lastSyncError = null;
+    } else if (_pendingSyncOps.first.isFailed) {
+      _lastSyncError = _pendingSyncOps.first.errorMessage;
+    } else {
+      _lastSyncError = null;
+    }
+    notifyListeners();
+    if (_pendingSyncOps.isNotEmpty && !_pendingSyncOps.first.isFailed) {
+      await _flushPendingSync();
+    } else {
+      await refreshFromPythonEngine();
+    }
   }
 
   void _enqueueAndSync(
@@ -663,18 +865,133 @@ class CashFlowStore extends ChangeNotifier {
     Map<String, dynamic>? body,
     bool refreshAnalytics = false,
   }) {
-    _pendingSyncOps.add(
-      _PendingSyncOp(
-        method: method,
-        path: path,
-        body: body,
-        refreshAnalytics: refreshAnalytics,
-      ),
-    );
+    final normMethod = method.toUpperCase();
+    final copiedBody = body != null ? Map<String, dynamic>.from(body) : null;
+
+    // Coalesce queued (non-in-flight) operations to preserve FIFO order and
+    // prevent duplicate requests for the same entity.
+    bool coalesced = false;
+    if (normMethod == 'POST' &&
+        path == '/api/transactions' &&
+        copiedBody?['id'] != null) {
+      final txId = copiedBody!['id'].toString();
+      final idx = _pendingSyncOps.indexWhere(
+        (op) =>
+            op.opId != _inFlightOpId &&
+            op.method == 'POST' &&
+            op.path == '/api/transactions' &&
+            op.body?['id']?.toString() == txId,
+      );
+      if (idx >= 0) {
+        _pendingSyncOps[idx] = _pendingSyncOps[idx].copyWith(
+          body: copiedBody,
+          refreshAnalytics: _pendingSyncOps[idx].refreshAnalytics || refreshAnalytics,
+          status: 'pending',
+          clearErrorMessage: true,
+        );
+        coalesced = true;
+      }
+    } else if (normMethod == 'PUT' &&
+        path.startsWith('/api/transactions/') &&
+        copiedBody != null) {
+      final txId = path.substring('/api/transactions/'.length);
+      final postIdx = _pendingSyncOps.indexWhere(
+        (op) =>
+            op.opId != _inFlightOpId &&
+            op.method == 'POST' &&
+            op.path == '/api/transactions' &&
+            op.body?['id']?.toString() == txId,
+      );
+      if (postIdx >= 0) {
+        _pendingSyncOps[postIdx] = _pendingSyncOps[postIdx].copyWith(
+          body: copiedBody,
+          refreshAnalytics:
+              _pendingSyncOps[postIdx].refreshAnalytics || refreshAnalytics,
+          status: 'pending',
+          clearErrorMessage: true,
+        );
+        coalesced = true;
+      } else {
+        final putIdx = _pendingSyncOps.indexWhere(
+          (op) =>
+              op.opId != _inFlightOpId &&
+              op.method == 'PUT' &&
+              op.path == path,
+        );
+        if (putIdx >= 0) {
+          _pendingSyncOps[putIdx] = _pendingSyncOps[putIdx].copyWith(
+            body: copiedBody,
+            refreshAnalytics:
+                _pendingSyncOps[putIdx].refreshAnalytics || refreshAnalytics,
+            status: 'pending',
+            clearErrorMessage: true,
+          );
+          coalesced = true;
+        }
+      }
+    } else if (normMethod == 'DELETE' && path.startsWith('/api/transactions/')) {
+      final txId = path.substring('/api/transactions/'.length);
+      final postIdx = _pendingSyncOps.indexWhere(
+        (op) =>
+            op.opId != _inFlightOpId &&
+            op.method == 'POST' &&
+            op.path == '/api/transactions' &&
+            op.body?['id']?.toString() == txId,
+      );
+      if (postIdx >= 0) {
+        _pendingSyncOps.removeWhere(
+          (op) =>
+              op.opId != _inFlightOpId &&
+              ((op.method == 'POST' &&
+                      op.path == '/api/transactions' &&
+                      op.body?['id']?.toString() == txId) ||
+                  (op.method == 'PUT' && op.path == '/api/transactions/$txId')),
+        );
+        coalesced = true;
+      }
+    } else if (normMethod == 'POST' && path == '/api/budget') {
+      final idx = _pendingSyncOps.indexWhere(
+        (op) =>
+            op.opId != _inFlightOpId &&
+            op.method == 'POST' &&
+            op.path == '/api/budget',
+      );
+      if (idx >= 0) {
+        _pendingSyncOps[idx] = _pendingSyncOps[idx].copyWith(
+          body: copiedBody,
+          refreshAnalytics: true,
+          status: 'pending',
+          clearErrorMessage: true,
+        );
+        coalesced = true;
+      }
+    }
+
+    if (!coalesced) {
+      final opId =
+          'op_${DateTime.now().microsecondsSinceEpoch}_${++_opSequence}';
+      _pendingSyncOps.add(
+        _PendingSyncOp(
+          opId: opId,
+          method: normMethod,
+          path: path,
+          body: copiedBody,
+          refreshAnalytics: refreshAnalytics,
+          createdAt: DateTime.now().toIso8601String(),
+        ),
+      );
+    }
+
+    unawaited(_persistPendingQueue());
+    if (_pendingSyncOps.isEmpty) {
+      _lastSyncError = null;
+      notifyListeners();
+      return;
+    }
     unawaited(_flushPendingSync());
   }
 
-  Future<bool> _flushPendingSync() async {
+  Future<bool> _flushPendingSync({bool retryFailed = false}) async {
     if (_isFlushingSync) return false;
     if (_pendingSyncOps.isEmpty) return true;
     _isFlushingSync = true;
@@ -682,44 +999,73 @@ class CashFlowStore extends ChangeNotifier {
     notifyListeners();
 
     bool needAnalyticsRefresh = false;
-    bool needFullResync = false;
     bool allSucceeded = true;
 
     try {
       while (_pendingSyncOps.isNotEmpty) {
-        final op = _pendingSyncOps.first;
+        var op = _pendingSyncOps.first;
+        if (op.isFailed) {
+          if (!retryFailed) {
+            allSucceeded = false;
+            break;
+          }
+          op = op.copyWith(status: 'pending', clearErrorMessage: true);
+          _pendingSyncOps[0] = op;
+        }
+
+        _inFlightOpId = op.opId;
         try {
           final res = await _persistence.requestPythonJson(
             op.method,
             op.path,
             body: op.body,
           );
+          _inFlightOpId = null;
           if (res == null) {
             _isPythonEngineConnected = false;
             _lastSyncError = tr(
-              'Changes not saved to server. Start backend/cashflow_api.py and tap Retry.',
-              'Perubahan belum tersimpan ke server. Pastikan backend/cashflow_api.py aktif lalu ketuk Coba Lagi.',
+              'Changes saved locally and waiting for server. Start backend/cashflow_api.py and tap Retry.',
+              'Perubahan disimpan lokal dan menunggu server. Jalankan backend/cashflow_api.py lalu ketuk Coba Lagi.',
             );
+            await _persistPendingQueue();
             allSucceeded = false;
             break;
           }
           _isPythonEngineConnected = true;
-          _pendingSyncOps.removeAt(0);
+          _pendingSyncOps.removeWhere((item) => item.opId == op.opId);
+          await _persistPendingQueue();
           if (op.refreshAnalytics) {
             needAnalyticsRefresh = true;
           }
         } on PythonApiException catch (e) {
-          _pendingSyncOps.removeAt(0);
-          _lastSyncError = e.message;
-          needFullResync = true;
+          _inFlightOpId = null;
+          final errText = e.statusCode == 401
+              ? tr(
+                  'Session expired. Sign in again, then tap Retry to send saved changes.',
+                  'Sesi berakhir. Masuk kembali lalu ketuk Coba Lagi untuk mengirim perubahan tersimpan.',
+                )
+              : e.message;
+          final idx = _pendingSyncOps.indexWhere(
+            (item) => item.opId == op.opId,
+          );
+          if (idx >= 0) {
+            _pendingSyncOps[idx] = _pendingSyncOps[idx].copyWith(
+              status: 'failed',
+              errorMessage: errText,
+            );
+          }
+          _lastSyncError = errText;
+          await _persistPendingQueue();
           allSucceeded = false;
           break;
         } catch (_) {
+          _inFlightOpId = null;
           _isPythonEngineConnected = false;
           _lastSyncError = tr(
             'Connection lost while saving changes. Tap Retry to sync.',
             'Koneksi terputus saat menyimpan perubahan. Ketuk Coba Lagi untuk sinkronisasi.',
           );
+          await _persistPendingQueue();
           allSucceeded = false;
           break;
         }
@@ -729,22 +1075,22 @@ class CashFlowStore extends ChangeNotifier {
         _lastSyncError = null;
       }
     } finally {
+      _inFlightOpId = null;
       _isFlushingSync = false;
       _isSyncing = false;
       notifyListeners();
     }
 
-    if (needFullResync) {
-      await refreshFromPythonEngine();
-    } else if (needAnalyticsRefresh) {
+    if (needAnalyticsRefresh && _pendingSyncOps.isEmpty) {
       await _refreshPythonAnalyticsOnly();
     }
     return allSucceeded;
   }
 
-  /// Retries all queued unsynced operations and refreshes data from SQLite.
+  /// Retries all queued unsynced operations (including previously failed ones)
+  /// and refreshes data from SQLite once the queue is empty.
   Future<bool> retryPendingSync() async {
-    final flushed = await _flushPendingSync();
+    final flushed = await _flushPendingSync(retryFailed: true);
     if (!flushed) return false;
     return refreshFromPythonEngine();
   }
@@ -1050,7 +1396,11 @@ class CashFlowStore extends ChangeNotifier {
               ),
             ),
           );
-        _sortTransactions();
+        if (_pendingSyncOps.isNotEmpty) {
+          _applyPendingTransactionsLocally();
+        } else {
+          _sortTransactions();
+        }
       }
 
       final analyticsMap = data['analytics'];
@@ -1122,6 +1472,8 @@ class CashFlowStore extends ChangeNotifier {
         }
         _persistence.setSessionToken(token);
         _resetAccountData();
+        final normalizedEmail = email.trim().toLowerCase();
+        _activeAccountKey = normalizedEmail.isEmpty ? 'local' : normalizedEmail;
         final userMap = res['user'] as Map?;
         final resolvedName =
             userMap?['full_name']?.toString() ?? fullName.trim();
@@ -1131,11 +1483,23 @@ class CashFlowStore extends ChangeNotifier {
         final loaded = await refreshFromPythonEngine();
         if (!loaded) {
           await logoutFromPython();
-          return 'Signed in, but PINOT could not load this account. Please try again.';
+          return tr(
+            'Signed in, but PINOT could not load this account. Please try again.',
+            'Berhasil masuk, tetapi PINOT belum dapat memuat data akun ini. Silakan coba lagi.',
+          );
+        }
+        final restoredFlushed = await restorePendingSyncQueue(
+          _activeAccountKey,
+        );
+        if (restoredFlushed && _pendingSyncOps.isEmpty) {
+          await refreshFromPythonEngine();
         }
         return null;
       }
-      return 'PINOT could not reach the Python server. Start backend/cashflow_api.py and try again.';
+      return tr(
+        'PINOT could not reach the Python server. Start backend/cashflow_api.py and try again.',
+        'PINOT tidak dapat terhubung ke server Python. Jalankan backend/cashflow_api.py lalu coba lagi.',
+      );
     } on PythonApiException catch (e) {
       return e.message;
     }
@@ -2023,20 +2387,6 @@ class CashFlowStore extends ChangeNotifier {
     final clampedCount = monthsCount.clamp(2, 12);
     final anchor = currentCalendarMonth;
 
-    const monthShort = [
-      'Jan',
-      'Feb',
-      'Mar',
-      'Apr',
-      'May',
-      'Jun',
-      'Jul',
-      'Aug',
-      'Sep',
-      'Oct',
-      'Nov',
-      'Dec',
-    ];
     final List<MonthlyRecapPoint> result = [];
     for (int i = clampedCount - 1; i >= 0; i--) {
       final mDate = DateTime(anchor.year, anchor.month - i);
@@ -2055,7 +2405,7 @@ class CashFlowStore extends ChangeNotifier {
       }
       final net = inc - exp;
       final sr = inc > 0 ? ((net * 100) / inc).round() : 0;
-      final shortName = monthShort[mDate.month - 1];
+      final shortName = AppLocale.instance.monthShort(mDate.month);
       result.add(
         MonthlyRecapPoint(
           year: mDate.year,
@@ -2094,20 +2444,6 @@ class CashFlowStore extends ChangeNotifier {
       }
     }
 
-    const monthShort = [
-      'Jan',
-      'Feb',
-      'Mar',
-      'Apr',
-      'May',
-      'Jun',
-      'Jul',
-      'Aug',
-      'Sep',
-      'Oct',
-      'Nov',
-      'Dec',
-    ];
     final List<MonthlyRecapPoint> result = [];
     for (int i = clampedCount - 1; i >= 0; i--) {
       final mDate = DateTime(_selectedMonth.year, _selectedMonth.month - i);
@@ -2126,7 +2462,7 @@ class CashFlowStore extends ChangeNotifier {
       }
       final net = inc - exp;
       final sr = inc > 0 ? ((net * 100) / inc).round() : 0;
-      final shortName = monthShort[mDate.month - 1];
+      final shortName = AppLocale.instance.monthShort(mDate.month);
       result.add(
         MonthlyRecapPoint(
           year: mDate.year,
@@ -2209,7 +2545,9 @@ class CashFlowStore extends ChangeNotifier {
         : DateTime(_selectedMonth.year, _selectedMonth.month + 1, 0);
 
     if (_analyticsPeriod == AnalyticsPeriod.daily) {
-      const weekdayNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+      final weekdayNames = AppLocale.instance.isIndonesian
+          ? const ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min']
+          : const ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
       final List<TrendBarPoint> bars = [];
       for (int i = 6; i >= 0; i--) {
         final d = DateTime(anchorDay.year, anchorDay.month, anchorDay.day - i);
@@ -2270,9 +2608,10 @@ class CashFlowStore extends ChangeNotifier {
             isCurrentSelectedMonth && now.day >= startDay && now.day <= endDay;
         weeks.add(
           TrendBarPoint(
-            label: 'W${idx + 1}',
-            fullLabel:
-                'Week ${idx + 1} ($startDay–$endDay $selectedMonthLabel)',
+            label: AppLocale.instance.isIndonesian ? 'M${idx + 1}' : 'W${idx + 1}',
+            fullLabel: AppLocale.instance.isIndonesian
+                ? 'Minggu ${idx + 1} ($startDay-$endDay $selectedMonthLabel)'
+                : 'Week ${idx + 1} ($startDay-$endDay $selectedMonthLabel)',
             expenseRp: exp,
             incomeRp: inc,
             isCurrent: isCurr || (!isCurrentSelectedMonth && idx == 3),
@@ -2282,20 +2621,6 @@ class CashFlowStore extends ChangeNotifier {
       return weeks;
     }
 
-    const monthShort = [
-      'Jan',
-      'Feb',
-      'Mar',
-      'Apr',
-      'May',
-      'Jun',
-      'Jul',
-      'Aug',
-      'Sep',
-      'Oct',
-      'Nov',
-      'Dec',
-    ];
     final List<TrendBarPoint> months = [];
     for (int i = 5; i >= 0; i--) {
       final mDate = DateTime(_selectedMonth.year, _selectedMonth.month - i);
@@ -2310,10 +2635,11 @@ class CashFlowStore extends ChangeNotifier {
           }
         }
       }
+      final mShort = AppLocale.instance.monthShort(mDate.month);
       months.add(
         TrendBarPoint(
-          label: monthShort[mDate.month - 1],
-          fullLabel: '${monthShort[mDate.month - 1]} ${mDate.year}',
+          label: mShort,
+          fullLabel: '$mShort ${mDate.year}',
           expenseRp: exp,
           incomeRp: inc,
           isCurrent: i == 0,
