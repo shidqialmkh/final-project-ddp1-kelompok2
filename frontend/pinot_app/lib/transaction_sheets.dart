@@ -163,10 +163,11 @@ class _TransactionFormSheetState extends State<_TransactionFormSheet> {
     final created = await showDialog<PinotCategory>(
       context: context,
       builder: (ctx) {
+        final dp = PinotPalette.of(ctx);
         return StatefulBuilder(
           builder: (ctx, setModalState) {
             return AlertDialog(
-              backgroundColor: Colors.white,
+              backgroundColor: dp.modalBg,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(18),
               ),
@@ -177,7 +178,7 @@ class _TransactionFormSheetState extends State<_TransactionFormSheet> {
                 style: GoogleFonts.plusJakartaSans(
                   fontSize: 16,
                   fontWeight: FontWeight.w700,
-                  color: PinotColors.darkNavy,
+                  color: dp.textPrimary,
                 ),
               ),
               content: Column(
@@ -187,14 +188,28 @@ class _TransactionFormSheetState extends State<_TransactionFormSheet> {
                   TextField(
                     controller: nameCtrl,
                     autofocus: true,
+                    style: GoogleFonts.instrumentSans(
+                      fontSize: 13,
+                      color: dp.textPrimary,
+                    ),
                     decoration: InputDecoration(
                       hintText: tr(
                         'e.g. Books, Laundry, Gift',
                         'cth. Buku, Laundry, Hadiah',
                       ),
-                      hintStyle: GoogleFonts.instrumentSans(fontSize: 13),
+                      hintStyle: GoogleFonts.instrumentSans(
+                        fontSize: 13,
+                        color: dp.textSecondary,
+                      ),
+                      filled: true,
+                      fillColor: dp.nestedBg,
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(10),
+                        borderSide: BorderSide(color: dp.border),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                        borderSide: BorderSide(color: dp.border),
                       ),
                     ),
                   ),
@@ -204,7 +219,7 @@ class _TransactionFormSheetState extends State<_TransactionFormSheet> {
                     style: GoogleFonts.plusJakartaSans(
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
-                      color: PinotColors.darkNavy,
+                      color: dp.textPrimary,
                     ),
                   ),
                   const SizedBox(height: 8),
@@ -222,7 +237,7 @@ class _TransactionFormSheetState extends State<_TransactionFormSheet> {
                             shape: BoxShape.circle,
                             border: active
                                 ? Border.all(
-                                    color: PinotColors.darkNavy,
+                                    color: dp.textPrimary,
                                     width: 2.5,
                                   )
                                 : null,
@@ -779,16 +794,16 @@ class _TransactionFormSheetState extends State<_TransactionFormSheet> {
                               vertical: 12,
                             ),
                             decoration: BoxDecoration(
-                              color: Colors.white,
+                              color: p.nestedBg,
                               borderRadius: BorderRadius.circular(11),
-                              border: Border.all(color: PinotColors.outline),
+                              border: Border.all(color: p.border),
                             ),
                             child: Row(
                               children: [
-                                const PinotIcon(
+                                PinotIcon(
                                   PinotVectorIcon.calendar,
                                   size: 15,
-                                  color: PinotColors.slateText,
+                                  color: p.textSecondary,
                                 ),
                                 const SizedBox(width: 8),
                                 Text(
@@ -796,7 +811,7 @@ class _TransactionFormSheetState extends State<_TransactionFormSheet> {
                                   style: GoogleFonts.instrumentSans(
                                     fontSize: 12,
                                     fontWeight: FontWeight.w600,
-                                    color: PinotColors.darkNavy,
+                                    color: p.textPrimary,
                                   ),
                                 ),
                               ],
@@ -815,18 +830,20 @@ class _TransactionFormSheetState extends State<_TransactionFormSheet> {
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 10),
                           decoration: BoxDecoration(
-                            color: Colors.white,
+                            color: p.nestedBg,
                             borderRadius: BorderRadius.circular(11),
-                            border: Border.all(color: PinotColors.outline),
+                            border: Border.all(color: p.border),
                           ),
                           child: DropdownButtonHideUnderline(
                             child: DropdownButton<String>(
                               value: _paymentMethod,
                               isExpanded: true,
+                              dropdownColor: p.modalBg,
+                              iconEnabledColor: p.textSecondary,
                               style: GoogleFonts.instrumentSans(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w600,
-                                color: PinotColors.darkNavy,
+                                color: p.textPrimary,
                               ),
                               items: _methods
                                   .map(
@@ -1376,7 +1393,7 @@ Future<void> showQrisScannerSheet(
                                         style: GoogleFonts.plusJakartaSans(
                                           fontSize: 12,
                                           fontWeight: FontWeight.w700,
-                                          color: PinotColors.darkNavy,
+                                          color: PinotPalette.of(ctx).textPrimary,
                                         ),
                                       ),
                                       Text(
@@ -1499,10 +1516,12 @@ Future<void> showQrisScannerSheet(
                                           await processPickedReceipt(picked);
                                         },
                                         style: OutlinedButton.styleFrom(
-                                          backgroundColor: Colors.white,
-                                          foregroundColor: PinotColors.primary,
-                                          side: const BorderSide(
-                                            color: PinotColors.primary,
+                                          backgroundColor:
+                                              PinotPalette.of(ctx).nestedBg,
+                                          foregroundColor:
+                                              PinotPalette.of(ctx).accent,
+                                          side: BorderSide(
+                                            color: PinotPalette.of(ctx).accent,
                                           ),
                                           padding: const EdgeInsets.symmetric(
                                             horizontal: 10,
@@ -2044,21 +2063,39 @@ Future<void> showQrisScannerSheet(
                         style: GoogleFonts.plusJakartaSans(
                           fontSize: 12,
                           fontWeight: FontWeight.w700,
-                          color: PinotColors.darkNavy,
+                          color: PinotPalette.of(ctx).textPrimary,
                         ),
                       ),
                       const SizedBox(height: 6),
                       TextField(
                         controller: rawCtrl,
                         maxLines: 2,
-                        style: GoogleFonts.instrumentSans(fontSize: 12),
+                        style: GoogleFonts.instrumentSans(
+                          fontSize: 12,
+                          color: PinotPalette.of(ctx).textPrimary,
+                        ),
                         decoration: InputDecoration(
+                          filled: true,
+                          fillColor: PinotPalette.of(ctx).nestedBg,
                           hintText: tr(
                             'e.g. QRIS Kopi Tuku Rp 31.000 successful',
                             'cth. QRIS Kopi Tuku Rp 31.000 berhasil',
                           ),
+                          hintStyle: GoogleFonts.instrumentSans(
+                            fontSize: 12,
+                            color: PinotPalette.of(ctx).textSecondary,
+                          ),
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(11),
+                            borderSide: BorderSide(
+                              color: PinotPalette.of(ctx).border,
+                            ),
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(11),
+                            borderSide: BorderSide(
+                              color: PinotPalette.of(ctx).border,
+                            ),
                           ),
                         ),
                       ),
@@ -2652,8 +2689,8 @@ Future<void> showPythonReportSheet(
                           );
                         },
                         style: OutlinedButton.styleFrom(
-                          foregroundColor: PinotColors.darkNavy,
-                          side: const BorderSide(color: PinotColors.outline),
+                          foregroundColor: PinotPalette.of(ctx).textPrimary,
+                          side: BorderSide(color: PinotPalette.of(ctx).border),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(11),
                           ),

@@ -409,7 +409,7 @@ class _HomePageState extends State<HomePage>
                           style: GoogleFonts.plusJakartaSans(
                             fontSize: 16,
                             fontWeight: FontWeight.w800,
-                            color: PinotColors.darkNavy,
+                            color: PinotPalette.of(ctx).textPrimary,
                           ),
                         ),
                       ),
@@ -454,8 +454,8 @@ class _HomePageState extends State<HomePage>
                           ),
                           decoration: BoxDecoration(
                             color: enabled
-                                ? PinotColors.lightBlue
-                                : const Color(0xFFF1F5F9),
+                                ? PinotPalette.of(ctx).accentSoftBg
+                                : PinotPalette.of(ctx).nestedBg,
                             borderRadius: BorderRadius.circular(20),
                           ),
                           child: Row(
@@ -467,8 +467,8 @@ class _HomePageState extends State<HomePage>
                                     : Icons.radio_button_unchecked_rounded,
                                 size: 14,
                                 color: enabled
-                                    ? PinotColors.primary
-                                    : PinotColors.slateText,
+                                    ? PinotPalette.of(ctx).accent
+                                    : PinotPalette.of(ctx).textSecondary,
                               ),
                               const SizedBox(width: 5),
                               Text(
@@ -477,8 +477,8 @@ class _HomePageState extends State<HomePage>
                                   fontSize: 11.5,
                                   fontWeight: FontWeight.w700,
                                   color: enabled
-                                      ? PinotColors.secondary
-                                      : PinotColors.slateText,
+                                      ? PinotPalette.of(ctx).accent
+                                      : PinotPalette.of(ctx).textSecondary,
                                 ),
                               ),
                             ],
@@ -488,7 +488,7 @@ class _HomePageState extends State<HomePage>
                     }).toList(),
                   ),
                   const SizedBox(height: 14),
-                  const Divider(height: 1, color: PinotColors.cardBorder),
+                  Divider(height: 1, color: PinotPalette.of(ctx).border),
                   const SizedBox(height: 12),
                   if (items.isEmpty)
                     Padding(
@@ -532,7 +532,7 @@ class _HomePageState extends State<HomePage>
                           return Container(
                             padding: const EdgeInsets.all(12),
                             decoration: BoxDecoration(
-                              color: const Color(0xFFF8FAFC),
+                              color: PinotPalette.of(ctx).nestedBg,
                               borderRadius: BorderRadius.circular(13),
                               border: Border.all(
                                 color: accent.withValues(alpha: 0.28),
@@ -567,7 +567,7 @@ class _HomePageState extends State<HomePage>
                                         style: GoogleFonts.plusJakartaSans(
                                           fontSize: 12,
                                           fontWeight: FontWeight.w800,
-                                          color: PinotColors.darkNavy,
+                                          color: PinotPalette.of(ctx).textPrimary,
                                         ),
                                       ),
                                       const SizedBox(height: 2),
@@ -2407,7 +2407,7 @@ class _HomePageState extends State<HomePage>
                 style: GoogleFonts.plusJakartaSans(
                   fontSize: 15,
                   fontWeight: FontWeight.w800,
-                  color: PinotColors.darkNavy,
+                  color: PinotPalette.of(ctx).textPrimary,
                 ),
               ),
               const SizedBox(height: 10),
@@ -2421,6 +2421,7 @@ class _HomePageState extends State<HomePage>
                     final isPicked =
                         m.year == selectedDate.year &&
                         m.month == selectedDate.month;
+                    final mp = PinotPalette.of(ctx);
                     return InkWell(
                       onTap: () {
                         onSelected(DateTime(m.year, m.month));
@@ -2433,14 +2434,10 @@ class _HomePageState extends State<HomePage>
                           vertical: 10,
                         ),
                         decoration: BoxDecoration(
-                          color: isPicked
-                              ? PinotColors.lightBlue.withValues(alpha: 0.65)
-                              : const Color(0xFFF8FAFC),
+                          color: isPicked ? mp.accentSoftBg : mp.nestedBg,
                           borderRadius: BorderRadius.circular(12),
                           border: Border.all(
-                            color: isPicked
-                                ? PinotColors.primary
-                                : PinotColors.cardBorder,
+                            color: isPicked ? mp.accent : mp.border,
                           ),
                         ),
                         child: Row(
@@ -2452,9 +2449,7 @@ class _HomePageState extends State<HomePage>
                                 fontWeight: isPicked
                                     ? FontWeight.w800
                                     : FontWeight.w700,
-                                color: isPicked
-                                    ? PinotColors.primary
-                                    : PinotColors.darkNavy,
+                                color: isPicked ? mp.accent : mp.textPrimary,
                               ),
                             ),
                             const Spacer(),
@@ -3227,7 +3222,7 @@ class _HomePageState extends State<HomePage>
                   style: GoogleFonts.plusJakartaSans(
                     fontSize: 14,
                     fontWeight: FontWeight.w800,
-                    color: PinotColors.darkNavy,
+                    color: PinotPalette.of(context).textPrimary,
                   ),
                 ),
               ),
@@ -3238,7 +3233,7 @@ class _HomePageState extends State<HomePage>
                     vertical: 3,
                   ),
                   decoration: BoxDecoration(
-                    color: PinotColors.lightBlue,
+                    color: PinotPalette.of(context).accentSoftBg,
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Text(
@@ -3246,7 +3241,7 @@ class _HomePageState extends State<HomePage>
                     style: GoogleFonts.sourceCodePro(
                       fontSize: 11,
                       fontWeight: FontWeight.w700,
-                      color: PinotColors.primary,
+                      color: PinotPalette.of(context).accent,
                     ),
                   ),
                 ),
@@ -3341,7 +3336,7 @@ class _HomePageState extends State<HomePage>
                                       : (item.expenseRp > 0
                                             ? PinotColors.secondaryBlue
                                                   .withValues(alpha: 0.34)
-                                            : const Color(0xFFEFF3F9)),
+                                            : PinotPalette.of(context).nestedBg),
                                   borderRadius: BorderRadius.circular(8),
                                 ),
                               ),
@@ -3354,8 +3349,8 @@ class _HomePageState extends State<HomePage>
                                       ? FontWeight.w800
                                       : FontWeight.w600,
                                   color: isSelected
-                                      ? PinotColors.darkNavy
-                                      : PinotColors.slateText,
+                                      ? PinotPalette.of(context).textPrimary
+                                      : PinotPalette.of(context).textSecondary,
                                 ),
                               ),
                             ],
