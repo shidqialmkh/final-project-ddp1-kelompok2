@@ -756,6 +756,7 @@ Future<void> _confirmSignOut(BuildContext context, CashFlowStore store) async {
   if (confirmed != true) return;
   await store.logoutFromPython();
   if (!context.mounted) return;
+  store.playSound('swoosh');
   Navigator.of(context).popUntil((r) => r.isFirst);
 }
 
@@ -765,6 +766,7 @@ Future<void> _startDeleteAccount(
 ) async {
   final deleted = await showDeleteAccountDialog(context, store: store);
   if (!deleted || !context.mounted) return;
+  store.playSound('delete');
   Navigator.of(context).popUntil((r) => r.isFirst);
 }
 

@@ -90,6 +90,7 @@ Future<bool> showChangePasswordDialog(
     builder: (_) => _ChangePasswordDialog(store: store),
   );
   if (changed == true && context.mounted) {
+    store.playSound('success');
     showPinotToast(
       context,
       message: tr('Password updated.', 'Kata sandi diperbarui.'),
@@ -599,6 +600,7 @@ class _ManageCategoriesSheet extends StatelessWidget {
     );
     if (newName == null || !context.mounted) return;
     final error = store.renameCustomCategory(c.id, newName);
+    if (error == null) store.playSound('success');
     showPinotToast(
       context,
       message: error ?? tr('Category renamed.', 'Nama kategori diubah.'),
@@ -633,6 +635,7 @@ class _ManageCategoriesSheet extends StatelessWidget {
       color: result.color,
       icon: Icons.label_rounded,
     );
+    store.playSound('success');
     showPinotToast(
       context,
       message: tr('Category added.', 'Kategori ditambahkan.'),
@@ -655,6 +658,7 @@ class _ManageCategoriesSheet extends StatelessWidget {
     );
     if (outcome == null || !context.mounted) return;
     final error = store.deleteCustomCategory(c.id, moveToId: outcome.moveToId);
+    if (error == null) store.playSound('delete');
     showPinotToast(
       context,
       message: error ?? tr('Category deleted.', 'Kategori dihapus.'),
