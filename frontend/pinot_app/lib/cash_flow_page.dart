@@ -122,6 +122,7 @@ class _CashFlowPageState extends State<CashFlowPage> {
         final grouped = _groupByDate(filtered);
 
         return SafeArea(
+          bottom: false,
           child: Column(
             children: [
               Padding(
@@ -153,7 +154,7 @@ class _CashFlowPageState extends State<CashFlowPage> {
                   child: filtered.isEmpty
                       ? ListView(
                           physics: const AlwaysScrollableScrollPhysics(),
-                          padding: const EdgeInsets.fromLTRB(20, 4, 20, 28),
+                          padding: const EdgeInsets.fromLTRB(20, 4, 20, 108),
                           children: [_buildEmptyState(context, store)],
                         )
                       : ScrollConfiguration(
@@ -161,7 +162,7 @@ class _CashFlowPageState extends State<CashFlowPage> {
                               .copyWith(overscroll: false),
                           child: ListView.builder(
                             physics: const AlwaysScrollableScrollPhysics(),
-                            padding: const EdgeInsets.fromLTRB(20, 4, 20, 28),
+                            padding: const EdgeInsets.fromLTRB(20, 4, 20, 108),
                             itemCount: grouped.length,
                             itemBuilder: (context, sectionIdx) {
                               final dateLabel = grouped.keys.elementAt(

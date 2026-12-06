@@ -352,6 +352,7 @@ class _MainShellState extends State<MainShell> {
 
         return Scaffold(
           backgroundColor: p.scaffoldBg,
+          extendBody: true,
           body: Column(
             children: [
               ListenableBuilder(
@@ -388,81 +389,87 @@ class _MainShellState extends State<MainShell> {
           bottomNavigationBar: SafeArea(
             top: false,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 14),
               child: Center(
                 heightFactor: 1.0,
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 420),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(31),
-                    child: BackdropFilter(
-                      filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-                      child: Container(
-                        height: 62,
-                        padding: const EdgeInsets.all(5),
-                        decoration: BoxDecoration(
-                          color: p.cardBg.withValues(
-                            alpha: p.isDark ? 0.88 : 0.94,
-                          ),
-                          borderRadius: BorderRadius.circular(31),
-                          border: Border.all(
-                            color: p.border.withValues(alpha: 0.9),
-                          ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: PinotColors.darkNavy.withValues(
-                                alpha: p.isDark ? 0.36 : 0.08,
-                              ),
-                              blurRadius: 24,
-                              offset: const Offset(0, 8),
-                            ),
-                          ],
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(31),
+                      boxShadow: [
+                        BoxShadow(
+                          color: (p.isDark ? Colors.black : PinotColors.darkNavy)
+                              .withValues(alpha: p.isDark ? 0.45 : 0.12),
+                          blurRadius: 26,
+                          offset: const Offset(0, 10),
                         ),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: _FloatingDockItem(
-                                icon: PinotVectorIcon.home,
-                                label: tr('Home', 'Beranda'),
-                                selected: _currentIndex == 0,
-                                onTap: () {
-                                  if (_currentIndex != 0) {
-                                    HapticFeedback.selectionClick();
-                                    _store.playSound('tap');
-                                    setState(() => _currentIndex = 0);
-                                  }
-                                },
-                              ),
+                      ],
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(31),
+                      child: BackdropFilter(
+                        filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+                        child: Container(
+                          height: 62,
+                          padding: const EdgeInsets.all(5),
+                          decoration: BoxDecoration(
+                            color: p.cardBg.withValues(
+                              alpha: p.isDark ? 0.72 : 0.80,
                             ),
-                            Expanded(
-                              child: _FloatingDockItem(
-                                icon: PinotVectorIcon.cashFlow,
-                                label: tr('Cash Flow', 'Arus Kas'),
-                                selected: _currentIndex == 1,
-                                onTap: () {
-                                  if (_currentIndex != 1) {
-                                    HapticFeedback.selectionClick();
-                                    _store.playSound('tap');
-                                    setState(() => _currentIndex = 1);
-                                  }
-                                },
-                              ),
+                            borderRadius: BorderRadius.circular(31),
+                            border: Border.all(
+                              color: p.isDark
+                                  ? Colors.white.withValues(alpha: 0.14)
+                                  : Colors.white.withValues(alpha: 0.75),
                             ),
-                            Expanded(
-                              child: _FloatingDockItem(
-                                icon: PinotVectorIcon.settings,
-                                label: tr('Settings', 'Pengaturan'),
-                                selected: _currentIndex == 2,
-                                onTap: () {
-                                  if (_currentIndex != 2) {
-                                    HapticFeedback.selectionClick();
-                                    _store.playSound('tap');
-                                    setState(() => _currentIndex = 2);
-                                  }
-                                },
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: _FloatingDockItem(
+                                  icon: PinotVectorIcon.home,
+                                  label: tr('Home', 'Beranda'),
+                                  selected: _currentIndex == 0,
+                                  onTap: () {
+                                    if (_currentIndex != 0) {
+                                      HapticFeedback.selectionClick();
+                                      _store.playSound('tap');
+                                      setState(() => _currentIndex = 0);
+                                    }
+                                  },
+                                ),
                               ),
-                            ),
-                          ],
+                              Expanded(
+                                child: _FloatingDockItem(
+                                  icon: PinotVectorIcon.cashFlow,
+                                  label: tr('Cash Flow', 'Arus Kas'),
+                                  selected: _currentIndex == 1,
+                                  onTap: () {
+                                    if (_currentIndex != 1) {
+                                      HapticFeedback.selectionClick();
+                                      _store.playSound('tap');
+                                      setState(() => _currentIndex = 1);
+                                    }
+                                  },
+                                ),
+                              ),
+                              Expanded(
+                                child: _FloatingDockItem(
+                                  icon: PinotVectorIcon.settings,
+                                  label: tr('Settings', 'Pengaturan'),
+                                  selected: _currentIndex == 2,
+                                  onTap: () {
+                                    if (_currentIndex != 2) {
+                                      HapticFeedback.selectionClick();
+                                      _store.playSound('tap');
+                                      setState(() => _currentIndex = 2);
+                                    }
+                                  },
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
@@ -803,9 +810,10 @@ class _SettingPlaceholderView extends StatelessWidget {
         final activeThresholds = store.alertThresholds;
 
         return SafeArea(
+          bottom: false,
           child: SingleChildScrollView(
             physics: const ClampingScrollPhysics(),
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.fromLTRB(24, 24, 24, 108),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [

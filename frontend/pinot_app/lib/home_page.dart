@@ -74,6 +74,7 @@ class _HomePageState extends State<HomePage>
         final bars = store.trendBars;
 
         return SafeArea(
+          bottom: false,
           child: RefreshIndicator(
             color: PinotPalette.of(context).accent,
             onRefresh: () async {
@@ -89,7 +90,7 @@ class _HomePageState extends State<HomePage>
               child: SingleChildScrollView(
                 controller: _scrollController,
                 physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(20, 16, 20, 30),
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 108),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
