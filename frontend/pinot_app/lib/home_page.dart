@@ -852,7 +852,7 @@ class _HomePageState extends State<HomePage>
     final monthKey = '${store.selectedMonth.year}-${store.selectedMonth.month}';
 
     return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.only(bottom: 18),
       child: Stack(
         clipBehavior: Clip.none,
         children: [
@@ -1233,6 +1233,7 @@ class _HomePageState extends State<HomePage>
                             ),
                           ],
                         ),
+                        const SizedBox(height: 16),
                       ],
                     ),
                   ),

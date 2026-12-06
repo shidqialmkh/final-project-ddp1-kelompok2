@@ -591,7 +591,10 @@ class _TransactionFormSheetState extends State<_TransactionFormSheet> {
                   return null;
                 },
                 decoration: _inputDecoration(
-                  hint: '38000 atau 25000+13000',
+                  hint: tr(
+                    '38000 or 25000+13000',
+                    '38000 atau 25000+13000',
+                  ),
                   prefixText: 'Rp ',
                   vIcon: PinotVectorIcon.walletIncome,
                 ),

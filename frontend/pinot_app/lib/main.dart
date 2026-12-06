@@ -194,20 +194,20 @@ class WelcomePage extends StatelessWidget {
                                     ),
                                 child: Icon(
                                   isDark
-                                      ? Icons.light_mode_rounded
-                                      : Icons.dark_mode_rounded,
+                                      ? Icons.dark_mode_rounded
+                                      : Icons.light_mode_rounded,
                                   key: ValueKey<bool>(isDark),
                                   size: 14,
                                   color: isDark
-                                      ? const Color(0xFFFCD34D)
-                                      : p.accent,
+                                      ? const Color(0xFF93C5FD)
+                                      : const Color(0xFFF59E0B),
                                 ),
                               ),
                               const SizedBox(width: 4),
                               Text(
                                 isDark
-                                    ? tr('Light', 'Terang')
-                                    : tr('Dark', 'Gelap'),
+                                    ? tr('Dark', 'Gelap')
+                                    : tr('Light', 'Terang'),
                                 style: GoogleFonts.plusJakartaSans(
                                   fontSize: 10.5,
                                   fontWeight: FontWeight.w700,
