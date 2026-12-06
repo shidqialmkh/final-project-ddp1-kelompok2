@@ -7,6 +7,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'app_locale.dart';
 import 'cashflow_store.dart';
 import 'pinot_icons.dart';
+import 'pinot_toast.dart';
 
 Future<void> showTransactionFormSheet(
   BuildContext context, {
@@ -358,20 +359,14 @@ class _TransactionFormSheetState extends State<_TransactionFormSheet> {
     Navigator.pop(context);
     final cat = widget.store.getCategoryById(_selectedCategoryId);
     final catLabel = AppLocale.instance.categoryLabel(cat.id, cat.name);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        behavior: SnackBarBehavior.floating,
-        backgroundColor: PinotColors.darkNavy,
-        content: Text(
-          widget.existing != null
-              ? tr('Transaction updated!', 'Transaksi berhasil diperbarui!')
-              : tr(
-                  'Saved ${formatRupiah(parsedAmount, type: _type)} to $catLabel',
-                  'Tersimpan ${formatRupiah(parsedAmount, type: _type)} ke $catLabel',
-                ),
-          style: GoogleFonts.instrumentSans(fontSize: 13),
-        ),
-      ),
+    showPinotToast(
+      context,
+      message: widget.existing != null
+          ? tr('Transaction updated!', 'Transaksi berhasil diperbarui!')
+          : tr('Transaction saved!', 'Transaksi tersimpan!'),
+      subtitle: '${formatRupiah(parsedAmount, type: _type)} · $catLabel',
+      tone: PinotToastTone.success,
+      duration: const Duration(milliseconds: 2800),
     );
   }
 
@@ -2292,27 +2287,14 @@ Future<void> confirmDeleteTransaction(
   if (confirmed == true && context.mounted) {
     HapticFeedback.mediumImpact();
     store.deleteTransaction(tx.id);
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          behavior: SnackBarBehavior.floating,
-          duration: const Duration(seconds: 4),
-          backgroundColor: PinotColors.darkNavy,
-          content: Text(
-            tr('Deleted "${tx.title}"', '"${tx.title}" dihapus'),
-            style: GoogleFonts.instrumentSans(fontSize: 13),
-          ),
-          action: SnackBarAction(
-            label: tr('Undo', 'Urungkan'),
-            textColor: PinotColors.secondaryBlue,
-            onPressed: () {
-              HapticFeedback.selectionClick();
-              store.addTransaction(tx);
-            },
-          ),
-        ),
-      );
+    showPinotToast(
+      context,
+      message: tr('Deleted "${tx.title}"', '"${tx.title}" dihapus'),
+      subtitle: formatRupiah(tx.amountRp, type: tx.type),
+      tone: PinotToastTone.danger,
+      actionLabel: tr('Undo', 'Urungkan'),
+      onAction: () => store.addTransaction(tx),
+    );
   }
 }
 

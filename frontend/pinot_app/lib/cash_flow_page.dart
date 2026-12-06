@@ -5,6 +5,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'app_locale.dart';
 import 'cashflow_store.dart';
 import 'pinot_icons.dart';
+import 'pinot_toast.dart';
 import 'transaction_sheets.dart';
 
 enum _CashFlowTypeFilter { all, expense, income }
@@ -309,35 +310,24 @@ class _CashFlowPageState extends State<CashFlowPage> {
                                             onDismissed: (_) {
                                               HapticFeedback.mediumImpact();
                                               store.deleteTransaction(tx.id);
-                                              ScaffoldMessenger.of(context)
-                                                ..hideCurrentSnackBar()
-                                                ..showSnackBar(
-                                                  SnackBar(
-                                                    behavior: SnackBarBehavior
-                                                        .floating,
-                                                    duration: const Duration(
-                                                      seconds: 4,
-                                                    ),
-                                                    content: Text(
-                                                      tr(
-                                                        'Deleted "${tx.title}"',
-                                                        '"${tx.title}" dihapus',
-                                                      ),
-                                                    ),
-                                                    action: SnackBarAction(
-                                                      label: tr(
-                                                        'Undo',
-                                                        'Urungkan',
-                                                      ),
-                                                      onPressed: () {
-                                                        HapticFeedback.selectionClick();
-                                                        store.addTransaction(
-                                                          tx,
-                                                        );
-                                                      },
-                                                    ),
-                                                  ),
-                                                );
+                                              showPinotToast(
+                                                context,
+                                                message: tr(
+                                                  'Deleted "${tx.title}"',
+                                                  '"${tx.title}" dihapus',
+                                                ),
+                                                subtitle: formatRupiah(
+                                                  tx.amountRp,
+                                                  type: tx.type,
+                                                ),
+                                                tone: PinotToastTone.danger,
+                                                actionLabel: tr(
+                                                  'Undo',
+                                                  'Urungkan',
+                                                ),
+                                                onAction: () =>
+                                                    store.addTransaction(tx),
+                                              );
                                             },
                                             child: _TransactionRowTile(
                                               tx: tx,

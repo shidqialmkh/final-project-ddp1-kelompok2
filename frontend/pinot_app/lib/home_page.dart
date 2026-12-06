@@ -8,6 +8,7 @@ import 'app_locale.dart';
 import 'cashflow_store.dart';
 import 'pinot_icons.dart';
 import 'pinot_logo.dart';
+import 'pinot_toast.dart';
 import 'transaction_sheets.dart';
 
 enum _RecapMetric { expense, income, net }
@@ -28,9 +29,11 @@ class HomePage extends StatefulWidget {
   State<HomePage> createState() => _HomePageState();
 }
 
-class _HomePageState extends State<HomePage> {
+class _HomePageState extends State<HomePage>
+    with SingleTickerProviderStateMixin {
   final ScrollController _scrollController = ScrollController();
   final GlobalKey _analyticsSectionKey = GlobalKey();
+  late final AnimationController _heroGradientCtrl;
   int? _selectedBarIndex;
   String? _selectedCategoryId;
   int _recapMonthsCount = 3;
@@ -43,7 +46,17 @@ class _HomePageState extends State<HomePage> {
   bool _isDraggingHero = false;
 
   @override
+  void initState() {
+    super.initState();
+    _heroGradientCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 12),
+    )..repeat();
+  }
+
+  @override
   void dispose() {
+    _heroGradientCtrl.dispose();
     _scrollController.dispose();
     super.dispose();
   }
@@ -689,22 +702,17 @@ class _HomePageState extends State<HomePage> {
     void switchHeroMonth(int delta) {
       if (delta > 0 && !store.canGoToNextMonth) {
         HapticFeedback.lightImpact();
-        ScaffoldMessenger.of(context)
-          ..hideCurrentSnackBar()
-          ..showSnackBar(
-            SnackBar(
-              behavior: SnackBarBehavior.floating,
-              duration: const Duration(seconds: 2),
-              backgroundColor: PinotColors.darkNavy,
-              content: Text(
-                tr(
-                  'Already on the latest month (${store.selectedMonthLabel})',
-                  'Sudah di bulan terbaru (${store.selectedMonthLabel})',
-                ),
-                style: GoogleFonts.instrumentSans(fontSize: 12),
-              ),
-            ),
-          );
+        showPinotToast(
+          context,
+          message: tr(
+            'Already on the latest month',
+            'Sudah di bulan terbaru',
+          ),
+          subtitle: store.selectedMonthLabel,
+          tone: PinotToastTone.info,
+          icon: Icons.calendar_today_rounded,
+          duration: const Duration(milliseconds: 2200),
+        );
         return;
       }
       HapticFeedback.selectionClick();
@@ -754,33 +762,48 @@ class _HomePageState extends State<HomePage> {
             switchHeroMonth(-1);
           }
         },
-        child: AnimatedContainer(
-          duration: Duration(milliseconds: _isDraggingHero ? 0 : 200),
-          curve: Curves.easeOutCubic,
-          transform: Matrix4.translationValues(_heroDragDx, 0, 0),
-          width: double.infinity,
-          padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: p.isDark
-              ? const [Color(0xFF1F3554), Color(0xFF17273E)]
-              : const [PinotColors.primary, PinotColors.secondary],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(22),
-        border: p.isDark ? Border.all(color: const Color(0xFF2D476E)) : null,
-        boxShadow: p.isDark
-            ? const []
-            : [
-                BoxShadow(
-                  color: PinotColors.primary.withValues(alpha: 0.24),
-                  blurRadius: 22,
-                  offset: const Offset(0, 10),
+        child: AnimatedBuilder(
+          animation: _heroGradientCtrl,
+          builder: (context, child) {
+            return AnimatedContainer(
+              duration: Duration(milliseconds: _isDraggingHero ? 0 : 200),
+              curve: Curves.easeOutCubic,
+              transform: Matrix4.translationValues(_heroDragDx, 0, 0),
+              width: double.infinity,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(22),
+                border: p.isDark
+                    ? Border.all(color: const Color(0xFF2D476E))
+                    : null,
+                boxShadow: p.isDark
+                    ? const []
+                    : [
+                        BoxShadow(
+                          color: PinotColors.primary.withValues(alpha: 0.24),
+                          blurRadius: 22,
+                          offset: const Offset(0, 10),
+                        ),
+                      ],
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(22),
+                child: Stack(
+                  children: [
+                    Positioned.fill(
+                      child: CustomPaint(
+                        painter: _FlowyHeroBackgroundPainter(
+                          progress: _heroGradientCtrl.value,
+                          isDark: p.isDark,
+                        ),
+                      ),
+                    ),
+                    Padding(padding: const EdgeInsets.all(20), child: child!),
+                  ],
                 ),
-              ],
-      ),
-      child: Column(
+              ),
+            );
+          },
+          child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
@@ -1101,30 +1124,18 @@ class _HomePageState extends State<HomePage> {
                       note: tr('Quick log preset', 'Catat cepat'),
                     );
                     store.addTransaction(tx);
-                    ScaffoldMessenger.of(context)
-                      ..hideCurrentSnackBar()
-                      ..showSnackBar(
-                        SnackBar(
-                          behavior: SnackBarBehavior.floating,
-                          duration: const Duration(seconds: 4),
-                          backgroundColor: PinotColors.darkNavy,
-                          content: Text(
-                            tr(
-                              'Logged ${item.title} (${formatCompactRupiah(item.amountRp)})',
-                              'Tercatat ${item.title} (${formatCompactRupiah(item.amountRp)})',
-                            ),
-                            style: GoogleFonts.instrumentSans(fontSize: 12.5),
-                          ),
-                          action: SnackBarAction(
-                            label: tr('Undo', 'Urungkan'),
-                            textColor: PinotColors.secondaryBlue,
-                            onPressed: () {
-                              HapticFeedback.selectionClick();
-                              store.deleteTransaction(tx.id);
-                            },
-                          ),
-                        ),
-                      );
+                    showPinotToast(
+                      context,
+                      message: tr(
+                        'Logged ${item.title}',
+                        'Tercatat ${item.title}',
+                      ),
+                      subtitle: formatRupiah(item.amountRp, type: TransactionType.expense),
+                      tone: PinotToastTone.success,
+                      icon: item.icon,
+                      actionLabel: tr('Undo', 'Urungkan'),
+                      onAction: () => store.deleteTransaction(tx.id),
+                    );
                   },
                   onLongPress: () {
                     HapticFeedback.mediumImpact();
@@ -1578,27 +1589,14 @@ class _HomePageState extends State<HomePage> {
     if (confirmed == true && context.mounted) {
       HapticFeedback.mediumImpact();
       store.deleteSavingsGoal(goal.id);
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            behavior: SnackBarBehavior.floating,
-            duration: const Duration(seconds: 4),
-            backgroundColor: PinotColors.darkNavy,
-            content: Text(
-              tr('Deleted goal "${goal.title}"', 'Target "${goal.title}" dihapus'),
-              style: GoogleFonts.instrumentSans(fontSize: 12.5),
-            ),
-            action: SnackBarAction(
-              label: tr('Undo', 'Urungkan'),
-              textColor: PinotColors.secondaryBlue,
-              onPressed: () {
-                HapticFeedback.selectionClick();
-                store.restoreSavingsGoal(goal);
-              },
-            ),
-          ),
-        );
+      showPinotToast(
+        context,
+        message: tr('Goal "${goal.title}" deleted', 'Target "${goal.title}" dihapus'),
+        subtitle: tr('Tap Undo to restore', 'Ketuk Urungkan untuk mengembalikan'),
+        tone: PinotToastTone.danger,
+        actionLabel: tr('Undo', 'Urungkan'),
+        onAction: () => store.restoreSavingsGoal(goal),
+      );
     }
   }
 
@@ -4890,6 +4888,122 @@ class _MilestoneCelebrationOverlayState
       ),
     );
   }
+}
+
+class _FlowyHeroBackgroundPainter extends CustomPainter {
+  final double progress;
+  final bool isDark;
+
+  _FlowyHeroBackgroundPainter({
+    required this.progress,
+    required this.isDark,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    // Strictly integer harmonics so progress=0 and progress=1 match seamlessly.
+    final theta = progress * math.pi * 2;
+    final sin1 = math.sin(theta);
+    final cos1 = math.cos(theta);
+    final sin2 = math.sin(theta + (math.pi * 2 / 3));
+    final cos2 = math.cos(theta + (math.pi * 2 / 3));
+    final sin3 = math.sin(theta + (math.pi * 4 / 3));
+    final cos3 = math.cos(theta + (math.pi * 4 / 3));
+
+    final blendA = 0.5 + 0.5 * sin1;
+    final blendB = 0.5 + 0.5 * cos1;
+
+    // 1. Smoothly breathing base linear gradient
+    final baseStart = isDark
+        ? Color.lerp(const Color(0xFF162844), const Color(0xFF1E3258), blendA)!
+        : Color.lerp(const Color(0xFF1D4ED8), const Color(0xFF2563EB), blendA)!;
+    final baseMid = isDark
+        ? Color.lerp(const Color(0xFF132238), const Color(0xFF1A365D), blendB)!
+        : Color.lerp(const Color(0xFF1E40AF), const Color(0xFF0284C7), blendB)!;
+    final baseEnd = isDark
+        ? Color.lerp(const Color(0xFF0F1E36), const Color(0xFF18304F), 1 - blendA)!
+        : Color.lerp(const Color(0xFF0060AC), const Color(0xFF3B82F6), 1 - blendA)!;
+
+    final basePaint = Paint()
+      ..shader = LinearGradient(
+        colors: [baseStart, baseMid, baseEnd],
+        begin: Alignment(-0.85 + (cos1 * 0.25), -0.85 + (sin1 * 0.25)),
+        end: Alignment(0.85 - (cos1 * 0.25), 0.85 - (sin1 * 0.25)),
+      ).createShader(rect);
+    canvas.drawRect(rect, basePaint);
+
+    // 2. Three wide, silky overlapping aurora mesh blobs
+    void drawAuroraBlob({
+      required Offset center,
+      required double radius,
+      required Color color,
+      required double opacity,
+    }) {
+      final blobRect = Rect.fromCircle(center: center, radius: radius);
+      final paint = Paint()
+        ..shader = RadialGradient(
+          colors: [
+            color.withValues(alpha: opacity),
+            color.withValues(alpha: opacity * 0.42),
+            color.withValues(alpha: 0.0),
+          ],
+          stops: const [0.0, 0.52, 1.0],
+        ).createShader(blobRect);
+      canvas.drawCircle(center, radius, paint);
+    }
+
+    final maxDim = math.max(size.width, size.height);
+
+    // Blob 1: Luminous sky-cyan wave drifting across top-right
+    drawAuroraBlob(
+      center: Offset(
+        size.width * (0.76 + cos1 * 0.16),
+        size.height * (0.22 + sin1 * 0.18),
+      ),
+      radius: maxDim * 0.62,
+      color: Color.lerp(
+        const Color(0xFF38BDF8),
+        const Color(0xFF60A5FA),
+        blendA,
+      )!,
+      opacity: isDark ? 0.24 : 0.40,
+    );
+
+    // Blob 2: Deep electric indigo-violet wave drifting across bottom-left
+    drawAuroraBlob(
+      center: Offset(
+        size.width * (0.24 + cos2 * 0.18),
+        size.height * (0.82 + sin2 * 0.16),
+      ),
+      radius: maxDim * 0.66,
+      color: Color.lerp(
+        const Color(0xFF6366F1),
+        const Color(0xFF3B82F6),
+        blendB,
+      )!,
+      opacity: isDark ? 0.26 : 0.42,
+    );
+
+    // Blob 3: Soft aqua shimmer gliding across center
+    drawAuroraBlob(
+      center: Offset(
+        size.width * (0.50 + cos3 * 0.22),
+        size.height * (0.48 + sin3 * 0.20),
+      ),
+      radius: maxDim * 0.54,
+      color: Color.lerp(
+        const Color(0xFF22D3EE),
+        const Color(0xFF818CF8),
+        blendA,
+      )!,
+      opacity: isDark ? 0.16 : 0.26,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _FlowyHeroBackgroundPainter oldDelegate) =>
+      oldDelegate.progress != progress || oldDelegate.isDark != isDark;
 }
 
 class _ConfettiBurstPainter extends CustomPainter {
