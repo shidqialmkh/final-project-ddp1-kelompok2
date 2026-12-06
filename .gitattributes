@@ -1,4 +1,5 @@
-# Exclude Flutter-generated platform boilerplate from GitHub Linguist language stats
+# Exclude Flutter frontend and generated platform files from GitHub Linguist language bar
+frontend/** linguist-detectable=false
 frontend/pinot_app/android/** linguist-generated=true
 frontend/pinot_app/ios/** linguist-generated=true
 frontend/pinot_app/macos/** linguist-generated=true
