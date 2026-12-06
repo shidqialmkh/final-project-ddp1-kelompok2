@@ -108,6 +108,9 @@ class _HomePageState extends State<HomePage>
                     ],
 
                     _buildBalanceHeroCard(store),
+                    const SizedBox(height: 12),
+
+                    _buildCashInOutBentoRow(store),
                     const SizedBox(height: 14),
 
                     _buildQuickActions(context, store),
@@ -1239,6 +1242,200 @@ class _HomePageState extends State<HomePage>
                 ),
               ),
             ),
+          ),
+          // Floating live Smart Advice pill (Finote-style gentle bobbing)
+          Positioned(
+            bottom: -14,
+            right: 12,
+            child: PinotFloatingLevitation(
+              amplitude: 3.5,
+              duration: const Duration(milliseconds: 4000),
+              phaseOffset: 1.4,
+              child: PinotBounceTap(
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  store.playSound('tap');
+                  setState(() => _homeSegmentIndex = 1);
+                },
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 11,
+                    vertical: 7,
+                  ),
+                  decoration: BoxDecoration(
+                    color: p.cardBg,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: p.border),
+                    boxShadow: [
+                      BoxShadow(
+                        color: (p.isDark ? Colors.black : PinotColors.darkNavy)
+                            .withValues(alpha: p.isDark ? 0.42 : 0.12),
+                        blurRadius: 16,
+                        offset: const Offset(0, 6),
+                      ),
+                    ],
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 22,
+                        height: 22,
+                        decoration: BoxDecoration(
+                          color: p.accentSoftBg,
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(
+                          Icons.auto_awesome_rounded,
+                          size: 12,
+                          color: p.accent,
+                        ),
+                      ),
+                      const SizedBox(width: 7),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            'SMART ADVICE',
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 7.5,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.8,
+                              color: p.textSecondary,
+                            ),
+                          ),
+                          Text(
+                            store.monthlyBudgetRp > 0
+                                ? tr(
+                                    'Budget ${store.budgetUsagePercent}% used',
+                                    'Budget terpakai ${store.budgetUsagePercent}%',
+                                  )
+                                : tr(
+                                    'Health ${store.financialHealthScore}/100',
+                                    'Skor sehat ${store.financialHealthScore}/100',
+                                  ),
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w800,
+                              color: p.textPrimary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCashInOutBentoRow(CashFlowStore store) {
+    final p = PinotPalette.of(context);
+    final hidden = store.hideBalance;
+
+    Widget buildBento({
+      required String tag,
+      required int amountRp,
+      required Color accent,
+      required IconData icon,
+    }) {
+      return Expanded(
+        child: PinotBounceTap(
+          onTap: () {
+            HapticFeedback.selectionClick();
+            store.playSound('tap');
+            widget.onOpenCashFlow();
+          },
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+            decoration: BoxDecoration(
+              color: p.cardBg,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: p.border),
+              boxShadow: p.isDark
+                  ? const []
+                  : [
+                      BoxShadow(
+                        color: PinotColors.darkNavy.withValues(alpha: 0.035),
+                        blurRadius: 14,
+                        offset: const Offset(0, 4),
+                      ),
+                    ],
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 24,
+                      height: 24,
+                      decoration: BoxDecoration(
+                        color: accent.withValues(alpha: 0.13),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Icon(icon, size: 13, color: accent),
+                    ),
+                    const SizedBox(width: 7),
+                    Expanded(
+                      child: Text(
+                        tag,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 1.0,
+                          color: p.textSecondary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                TweenAnimationBuilder<double>(
+                  tween: Tween(end: amountRp.toDouble()),
+                  duration: const Duration(milliseconds: 420),
+                  curve: Curves.easeOutCubic,
+                  builder: (context, val, _) => Text(
+                    hidden ? 'Rp ••••••' : formatRupiah(val.round()),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.sourceCodePro(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w800,
+                      color: p.textPrimary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Row(
+        children: [
+          buildBento(
+            tag: tr('CASH IN', 'PEMASUKAN'),
+            amountRp: store.monthlyIncomeRp,
+            accent: p.income,
+            icon: Icons.south_west_rounded,
+          ),
+          const SizedBox(width: 10),
+          buildBento(
+            tag: tr('CASH OUT', 'PENGELUARAN'),
+            amountRp: store.monthlyExpenseRp,
+            accent: p.expense,
+            icon: Icons.north_east_rounded,
           ),
         ],
       ),

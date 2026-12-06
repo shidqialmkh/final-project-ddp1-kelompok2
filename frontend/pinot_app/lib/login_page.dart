@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import 'app_locale.dart';
@@ -64,19 +65,97 @@ class _LoginPageState extends State<LoginPage> {
                 ),
                 child: Column(
                   children: [
-                    // BACK BUTTON
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: IconButton(
-                        onPressed: () {
-                          Navigator.pop(context);
-                        },
-                        icon: Icon(
-                          Icons.arrow_back_ios_new_rounded,
-                          color: p.textPrimary,
-                          size: 21,
+                    // TOP BAR: BACK + THEME TOGGLE + LOCALE
+                    Row(
+                      children: [
+                        IconButton(
+                          onPressed: () {
+                            Navigator.pop(context);
+                          },
+                          icon: Icon(
+                            Icons.arrow_back_ios_new_rounded,
+                            color: p.textPrimary,
+                            size: 21,
+                          ),
                         ),
-                      ),
+                        const Spacer(),
+                        InkWell(
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            final store = CashFlowStore.instance;
+                            store.playSound('tap');
+                            store.setThemeMode(
+                              p.isDark ? ThemeMode.light : ThemeMode.dark,
+                            );
+                          },
+                          borderRadius: BorderRadius.circular(18),
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 200),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 9,
+                              vertical: 6,
+                            ),
+                            decoration: BoxDecoration(
+                              color: p.cardBg,
+                              borderRadius: BorderRadius.circular(18),
+                              border: Border.all(color: p.border),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  p.isDark
+                                      ? Icons.light_mode_rounded
+                                      : Icons.dark_mode_rounded,
+                                  size: 14,
+                                  color: p.isDark
+                                      ? const Color(0xFFFCD34D)
+                                      : p.accent,
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  p.isDark
+                                      ? tr('Light', 'Terang')
+                                      : tr('Dark', 'Gelap'),
+                                  style: GoogleFonts.plusJakartaSans(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: p.textPrimary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        InkWell(
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            CashFlowStore.instance.playSound('tap');
+                            AppLocale.instance.toggleLanguage();
+                          },
+                          borderRadius: BorderRadius.circular(18),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 9,
+                              vertical: 6,
+                            ),
+                            decoration: BoxDecoration(
+                              color: p.cardBg,
+                              borderRadius: BorderRadius.circular(18),
+                              border: Border.all(color: p.border),
+                            ),
+                            child: Text(
+                              AppLocale.instance.code,
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w800,
+                                color: p.accent,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
 
                     // LOGO

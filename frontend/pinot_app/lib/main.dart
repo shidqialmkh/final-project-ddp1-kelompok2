@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'app_locale.dart';
 import 'cashflow_store.dart';
 import 'pinot_logo.dart';
+import 'pinot_motion.dart';
 import 'login_page.dart';
 
 void main() {
@@ -128,11 +129,18 @@ class WelcomePage extends StatelessWidget {
         return Scaffold(
           backgroundColor: p.scaffoldBg,
           body: SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(24, 20, 24, 18),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
+            child: LayoutBuilder(
+              builder: (context, viewport) {
+                return SingleChildScrollView(
+                  physics: const ClampingScrollPhysics(),
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(minHeight: viewport.maxHeight),
+                    child: IntrinsicHeight(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(24, 16, 24, 16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
                   // HEADER
                   Row(
                     children: [
@@ -148,7 +156,75 @@ class WelcomePage extends StatelessWidget {
                       ),
                       const Spacer(),
                       InkWell(
-                        onTap: AppLocale.instance.toggleLanguage,
+                        onTap: () {
+                          HapticFeedback.selectionClick();
+                          final store = CashFlowStore.instance;
+                          store.playSound('tap');
+                          store.setThemeMode(
+                            isDark ? ThemeMode.light : ThemeMode.dark,
+                          );
+                        },
+                        borderRadius: BorderRadius.circular(18),
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 200),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 9,
+                            vertical: 6,
+                          ),
+                          decoration: BoxDecoration(
+                            color: p.cardBg,
+                            borderRadius: BorderRadius.circular(18),
+                            border: Border.all(color: p.border),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              AnimatedSwitcher(
+                                duration: const Duration(milliseconds: 220),
+                                transitionBuilder: (child, anim) =>
+                                    RotationTransition(
+                                      turns: Tween(
+                                        begin: 0.75,
+                                        end: 1.0,
+                                      ).animate(anim),
+                                      child: FadeTransition(
+                                        opacity: anim,
+                                        child: child,
+                                      ),
+                                    ),
+                                child: Icon(
+                                  isDark
+                                      ? Icons.light_mode_rounded
+                                      : Icons.dark_mode_rounded,
+                                  key: ValueKey<bool>(isDark),
+                                  size: 14,
+                                  color: isDark
+                                      ? const Color(0xFFFCD34D)
+                                      : p.accent,
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                isDark
+                                    ? tr('Light', 'Terang')
+                                    : tr('Dark', 'Gelap'),
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: p.textPrimary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      InkWell(
+                        onTap: () {
+                          HapticFeedback.selectionClick();
+                          CashFlowStore.instance.playSound('tap');
+                          AppLocale.instance.toggleLanguage();
+                        },
                         borderRadius: BorderRadius.circular(18),
                         child: Container(
                           padding: const EdgeInsets.symmetric(
@@ -195,177 +271,412 @@ class WelcomePage extends StatelessWidget {
 
               const Spacer(),
 
-              // QRIS PREVIEW CARD
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(17),
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: isDark
-                        ? const [Color(0xFF1F3554), Color(0xFF17273E)]
-                        : const [primary, secondary],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
-                  borderRadius: BorderRadius.circular(20),
-                  border: isDark
-                      ? Border.all(color: const Color(0xFF2D476E))
-                      : null,
-                  boxShadow: isDark
-                      ? const []
-                      : [
-                          BoxShadow(
-                            color: primary.withValues(alpha: 0.18),
-                            blurRadius: 18,
-                            offset: const Offset(0, 8),
-                          ),
-                        ],
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+              // FINOTE-STYLE FLOATING SHOWCASE CARD
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                child: Stack(
+                  clipBehavior: Clip.none,
                   children: [
+                    // Main minimalist elevated showcase card
                     Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 11,
-                        vertical: 7,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(
-                          alpha: isDark ? 0.10 : 0.18,
-                        ),
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.qr_code_scanner,
-                            color: isDark
-                                ? const Color(0xFFE0E0E0)
-                                : Colors.white,
-                            size: 15,
-                          ),
-                          const SizedBox(width: 6),
-                          Text(
-                            'Auto QRIS Scan',
-                            style: TextStyle(
-                              color: isDark
-                                  ? const Color(0xFFE0E0E0)
-                                  : Colors.white,
-                              fontSize: 11,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-
-                    const SizedBox(height: 18),
-
-                    Container(
-                      padding: const EdgeInsets.all(15),
+                      width: double.infinity,
+                      padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
                       decoration: BoxDecoration(
                         color: p.cardBg,
-                        borderRadius: BorderRadius.circular(15),
-                        border: isDark ? Border.all(color: p.border) : null,
+                        borderRadius: BorderRadius.circular(22),
+                        border: Border.all(color: p.border),
+                        boxShadow: [
+                          BoxShadow(
+                            color: (isDark ? Colors.black : darkNavy)
+                                .withValues(alpha: isDark ? 0.35 : 0.08),
+                            blurRadius: 28,
+                            offset: const Offset(0, 12),
+                          ),
+                        ],
                       ),
                       child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
+                          // Subtle top window chrome
                           Row(
                             children: [
-                              Container(
-                                width: 38,
-                                height: 38,
-                                decoration: BoxDecoration(
-                                  color: p.accentSoftBg,
-                                  borderRadius: BorderRadius.circular(11),
+                              for (int i = 0; i < 3; i++) ...[
+                                Container(
+                                  width: 6,
+                                  height: 6,
+                                  decoration: BoxDecoration(
+                                    color: p.border,
+                                    shape: BoxShape.circle,
+                                  ),
                                 ),
-                                child: Icon(
-                                  Icons.local_cafe_rounded,
-                                  color: p.accent,
+                                const SizedBox(width: 4),
+                              ],
+                              const Spacer(),
+                              Icon(
+                                Icons.verified_user_outlined,
+                                size: 11,
+                                color: p.textSecondary,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                'PINOT · SMART LEDGER',
+                                style: GoogleFonts.sourceCodePro(
+                                  fontSize: 9,
+                                  fontWeight: FontWeight.w600,
+                                  letterSpacing: 0.9,
+                                  color: p.textSecondary,
                                 ),
                               ),
-                              const SizedBox(width: 10),
-
+                              const Spacer(),
+                            ],
+                          ),
+                          const SizedBox(height: 14),
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
                               Expanded(
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      'Kopi Kenangan',
-                                      style: TextStyle(
+                                      tr('TOTAL BALANCE', 'TOTAL SALDO'),
+                                      style: GoogleFonts.plusJakartaSans(
+                                        fontSize: 9.5,
                                         fontWeight: FontWeight.w700,
-                                        color: p.textPrimary,
-                                        fontSize: 13,
+                                        letterSpacing: 1.1,
+                                        color: p.textSecondary,
                                       ),
                                     ),
+                                    const SizedBox(height: 3),
                                     Text(
-                                      'QRIS · Today, 09:42',
-                                      style: TextStyle(
-                                        fontSize: 10,
-                                        color: p.textSecondary,
+                                      'Rp 15.450.000',
+                                      style: GoogleFonts.plusJakartaSans(
+                                        fontSize: 21,
+                                        fontWeight: FontWeight.w800,
+                                        letterSpacing: -0.5,
+                                        color: p.textPrimary,
                                       ),
                                     ),
                                   ],
                                 ),
                               ),
-
-                              Text(
-                                '-Rp 38.000',
-                                style: GoogleFonts.sourceCodePro(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w700,
-                                  color: p.textPrimary,
-                                ),
-                              ),
-                            ],
-                          ),
-
-                          Divider(height: 22, color: p.border),
-
-                          Row(
-                            children: [
                               Container(
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 9,
-                                  vertical: 6,
+                                  vertical: 5,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: p.incomeSoftBg,
+                                  color: p.nestedBg,
                                   borderRadius: BorderRadius.circular(20),
+                                  border: Border.all(color: p.border),
                                 ),
                                 child: Row(
+                                  mainAxisSize: MainAxisSize.min,
                                   children: [
                                     Icon(
-                                      Icons.check_circle,
+                                      Icons.trending_up_rounded,
                                       size: 12,
                                       color: p.income,
                                     ),
                                     const SizedBox(width: 4),
                                     Text(
-                                      'Logged to Dining',
-                                      style: TextStyle(
+                                      '+12.5%',
+                                      style: GoogleFonts.sourceCodePro(
                                         fontSize: 10,
-                                        color: isDark
-                                            ? p.income
-                                            : const Color(0xFF166534),
+                                        fontWeight: FontWeight.w700,
+                                        color: p.textPrimary,
                                       ),
                                     ),
                                   ],
                                 ),
                               ),
-
-                              const Spacer(),
-
-                              Text(
-                                'No manual entry',
-                                style: TextStyle(
-                                  fontSize: 10,
-                                  color: p.textSecondary,
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+                          // Mini Cash In / Cash Out Bento Row
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Container(
+                                  padding: const EdgeInsets.all(10),
+                                  decoration: BoxDecoration(
+                                    color: p.nestedBg,
+                                    borderRadius: BorderRadius.circular(13),
+                                    border: Border.all(color: p.border),
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        tr('CASH IN', 'MASUK'),
+                                        style: GoogleFonts.plusJakartaSans(
+                                          fontSize: 8.5,
+                                          fontWeight: FontWeight.w700,
+                                          letterSpacing: 0.9,
+                                          color: p.textSecondary,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 3),
+                                      Text(
+                                        'Rp 8.500.000',
+                                        style: GoogleFonts.sourceCodePro(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w800,
+                                          color: p.textPrimary,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Container(
+                                  padding: const EdgeInsets.all(10),
+                                  decoration: BoxDecoration(
+                                    color: p.nestedBg,
+                                    borderRadius: BorderRadius.circular(13),
+                                    border: Border.all(color: p.border),
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        tr('CASH OUT', 'KELUAR'),
+                                        style: GoogleFonts.plusJakartaSans(
+                                          fontSize: 8.5,
+                                          fontWeight: FontWeight.w700,
+                                          letterSpacing: 0.9,
+                                          color: p.textSecondary,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 3),
+                                      Text(
+                                        'Rp 3.200.000',
+                                        style: GoogleFonts.sourceCodePro(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w800,
+                                          color: p.textPrimary,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ),
                             ],
                           ),
+                          const SizedBox(height: 10),
+                          // Clean transaction preview row
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 11,
+                              vertical: 9,
+                            ),
+                            decoration: BoxDecoration(
+                              color: p.nestedBg,
+                              borderRadius: BorderRadius.circular(13),
+                              border: Border.all(color: p.border),
+                            ),
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 30,
+                                  height: 30,
+                                  decoration: BoxDecoration(
+                                    color: p.cardBg,
+                                    borderRadius: BorderRadius.circular(9),
+                                    border: Border.all(color: p.border),
+                                  ),
+                                  child: Icon(
+                                    Icons.local_cafe_rounded,
+                                    size: 15,
+                                    color: p.accent,
+                                  ),
+                                ),
+                                const SizedBox(width: 9),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        'Kopi Kenangan',
+                                        style: GoogleFonts.plusJakartaSans(
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: p.textPrimary,
+                                        ),
+                                      ),
+                                      Text(
+                                        'QRIS · Auto-logged',
+                                        style: GoogleFonts.instrumentSans(
+                                          fontSize: 9.5,
+                                          color: p.textSecondary,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                Text(
+                                  '-Rp 38.000',
+                                  style: GoogleFonts.sourceCodePro(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                    color: p.textPrimary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 8),
                         ],
+                      ),
+                    ),
+                    // Floating Pill 1 (Top-Left, gentle bobbing)
+                    Positioned(
+                      top: -16,
+                      left: -6,
+                      child: PinotFloatingLevitation(
+                        amplitude: 4.0,
+                        duration: const Duration(milliseconds: 3800),
+                        phaseOffset: 0.0,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 7,
+                          ),
+                          decoration: BoxDecoration(
+                            color: p.cardBg,
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: p.border),
+                            boxShadow: [
+                              BoxShadow(
+                                color: (isDark ? Colors.black : darkNavy)
+                                    .withValues(alpha: isDark ? 0.42 : 0.10),
+                                blurRadius: 16,
+                                offset: const Offset(0, 6),
+                              ),
+                            ],
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Container(
+                                width: 22,
+                                height: 22,
+                                decoration: BoxDecoration(
+                                  color: p.nestedBg,
+                                  shape: BoxShape.circle,
+                                ),
+                                child: Icon(
+                                  Icons.south_west_rounded,
+                                  size: 12,
+                                  color: p.income,
+                                ),
+                              ),
+                              const SizedBox(width: 7),
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    tr('INCOME RECEIVED', 'PEMASUKAN'),
+                                    style: GoogleFonts.plusJakartaSans(
+                                      fontSize: 7.5,
+                                      fontWeight: FontWeight.w700,
+                                      letterSpacing: 0.7,
+                                      color: p.textSecondary,
+                                    ),
+                                  ),
+                                  Text(
+                                    '+Rp 8.500.000',
+                                    style: GoogleFonts.sourceCodePro(
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w800,
+                                      color: p.textPrimary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                    // Floating Pill 2 (Bottom-Right, out-of-phase bobbing)
+                    Positioned(
+                      bottom: -14,
+                      right: -4,
+                      child: PinotFloatingLevitation(
+                        amplitude: 4.5,
+                        duration: const Duration(milliseconds: 4200),
+                        phaseOffset: 2.3,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 7,
+                          ),
+                          decoration: BoxDecoration(
+                            color: p.cardBg,
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: p.border),
+                            boxShadow: [
+                              BoxShadow(
+                                color: (isDark ? Colors.black : darkNavy)
+                                    .withValues(alpha: isDark ? 0.42 : 0.10),
+                                blurRadius: 16,
+                                offset: const Offset(0, 6),
+                              ),
+                            ],
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Container(
+                                width: 22,
+                                height: 22,
+                                decoration: BoxDecoration(
+                                  color: p.accentSoftBg,
+                                  shape: BoxShape.circle,
+                                ),
+                                child: Icon(
+                                  Icons.auto_awesome_rounded,
+                                  size: 12,
+                                  color: p.accent,
+                                ),
+                              ),
+                              const SizedBox(width: 7),
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    'SMART ADVICE',
+                                    style: GoogleFonts.plusJakartaSans(
+                                      fontSize: 7.5,
+                                      fontWeight: FontWeight.w700,
+                                      letterSpacing: 0.7,
+                                      color: p.textSecondary,
+                                    ),
+                                  ),
+                                  Text(
+                                    tr(
+                                      'Budget on track 84%',
+                                      'Budget aman 84%',
+                                    ),
+                                    style: GoogleFonts.plusJakartaSans(
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w800,
+                                      color: p.textPrimary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
                     ),
                   ],
@@ -498,6 +809,11 @@ class WelcomePage extends StatelessWidget {
             ],
           ),
         ),
+                    ),
+                  ),
+                );
+              },
+            ),
       ),
         );
       },

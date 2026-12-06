@@ -623,6 +623,7 @@ class CashFlowStore extends ChangeNotifier {
   bool _onboardingCompleted = false;
   String _lastBudgetConfirmedMonth = '';
   ThemeMode _themeMode = ThemeMode.system;
+  bool _userPickedThemeBeforeAuth = false;
   bool _budgetAlertsEnabled = true;
   bool _transactionRemindersEnabled = false;
   final List<PinotSavingsGoal> _savingsGoals = [];
@@ -1173,7 +1174,11 @@ class CashFlowStore extends ChangeNotifier {
       ThemeMode.dark => 'dark',
       ThemeMode.system => 'system',
     };
-    _syncPreferencesPatch({'theme_mode': modeStr});
+    if (_userEmail.isEmpty && _activeAccountKey == 'local') {
+      _userPickedThemeBeforeAuth = true;
+    } else {
+      _syncPreferencesPatch({'theme_mode': modeStr});
+    }
     notifyListeners();
   }
 
@@ -1404,13 +1409,15 @@ class CashFlowStore extends ChangeNotifier {
 
       final pyPrefs = data['preferences'] as Map?;
       if (pyPrefs != null) {
-        final mode = pyPrefs['theme_mode']?.toString();
-        if (mode == 'light') {
-          _themeMode = ThemeMode.light;
-        } else if (mode == 'dark') {
-          _themeMode = ThemeMode.dark;
-        } else if (mode == 'system') {
-          _themeMode = ThemeMode.system;
+        if (!_userPickedThemeBeforeAuth) {
+          final mode = pyPrefs['theme_mode']?.toString();
+          if (mode == 'light') {
+            _themeMode = ThemeMode.light;
+          } else if (mode == 'dark') {
+            _themeMode = ThemeMode.dark;
+          } else if (mode == 'system') {
+            _themeMode = ThemeMode.system;
+          }
         }
         final lang = pyPrefs['language']?.toString();
         if (lang == 'id') {
@@ -1591,6 +1598,15 @@ class CashFlowStore extends ChangeNotifier {
             'Signed in, but PINOT could not load this account. Please try again.',
             'Berhasil masuk, tetapi PINOT belum dapat memuat data akun ini. Silakan coba lagi.',
           );
+        }
+        if (_userPickedThemeBeforeAuth) {
+          _userPickedThemeBeforeAuth = false;
+          final modeStr = switch (_themeMode) {
+            ThemeMode.light => 'light',
+            ThemeMode.dark => 'dark',
+            ThemeMode.system => 'system',
+          };
+          _syncPreferencesPatch({'theme_mode': modeStr});
         }
         final restoredFlushed = await restorePendingSyncQueue(
           _activeAccountKey,

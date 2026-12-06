@@ -1,7 +1,63 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+
+/// Smooth, organic levitation/bobbing wrapper (Finote / Apple floating pill feel).
+/// Isolated with RepaintBoundary so it stays silky smooth with minimal GPU cost.
+class PinotFloatingLevitation extends StatefulWidget {
+  final Widget child;
+  final double amplitude;
+  final Duration duration;
+  final double phaseOffset;
+
+  const PinotFloatingLevitation({
+    super.key,
+    required this.child,
+    this.amplitude = 4.5,
+    this.duration = const Duration(milliseconds: 3800),
+    this.phaseOffset = 0.0,
+  });
+
+  @override
+  State<PinotFloatingLevitation> createState() =>
+      _PinotFloatingLevitationState();
+}
+
+class _PinotFloatingLevitationState extends State<PinotFloatingLevitation>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = AnimationController(vsync: this, duration: widget.duration)
+      ..repeat();
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return RepaintBoundary(
+      child: AnimatedBuilder(
+        animation: _ctrl,
+        builder: (context, child) {
+          final dy =
+              math.sin((_ctrl.value * math.pi * 2) + widget.phaseOffset) *
+              widget.amplitude;
+          return Transform.translate(offset: Offset(0, dy), child: child);
+        },
+        child: widget.child,
+      ),
+    );
+  }
+}
 
 /// Lightweight GPU-only staggered entrance animation (runs once, idle = 0% CPU).
 class PinotStaggeredEntrance extends StatefulWidget {
