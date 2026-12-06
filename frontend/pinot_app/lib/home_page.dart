@@ -33,7 +33,6 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage>
     with SingleTickerProviderStateMixin {
   final ScrollController _scrollController = ScrollController();
-  final GlobalKey _analyticsSectionKey = GlobalKey();
   late final AnimationController _heroGradientCtrl;
   int? _selectedBarIndex;
   String? _selectedCategoryId;
@@ -172,10 +171,7 @@ class _HomePageState extends State<HomePage>
                               children: [
                                 PinotStaggeredEntrance(
                                   index: 0,
-                                  child: Container(
-                                    key: _analyticsSectionKey,
-                                    child: _buildAnalyticsHeader(store),
-                                  ),
+                                  child: _buildAnalyticsHeader(store),
                                 ),
                                 const SizedBox(height: 14),
                                 PinotStaggeredEntrance(
@@ -4560,29 +4556,24 @@ class _HomePageState extends State<HomePage>
               ),
             ],
           ),
-          SliderTheme(
-            data: SliderTheme.of(context).copyWith(
-              trackHeight: 4,
-              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7),
-              overlayShape: const RoundSliderOverlayShape(overlayRadius: 15),
-              activeTrackColor: p.accent,
-              inactiveTrackColor: p.border,
-              thumbColor: p.accent,
-            ),
-            child: Slider(
-              value: _whatIfDailyCutRp,
-              min: 0,
-              max: 100000,
-              divisions: 20,
-              onChanged: (val) {
-                if (val != _whatIfDailyCutRp) {
-                  HapticFeedback.selectionClick();
-                  store.playSound('tick');
-                  setState(() => _whatIfDailyCutRp = val);
-                }
-              },
-            ),
+          const SizedBox(height: 10),
+          _PinotWhatIfSlider(
+            value: _whatIfDailyCutRp,
+            min: 0,
+            max: 100000,
+            step: 5000,
+            activeColor: p.accent,
+            trackColor: p.border,
+            thumbBorderColor: p.cardBg,
+            onChanged: (val) {
+              if (val != _whatIfDailyCutRp) {
+                HapticFeedback.selectionClick();
+                store.playSound('tick');
+                setState(() => _whatIfDailyCutRp = val);
+              }
+            },
           ),
+          const SizedBox(height: 8),
           Row(
             children: [
               Expanded(
@@ -5369,6 +5360,108 @@ class _MilestoneCelebrationOverlayState
           );
         },
       ),
+    );
+  }
+}
+
+class _PinotWhatIfSlider extends StatelessWidget {
+  final double value;
+  final double min;
+  final double max;
+  final double step;
+  final Color activeColor;
+  final Color trackColor;
+  final Color thumbBorderColor;
+  final ValueChanged<double> onChanged;
+
+  const _PinotWhatIfSlider({
+    required this.value,
+    required this.min,
+    required this.max,
+    required this.step,
+    required this.activeColor,
+    required this.trackColor,
+    required this.thumbBorderColor,
+    required this.onChanged,
+  });
+
+  void _updateFromLocalX(double localX, double width) {
+    if (width <= 0 || max <= min) return;
+    final ratio = (localX / width).clamp(0.0, 1.0);
+    final raw = min + ratio * (max - min);
+    final snapped = ((raw / step).round() * step).clamp(min, max);
+    onChanged(snapped.toDouble());
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ratio = max <= min ? 0.0 : ((value - min) / (max - min)).clamp(0.0, 1.0);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final trackWidth = constraints.maxWidth;
+        const thumbSize = 18.0;
+        final thumbLeft = (ratio * (trackWidth - thumbSize))
+            .clamp(0.0, math.max(0.0, trackWidth - thumbSize))
+            .toDouble();
+
+        return MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTapDown: (d) => _updateFromLocalX(d.localPosition.dx, trackWidth),
+            onHorizontalDragStart: (d) =>
+                _updateFromLocalX(d.localPosition.dx, trackWidth),
+            onHorizontalDragUpdate: (d) =>
+                _updateFromLocalX(d.localPosition.dx, trackWidth),
+            child: SizedBox(
+              height: 28,
+              width: double.infinity,
+              child: Stack(
+                alignment: Alignment.centerLeft,
+                children: [
+                  Container(
+                    height: 5,
+                    width: double.infinity,
+                    decoration: BoxDecoration(
+                      color: trackColor,
+                      borderRadius: BorderRadius.circular(99),
+                    ),
+                  ),
+                  FractionallySizedBox(
+                    widthFactor: ratio,
+                    child: Container(
+                      height: 5,
+                      decoration: BoxDecoration(
+                        color: activeColor,
+                        borderRadius: BorderRadius.circular(99),
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    left: thumbLeft,
+                    child: Container(
+                      width: thumbSize,
+                      height: thumbSize,
+                      decoration: BoxDecoration(
+                        color: activeColor,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: thumbBorderColor, width: 2.5),
+                        boxShadow: [
+                          BoxShadow(
+                            color: activeColor.withValues(alpha: 0.35),
+                            blurRadius: 8,
+                            offset: const Offset(0, 2),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }
