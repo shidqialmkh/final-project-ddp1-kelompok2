@@ -865,7 +865,10 @@ class CashFlowStore extends ChangeNotifier {
       _pendingSyncOps.where((op) => !op.isFailed).length;
   bool get isSyncing => _isSyncing;
   String? get lastSyncError => _lastSyncError;
-  bool get hasSyncIssue => _lastSyncError != null || _pendingSyncOps.isNotEmpty;
+  bool get hasSyncIssue =>
+      _lastSyncError != null ||
+      failedSyncCount > 0 ||
+      (!_isSyncing && _pendingSyncOps.isNotEmpty);
 
   SyncStatus get syncStatus {
     if (_isSyncing) return SyncStatus.syncing;

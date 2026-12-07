@@ -358,9 +358,14 @@ class _MainShellState extends State<MainShell> {
             children: [
               ListenableBuilder(
                 listenable: _store,
-                builder: (context, _) => _store.hasSyncIssue
-                    ? _buildSyncStatusBanner(context, p)
-                    : const SizedBox.shrink(),
+                builder: (context, _) => AnimatedSize(
+                  duration: const Duration(milliseconds: 220),
+                  curve: Curves.easeOutCubic,
+                  alignment: Alignment.topCenter,
+                  child: _store.hasSyncIssue
+                      ? _buildSyncStatusBanner(context, p)
+                      : const SizedBox.shrink(),
+                ),
               ),
               Expanded(
                 child: AnimatedSwitcher(

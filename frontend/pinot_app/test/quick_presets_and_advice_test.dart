@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pinot_app/app_locale.dart';
@@ -40,6 +42,8 @@ void main() {
   tearDown(() {
     dismissPinotToast();
   });
+
+  _registerSyncBannerRegressionTest();
 
   test('custom 1-tap quick presets persist across store instances', () async {
     final persistence = _InMemoryPresetPersistence();
@@ -220,6 +224,73 @@ void main() {
 
       dismissPinotToast();
       await tester.pump(const Duration(milliseconds: 100));
+    },
+  );
+}
+
+
+class _DelayedOnlinePersistence extends _InMemoryPresetPersistence {
+  Completer<Map<String, dynamic>?>? pendingCompleter;
+
+  @override
+  Future<Map<String, dynamic>?> requestPythonJson(
+    String method,
+    String path, {
+    Map<String, dynamic>? body,
+    Duration timeout = const Duration(seconds: 2),
+  }) {
+    if (pendingCompleter != null) {
+      return pendingCompleter!.future;
+    }
+    return Future.value({'ok': true});
+  }
+}
+
+void _registerSyncBannerRegressionTest() {
+  test(
+    'hasSyncIssue stays false during normal in-flight save so top banner never flashes',
+    () async {
+      final persistence = _DelayedOnlinePersistence();
+      final completer = Completer<Map<String, dynamic>?>();
+      persistence.pendingCompleter = completer;
+
+      final store = CashFlowStore.forTesting(
+        persistence,
+        seedInitialData: false,
+      );
+
+      final issueStatesSeen = <bool>[];
+      store.addListener(() {
+        issueStatesSeen.add(store.hasSyncIssue);
+      });
+
+      store.addTransaction(
+        PinotTransaction(
+          id: 'tx_inflight_1',
+          title: 'Kopi',
+          amountRp: 25000,
+          type: TransactionType.expense,
+          categoryId: 'dining',
+          date: DateTime.now(),
+          paymentMethod: 'QRIS',
+        ),
+      );
+
+      // While HTTP save is in flight: syncing is true, but NO sync issue banner!
+      expect(store.isSyncing, isTrue);
+      expect(store.hasSyncIssue, isFalse);
+      expect(issueStatesSeen.contains(true), isFalse);
+
+      // Complete the server request cleanly
+      persistence.pendingCompleter = null;
+      completer.complete({'ok': true});
+      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(Duration.zero);
+
+      expect(store.isSyncing, isFalse);
+      expect(store.pendingSyncCount, 0);
+      expect(store.hasSyncIssue, isFalse);
+      expect(issueStatesSeen.contains(true), isFalse);
     },
   );
 }
