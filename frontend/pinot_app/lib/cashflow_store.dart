@@ -432,6 +432,100 @@ class BudgetAlertNotification {
   }
 }
 
+class PinotQuickPreset {
+  final String id;
+  final String title;
+  final int amountRp;
+  final String categoryId;
+  final TransactionType type;
+  final String paymentMethod;
+  final String iconKey;
+  final String note;
+
+  const PinotQuickPreset({
+    required this.id,
+    required this.title,
+    required this.amountRp,
+    required this.categoryId,
+    this.type = TransactionType.expense,
+    this.paymentMethod = 'QRIS',
+    this.iconKey = 'coffee',
+    this.note = '',
+  });
+
+  static const Map<String, IconData> iconOptions = {
+    'coffee': Icons.coffee_rounded,
+    'restaurant': Icons.restaurant_rounded,
+    'transit': Icons.directions_transit_rounded,
+    'parking': Icons.local_parking_rounded,
+    'snack': Icons.bakery_dining_rounded,
+    'groceries': Icons.local_grocery_store_rounded,
+    'shopping': Icons.shopping_bag_rounded,
+    'bills': Icons.receipt_long_rounded,
+    'health': Icons.medical_services_rounded,
+    'entertainment': Icons.movie_rounded,
+    'wallet': Icons.account_balance_wallet_rounded,
+    'work': Icons.work_rounded,
+  };
+
+  IconData get icon => iconOptions[iconKey] ?? Icons.bolt_rounded;
+
+  PinotQuickPreset copyWith({
+    String? id,
+    String? title,
+    int? amountRp,
+    String? categoryId,
+    TransactionType? type,
+    String? paymentMethod,
+    String? iconKey,
+    String? note,
+  }) {
+    return PinotQuickPreset(
+      id: id ?? this.id,
+      title: title ?? this.title,
+      amountRp: amountRp ?? this.amountRp,
+      categoryId: categoryId ?? this.categoryId,
+      type: type ?? this.type,
+      paymentMethod: paymentMethod ?? this.paymentMethod,
+      iconKey: iconKey ?? this.iconKey,
+      note: note ?? this.note,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'title': title,
+    'amount_rp': amountRp,
+    'category_id': categoryId,
+    'type': type == TransactionType.income ? 'income' : 'expense',
+    'payment_method': paymentMethod,
+    'icon_key': iconKey,
+    'note': note,
+  };
+
+  factory PinotQuickPreset.fromJson(Map<String, dynamic> json) {
+    final rawType = (json['type'] ?? 'expense').toString().toLowerCase();
+    final rawAmount = (json['amount_rp'] as num?)?.toInt() ?? 0;
+    final rawTitle = (json['title'] ?? '').toString().trim();
+    final rawCategory = (json['category_id'] ?? 'dining').toString().trim();
+    final rawMethod = (json['payment_method'] ?? 'QRIS').toString().trim();
+    final rawIcon = (json['icon_key'] ?? 'coffee').toString().trim();
+    final rawId = (json['id'] ?? '').toString().trim();
+    return PinotQuickPreset(
+      id: rawId.isEmpty ? 'qp_${DateTime.now().microsecondsSinceEpoch}' : rawId,
+      title: rawTitle.isEmpty ? 'Preset' : rawTitle,
+      amountRp: rawAmount < 0 ? 0 : rawAmount,
+      categoryId: rawCategory.isEmpty ? 'dining' : rawCategory,
+      type: rawType == 'income'
+          ? TransactionType.income
+          : TransactionType.expense,
+      paymentMethod: rawMethod.isEmpty ? 'QRIS' : rawMethod,
+      iconKey: iconOptions.containsKey(rawIcon) ? rawIcon : 'coffee',
+      note: (json['note'] ?? '').toString().trim(),
+    );
+  }
+}
+
 String formatRupiah(int amount, {bool signed = false, TransactionType? type}) {
   final absVal = amount.abs();
   final digits = absVal.toString();
@@ -593,6 +687,7 @@ class CashFlowStore extends ChangeNotifier {
       _seedInitialData();
     }
     unawaited(_persistence.clearSnapshot());
+    unawaited(loadQuickPresets());
   }
 
   @visibleForTesting
@@ -630,6 +725,8 @@ class CashFlowStore extends ChangeNotifier {
   bool _budgetAlertsEnabled = true;
   bool _transactionRemindersEnabled = false;
   final List<PinotSavingsGoal> _savingsGoals = [];
+  List<PinotQuickPreset>? _customQuickPresets;
+  int _quickPresetsVersion = 0;
   String _userName = '';
   String _userEmail = '';
   bool _isPythonEngineConnected = false;
@@ -1334,6 +1431,126 @@ class CashFlowStore extends ChangeNotifier {
   bool get isPythonEngineConnected => _isPythonEngineConnected;
   List<PinotCategory> get categories => List.unmodifiable(_categories);
 
+  List<PinotQuickPreset> get defaultQuickPresets => [
+    PinotQuickPreset(
+      id: 'default_coffee',
+      title: tr('Coffee', 'Kopi'),
+      amountRp: 25000,
+      categoryId: 'dining',
+      paymentMethod: 'QRIS',
+      iconKey: 'coffee',
+    ),
+    PinotQuickPreset(
+      id: 'default_lunch',
+      title: tr('Lunch', 'Makan Siang'),
+      amountRp: 35000,
+      categoryId: 'dining',
+      paymentMethod: 'QRIS',
+      iconKey: 'restaurant',
+    ),
+    PinotQuickPreset(
+      id: 'default_commute',
+      title: tr('Commute', 'Transport'),
+      amountRp: 15000,
+      categoryId: 'transport',
+      paymentMethod: 'QRIS',
+      iconKey: 'transit',
+    ),
+    PinotQuickPreset(
+      id: 'default_parking',
+      title: tr('Parking', 'Parkir'),
+      amountRp: 5000,
+      categoryId: 'transport',
+      paymentMethod: 'Cash',
+      iconKey: 'parking',
+    ),
+    PinotQuickPreset(
+      id: 'default_snack',
+      title: tr('Snack', 'Jajan'),
+      amountRp: 12000,
+      categoryId: 'dining',
+      paymentMethod: 'QRIS',
+      iconKey: 'snack',
+    ),
+  ];
+
+  List<PinotQuickPreset> get quickPresets =>
+      List.unmodifiable(_customQuickPresets ?? defaultQuickPresets);
+
+  bool get hasCustomQuickPresets => _customQuickPresets != null;
+
+  Future<void> loadQuickPresets([String? accountKey]) async {
+    final loadVersion = _quickPresetsVersion;
+    final key = (accountKey ?? _activeAccountKey).trim().isEmpty
+        ? 'local'
+        : (accountKey ?? _activeAccountKey).trim().toLowerCase();
+    final rawList = await _persistence.loadQuickPresets(key);
+    if (_quickPresetsVersion != loadVersion) return;
+    if (rawList.isEmpty) {
+      _customQuickPresets = null;
+    } else {
+      _customQuickPresets = rawList
+          .map(PinotQuickPreset.fromJson)
+          .where((p) => p.amountRp > 0 && p.title.trim().isNotEmpty)
+          .toList();
+      if (_customQuickPresets!.isEmpty) {
+        _customQuickPresets = null;
+      }
+    }
+    notifyListeners();
+  }
+
+  Future<void> _persistQuickPresets() async {
+    final list = _customQuickPresets;
+    if (list == null) {
+      await _persistence.clearQuickPresets(_activeAccountKey);
+      return;
+    }
+    await _persistence.saveQuickPresets(
+      _activeAccountKey,
+      list.map((e) => e.toJson()).toList(),
+    );
+  }
+
+  Future<void> addQuickPreset(PinotQuickPreset preset) async {
+    _quickPresetsVersion++;
+    final list = List<PinotQuickPreset>.from(quickPresets);
+    list.add(preset);
+    _customQuickPresets = list;
+    notifyListeners();
+    await _persistQuickPresets();
+  }
+
+  Future<void> updateQuickPreset(PinotQuickPreset preset) async {
+    _quickPresetsVersion++;
+    final list = List<PinotQuickPreset>.from(quickPresets);
+    final idx = list.indexWhere((item) => item.id == preset.id);
+    if (idx >= 0) {
+      list[idx] = preset;
+    } else {
+      list.add(preset);
+    }
+    _customQuickPresets = list;
+    notifyListeners();
+    await _persistQuickPresets();
+  }
+
+  Future<void> deleteQuickPreset(String id) async {
+    _quickPresetsVersion++;
+    final list = List<PinotQuickPreset>.from(quickPresets)
+      ..removeWhere((item) => item.id == id);
+    _customQuickPresets = list;
+    notifyListeners();
+    await _persistQuickPresets();
+  }
+
+  Future<void> resetQuickPresetsToDefault() async {
+    _quickPresetsVersion++;
+    _customQuickPresets = null;
+    notifyListeners();
+    await _persistence.clearQuickPresets(_activeAccountKey);
+  }
+
   String get _periodParam => switch (_analyticsPeriod) {
     AnalyticsPeriod.daily => 'daily',
     AnalyticsPeriod.weekly => 'weekly',
@@ -1361,6 +1578,7 @@ class CashFlowStore extends ChangeNotifier {
     _notifications.clear();
     _pendingPopupAlert = null;
     _savingsGoals.clear();
+    _customQuickPresets = null;
     _budgetAlertsEnabled = true;
     _transactionRemindersEnabled = false;
     _userName = '';
@@ -1616,6 +1834,7 @@ class CashFlowStore extends ChangeNotifier {
         final restoredFlushed = await restorePendingSyncQueue(
           _activeAccountKey,
         );
+        await loadQuickPresets(_activeAccountKey);
         if (restoredFlushed && _pendingSyncOps.isEmpty) {
           await refreshFromPythonEngine();
         }
@@ -1745,6 +1964,7 @@ class CashFlowStore extends ChangeNotifier {
       _persistence.setSessionToken(null);
       await _persistence.clearSnapshot();
       await _persistence.clearPendingSyncOps(deletedAccountKey);
+      await _persistence.clearQuickPresets(deletedAccountKey);
       _resetAccountData();
       return null;
     } on PythonApiException catch (e) {

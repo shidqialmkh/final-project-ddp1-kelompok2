@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -33,6 +34,11 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage>
     with SingleTickerProviderStateMixin {
   final ScrollController _scrollController = ScrollController();
+  final GlobalKey _segmentToggleKey = GlobalKey();
+  final GlobalKey _analyticsHeaderKey = GlobalKey();
+  final GlobalKey _smartInsightKey = GlobalKey();
+  Timer? _guideHighlightTimer;
+  bool _highlightAnalyticsGuide = false;
   late final AnimationController _heroGradientCtrl;
   int? _selectedBarIndex;
   String? _selectedCategoryId;
@@ -72,6 +78,7 @@ class _HomePageState extends State<HomePage>
 
   @override
   void dispose() {
+    _guideHighlightTimer?.cancel();
     _scrollController.removeListener(_onHomeScroll);
     _scrollOffsetNotifier.dispose();
     _heroHoverNotifier.dispose();
@@ -152,7 +159,10 @@ class _HomePageState extends State<HomePage>
                     _buildQuickAddPresetsRow(context, store),
                     const SizedBox(height: 14),
 
-                    _buildHomeSegmentToggle(),
+                    KeyedSubtree(
+                      key: _segmentToggleKey,
+                      child: _buildHomeSegmentToggle(),
+                    ),
                     const SizedBox(height: 14),
 
                     AnimatedSwitcher(
@@ -205,7 +215,10 @@ class _HomePageState extends State<HomePage>
                               children: [
                                 PinotStaggeredEntrance(
                                   index: 0,
-                                  child: _buildAnalyticsHeader(store),
+                                  child: KeyedSubtree(
+                                    key: _analyticsHeaderKey,
+                                    child: _buildAnalyticsHeader(store),
+                                  ),
                                 ),
                                 const SizedBox(height: 14),
                                 PinotStaggeredEntrance(
@@ -244,9 +257,12 @@ class _HomePageState extends State<HomePage>
                                 const SizedBox(height: 14),
                                 PinotStaggeredEntrance(
                                   index: 6,
-                                  child: _buildSmartInsightCard(
-                                    store,
-                                    breakdown,
+                                  child: KeyedSubtree(
+                                    key: _smartInsightKey,
+                                    child: _buildSmartInsightCard(
+                                      store,
+                                      breakdown,
+                                    ),
                                   ),
                                 ),
                               ],
@@ -1393,11 +1409,7 @@ class _HomePageState extends State<HomePage>
               duration: const Duration(milliseconds: 4000),
               phaseOffset: 1.4,
               child: PinotBounceTap(
-                onTap: () {
-                  HapticFeedback.selectionClick();
-                  store.playSound('tap');
-                  setState(() => _homeSegmentIndex = 1);
-                },
+                onTap: () => _openSmartAdviceSection(store),
                 child: Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 11,
@@ -1463,6 +1475,12 @@ class _HomePageState extends State<HomePage>
                             ),
                           ),
                         ],
+                      ),
+                      const SizedBox(width: 4),
+                      Icon(
+                        Icons.keyboard_arrow_down_rounded,
+                        size: 14,
+                        color: p.accent,
                       ),
                     ],
                   ),
@@ -1628,50 +1646,87 @@ class _HomePageState extends State<HomePage>
     );
   }
 
+  void _openSmartAdviceSection(CashFlowStore store) {
+    HapticFeedback.selectionClick();
+    store.playSound('tap');
+    final alreadyInAnalytics = _homeSegmentIndex == 1;
+    setState(() {
+      _homeSegmentIndex = 1;
+      _highlightAnalyticsGuide = true;
+    });
+    _guideHighlightTimer?.cancel();
+    _guideHighlightTimer = Timer(const Duration(milliseconds: 1700), () {
+      if (mounted) {
+        setState(() => _highlightAnalyticsGuide = false);
+      }
+    });
+
+    final reduceMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      Future<void>.delayed(
+        Duration(milliseconds: alreadyInAnalytics ? 20 : 120),
+        () {
+          if (!mounted || !_scrollController.hasClients) return;
+          double targetOffset = _scrollController.offset + 240.0;
+          final targetCtx =
+              _segmentToggleKey.currentContext ??
+              _analyticsHeaderKey.currentContext;
+          if (targetCtx != null && targetCtx.mounted) {
+            final box = targetCtx.findRenderObject() as RenderBox?;
+            final scrollBox = context.findRenderObject() as RenderBox?;
+            if (box != null && scrollBox != null) {
+              final dy = box
+                  .localToGlobal(Offset.zero, ancestor: scrollBox)
+                  .dy;
+              targetOffset = _scrollController.offset + dy - 18.0;
+            }
+          }
+          final clamped = targetOffset.clamp(
+            0.0,
+            _scrollController.position.maxScrollExtent,
+          );
+          if ((clamped - _scrollController.offset).abs() < 4.0) return;
+          if (reduceMotion) {
+            _scrollController.jumpTo(clamped);
+          } else {
+            _scrollController.animateTo(
+              clamped,
+              duration: const Duration(milliseconds: 440),
+              curve: Curves.easeOutCubic,
+            );
+          }
+        },
+      );
+    });
+  }
+
+  void _scrollToSmartInsightCard() {
+    HapticFeedback.selectionClick();
+    final targetCtx = _smartInsightKey.currentContext;
+    if (targetCtx == null || !mounted) return;
+    final reduceMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    Scrollable.ensureVisible(
+      targetCtx,
+      duration: reduceMotion
+          ? Duration.zero
+          : const Duration(milliseconds: 500),
+      curve: Curves.easeOutCubic,
+      alignment: 0.25,
+    );
+  }
+
   Widget _buildQuickAddPresetsRow(BuildContext context, CashFlowStore store) {
     final p = PinotPalette.of(context);
-    final presets =
-        <({String title, int amountRp, String categoryId, IconData icon})>[
-          (
-            title: tr('Coffee', 'Kopi'),
-            amountRp: 25000,
-            categoryId: 'dining',
-            icon: Icons.coffee_rounded,
-          ),
-          (
-            title: tr('Lunch', 'Makan Siang'),
-            amountRp: 35000,
-            categoryId: 'dining',
-            icon: Icons.restaurant_rounded,
-          ),
-          (
-            title: tr('Commute', 'Transport'),
-            amountRp: 15000,
-            categoryId: 'transport',
-            icon: Icons.directions_transit_rounded,
-          ),
-          (
-            title: tr('Parking', 'Parkir'),
-            amountRp: 5000,
-            categoryId: 'transport',
-            icon: Icons.local_parking_rounded,
-          ),
-          (
-            title: tr('Snack', 'Jajan'),
-            amountRp: 12000,
-            categoryId: 'dining',
-            icon: Icons.bakery_dining_rounded,
-          ),
-        ];
+    final presets = store.quickPresets;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
-          padding: const EdgeInsets.only(left: 2, bottom: 6),
+          padding: const EdgeInsets.only(left: 2, bottom: 7),
           child: Row(
             children: [
-              Icon(Icons.flash_on_rounded, size: 13, color: p.accent),
+              Icon(Icons.flash_on_rounded, size: 13.5, color: p.accent),
               const SizedBox(width: 4),
               Text(
                 tr('1-Tap Quick Log', 'Catat Cepat 1-Ketuk'),
@@ -1682,118 +1737,620 @@ class _HomePageState extends State<HomePage>
                 ),
               ),
               const Spacer(),
-              Text(
-                tr('Hold to edit', 'Tahan untuk ubah'),
-                style: GoogleFonts.instrumentSans(
-                  fontSize: 10,
-                  color: p.textSecondary,
+              InkWell(
+                borderRadius: BorderRadius.circular(8),
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  _showQuickPresetsManagerSheet(context, store);
+                },
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.tune_rounded, size: 12.5, color: p.accent),
+                      const SizedBox(width: 4),
+                      Text(
+                        tr('Customize', 'Atur'),
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
+                          color: p.accent,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ],
           ),
         ),
         SizedBox(
-          height: 36,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            itemCount: presets.length,
-            separatorBuilder: (_, _) => const SizedBox(width: 8),
-            itemBuilder: (context, index) {
-              final item = presets[index];
-              return Material(
-                color: p.cardBg,
-                borderRadius: BorderRadius.circular(18),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(18),
-                  onTap: () {
-                    HapticFeedback.lightImpact();
-                    final tx = PinotTransaction(
-                      id: 'tx_${DateTime.now().microsecondsSinceEpoch}',
-                      title: item.title,
-                      amountRp: item.amountRp,
-                      type: TransactionType.expense,
-                      categoryId: item.categoryId,
-                      date: DateTime.now(),
-                      paymentMethod: 'QRIS',
-                      note: tr('Quick log preset', 'Catat cepat'),
-                    );
-                    store.addTransaction(tx);
-                    store.playSound('expense');
-                    showPinotFloatingPop(
-                      context,
-                      label: '-${formatCompactRupiah(item.amountRp)}',
-                      accent: PinotColors.expenseRed,
-                      icon: item.icon,
-                    );
-                    showPinotToast(
-                      context,
-                      message: tr(
-                        'Logged ${item.title}',
-                        'Tercatat ${item.title}',
+          height: 38,
+          child: presets.isEmpty
+              ? Row(
+                  children: [
+                    Material(
+                      color: p.accentSoftBg,
+                      borderRadius: BorderRadius.circular(19),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(19),
+                        onTap: () =>
+                            _showQuickPresetEditorSheet(context, store),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(19),
+                            border: Border.all(
+                              color: p.accent.withValues(alpha: 0.35),
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.add_rounded,
+                                size: 14,
+                                color: p.accent,
+                              ),
+                              const SizedBox(width: 5),
+                              Text(
+                                tr(
+                                  'Add 1-tap preset',
+                                  'Tambah tombol 1-ketuk',
+                                ),
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: p.accent,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
-                      subtitle: formatRupiah(
-                        item.amountRp,
-                        type: TransactionType.expense,
-                      ),
-                      tone: PinotToastTone.success,
-                      icon: item.icon,
-                      actionLabel: tr('Undo', 'Urungkan'),
-                      onAction: () {
-                        store.playSound('undo');
-                        store.deleteTransaction(tx.id);
+                    ),
+                    const SizedBox(width: 8),
+                    TextButton(
+                      onPressed: () {
+                        store.resetQuickPresetsToDefault();
+                        showPinotToast(
+                          context,
+                          message: tr(
+                            'Default presets restored',
+                            'Preset bawaan dikembalikan',
+                          ),
+                          tone: PinotToastTone.info,
+                        );
                       },
-                    );
-                  },
-                  onLongPress: () {
-                    HapticFeedback.mediumImpact();
-                    showTransactionFormSheet(
-                      context,
-                      store: store,
-                      initialType: TransactionType.expense,
-                      draftTitle: item.title,
-                      draftAmountRp: item.amountRp,
-                      draftCategoryId: item.categoryId,
-                      draftMethod: 'QRIS',
-                    );
-                  },
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 11),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(18),
-                      border: Border.all(color: p.border),
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        minimumSize: const Size(0, 36),
+                      ),
+                      child: Text(
+                        tr('Reset', 'Reset'),
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: p.textSecondary,
+                        ),
+                      ),
                     ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(item.icon, size: 13.5, color: p.accent),
-                        const SizedBox(width: 5),
-                        Text(
-                          item.title,
-                          style: GoogleFonts.plusJakartaSans(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                            color: p.textPrimary,
+                  ],
+                )
+              : ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: presets.length + 1,
+                  separatorBuilder: (_, _) => const SizedBox(width: 8),
+                  itemBuilder: (context, index) {
+                    if (index == presets.length) {
+                      return Material(
+                        color: p.accentSoftBg,
+                        borderRadius: BorderRadius.circular(19),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(19),
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            _showQuickPresetEditorSheet(context, store);
+                          },
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 11),
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(19),
+                              border: Border.all(
+                                color: p.accent.withValues(alpha: 0.32),
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.add_rounded,
+                                  size: 14,
+                                  color: p.accent,
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  tr('Add', 'Tambah'),
+                                  style: GoogleFonts.plusJakartaSans(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                    color: p.accent,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
-                        const SizedBox(width: 5),
-                        Text(
-                          formatCompactRupiah(item.amountRp)
-                              .replaceFirst('Rp ', ''),
-                          style: GoogleFonts.sourceCodePro(
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w700,
-                            color: p.textSecondary,
+                      );
+                    }
+
+                    final item = presets[index];
+                    final isIncome = item.type == TransactionType.income;
+                    final chipAccent = isIncome ? p.income : p.accent;
+                    final amountText = formatCompactRupiah(
+                      item.amountRp,
+                    ).replaceFirst('Rp ', '');
+
+                    return Material(
+                      color: p.cardBg,
+                      borderRadius: BorderRadius.circular(19),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(19),
+                        onTap: () {
+                          HapticFeedback.lightImpact();
+                          final tx = PinotTransaction(
+                            id: 'tx_${DateTime.now().microsecondsSinceEpoch}',
+                            title: item.title,
+                            amountRp: item.amountRp,
+                            type: item.type,
+                            categoryId: item.categoryId,
+                            date: DateTime.now(),
+                            paymentMethod: item.paymentMethod,
+                            note: item.note.isNotEmpty
+                                ? item.note
+                                : tr('Quick log preset', 'Catat cepat'),
+                          );
+                          store.addTransaction(tx);
+                          store.playSound(isIncome ? 'income' : 'expense');
+                          showPinotFloatingPop(
+                            context,
+                            label:
+                                '${isIncome ? '+' : '-'}${formatCompactRupiah(item.amountRp)}',
+                            accent: isIncome
+                                ? PinotColors.incomeGreen
+                                : PinotColors.expenseRed,
+                            icon: item.icon,
+                          );
+                          showPinotToast(
+                            context,
+                            message: tr(
+                              'Logged ${item.title}',
+                              'Tercatat ${item.title}',
+                            ),
+                            subtitle: formatRupiah(
+                              item.amountRp,
+                              type: item.type,
+                            ),
+                            tone: PinotToastTone.success,
+                            icon: item.icon,
+                            actionLabel: tr('Undo', 'Urungkan'),
+                            onAction: () {
+                              store.playSound('undo');
+                              store.deleteTransaction(tx.id);
+                            },
+                          );
+                        },
+                        onLongPress: () {
+                          HapticFeedback.mediumImpact();
+                          _showQuickPresetEditorSheet(
+                            context,
+                            store,
+                            existing: item,
+                          );
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 11),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(19),
+                            border: Border.all(
+                              color: isIncome
+                                  ? p.income.withValues(alpha: 0.32)
+                                  : p.border,
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(item.icon, size: 13.5, color: chipAccent),
+                              const SizedBox(width: 5),
+                              Text(
+                                item.title,
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: p.textPrimary,
+                                ),
+                              ),
+                              const SizedBox(width: 5),
+                              Text(
+                                isIncome ? '+$amountText' : amountText,
+                                style: GoogleFonts.sourceCodePro(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: isIncome ? p.income : p.textSecondary,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                      ],
-                    ),
-                  ),
+                      ),
+                    );
+                  },
                 ),
-              );
-            },
-          ),
         ),
       ],
+    );
+  }
+
+  Future<void> _showQuickPresetsManagerSheet(
+    BuildContext context,
+    CashFlowStore store,
+  ) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetCtx) {
+        return ListenableBuilder(
+          listenable: store,
+          builder: (ctx, _) {
+            final p = PinotPalette.of(ctx);
+            final presets = store.quickPresets;
+            return Container(
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.of(ctx).size.height * 0.78,
+              ),
+              decoration: BoxDecoration(
+                color: p.cardBg,
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(24),
+                ),
+                border: Border(top: BorderSide(color: p.border)),
+              ),
+              child: SafeArea(
+                top: false,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const SizedBox(height: 10),
+                    Container(
+                      width: 36,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: p.border,
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 14, 16, 10),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  tr(
+                                    'Customize 1-Tap Quick Log',
+                                    'Atur Catat Cepat 1-Ketuk',
+                                  ),
+                                  style: GoogleFonts.plusJakartaSans(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w800,
+                                    color: p.textPrimary,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  tr(
+                                    'Tap any preset to edit name, category, price, or payment method. Saved automatically.',
+                                    'Ketuk tombol untuk ubah nama, kategori, harga, atau metode. Otomatis tersimpan.',
+                                  ),
+                                  style: GoogleFonts.instrumentSans(
+                                    fontSize: 11.5,
+                                    color: p.textSecondary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          IconButton(
+                            onPressed: () => Navigator.pop(ctx),
+                            tooltip: tr('Close', 'Tutup'),
+                            icon: Icon(
+                              Icons.close_rounded,
+                              size: 20,
+                              color: p.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Divider(height: 1, color: p.border),
+                    Flexible(
+                      child: presets.isEmpty
+                          ? Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 24,
+                                vertical: 32,
+                              ),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.flash_off_rounded,
+                                    size: 28,
+                                    color: p.textSecondary,
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    tr(
+                                      'No quick presets yet',
+                                      'Belum ada tombol cepat',
+                                    ),
+                                    style: GoogleFonts.plusJakartaSans(
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: p.textPrimary,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    tr(
+                                      'Create your own 1-tap shortcut for frequent expenses or income.',
+                                      'Buat pintasan 1-ketuk sendiri untuk pengeluaran atau pemasukan rutin.',
+                                    ),
+                                    textAlign: TextAlign.center,
+                                    style: GoogleFonts.instrumentSans(
+                                      fontSize: 12,
+                                      color: p.textSecondary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            )
+                          : ListView.separated(
+                              shrinkWrap: true,
+                              padding: const EdgeInsets.fromLTRB(
+                                16,
+                                12,
+                                16,
+                                12,
+                              ),
+                              itemCount: presets.length,
+                              separatorBuilder: (_, _) =>
+                                  const SizedBox(height: 8),
+                              itemBuilder: (ctx, i) {
+                                final item = presets[i];
+                                final cat = store.getCategoryById(item.categoryId);
+                                final catLabel = AppLocale.instance
+                                    .categoryLabel(cat.id, cat.name);
+                                final isIncome =
+                                    item.type == TransactionType.income;
+                                final accent = isIncome ? p.income : p.accent;
+                                return Material(
+                                  color: p.nestedBg,
+                                  borderRadius: BorderRadius.circular(14),
+                                  child: InkWell(
+                                    borderRadius: BorderRadius.circular(14),
+                                    onTap: () => _showQuickPresetEditorSheet(
+                                      ctx,
+                                      store,
+                                      existing: item,
+                                    ),
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 12,
+                                        vertical: 10,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        borderRadius: BorderRadius.circular(14),
+                                        border: Border.all(color: p.border),
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          Container(
+                                            width: 34,
+                                            height: 34,
+                                            decoration: BoxDecoration(
+                                              color: accent.withValues(
+                                                alpha: 0.14,
+                                              ),
+                                              borderRadius:
+                                                  BorderRadius.circular(10),
+                                            ),
+                                            child: Icon(
+                                              item.icon,
+                                              size: 17,
+                                              color: accent,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 11),
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                Text(
+                                                  item.title,
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style:
+                                                      GoogleFonts.plusJakartaSans(
+                                                        fontSize: 13,
+                                                        fontWeight:
+                                                            FontWeight.w700,
+                                                        color: p.textPrimary,
+                                                      ),
+                                                ),
+                                                const SizedBox(height: 2),
+                                                Text(
+                                                  '$catLabel · ${item.paymentMethod}',
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style:
+                                                      GoogleFonts.instrumentSans(
+                                                        fontSize: 11,
+                                                        color: p.textSecondary,
+                                                      ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Text(
+                                            formatRupiah(
+                                              item.amountRp,
+                                              type: item.type,
+                                            ),
+                                            style: GoogleFonts.sourceCodePro(
+                                              fontSize: 11.5,
+                                              fontWeight: FontWeight.w700,
+                                              color: isIncome
+                                                  ? p.income
+                                                  : p.textPrimary,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 6),
+                                          IconButton(
+                                            visualDensity:
+                                                VisualDensity.compact,
+                                            tooltip: tr('Delete', 'Hapus'),
+                                            onPressed: () {
+                                              HapticFeedback.lightImpact();
+                                              store.deleteQuickPreset(item.id);
+                                              showPinotToast(
+                                                context,
+                                                message: tr(
+                                                  'Removed ${item.title}',
+                                                  '${item.title} dihapus',
+                                                ),
+                                                tone: PinotToastTone.info,
+                                              );
+                                            },
+                                            icon: Icon(
+                                              Icons.delete_outline_rounded,
+                                              size: 18,
+                                              color: p.textSecondary,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                    ),
+                    Divider(height: 1, color: p.border),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+                      child: Row(
+                        children: [
+                          if (store.hasCustomQuickPresets) ...[
+                            OutlinedButton(
+                              onPressed: () {
+                                HapticFeedback.lightImpact();
+                                store.resetQuickPresetsToDefault();
+                                showPinotToast(
+                                  context,
+                                  message: tr(
+                                    'Default presets restored',
+                                    'Preset bawaan dikembalikan',
+                                  ),
+                                  tone: PinotToastTone.info,
+                                );
+                              },
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: p.textSecondary,
+                                side: BorderSide(color: p.border),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 12,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                              ),
+                              child: Text(
+                                tr('Reset Default', 'Reset Bawaan'),
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                          ],
+                          Expanded(
+                            child: ElevatedButton.icon(
+                              onPressed: () =>
+                                  _showQuickPresetEditorSheet(ctx, store),
+                              icon: const Icon(Icons.add_rounded, size: 17),
+                              label: Text(
+                                tr('Add Preset', 'Tambah Tombol'),
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: p.accent,
+                                foregroundColor: Colors.white,
+                                elevation: 0,
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 13,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Future<void> _showQuickPresetEditorSheet(
+    BuildContext context,
+    CashFlowStore store, {
+    PinotQuickPreset? existing,
+  }) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetCtx) => _QuickPresetEditorSheet(
+        store: store,
+        existing: existing,
+        toastContext: context,
+      ),
     );
   }
 
@@ -3712,44 +4269,98 @@ class _HomePageState extends State<HomePage>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            PinotIconBadge(
-              icon: PinotVectorIcon.analyticsPie,
-              iconColor: p.accent,
-              backgroundColor: p.accentSoftBg,
-              boxSize: 38,
-              iconSize: 18,
-              radius: 11,
+        AnimatedContainer(
+          duration: const Duration(milliseconds: 320),
+          curve: Curves.easeOutCubic,
+          padding: _highlightAnalyticsGuide
+              ? const EdgeInsets.symmetric(horizontal: 10, vertical: 8)
+              : EdgeInsets.zero,
+          decoration: BoxDecoration(
+            color: _highlightAnalyticsGuide
+                ? p.accentSoftBg
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: _highlightAnalyticsGuide
+                  ? p.accent.withValues(alpha: 0.45)
+                  : Colors.transparent,
             ),
-            const SizedBox(width: 11),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    tr('Spending Analytics', 'Analisis Pengeluaran'),
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w800,
-                      color: p.textPrimary,
-                      letterSpacing: -0.2,
-                    ),
-                  ),
-                  Text(
-                    tr(
-                      'Real-time breakdown for ${store.selectedMonthLabel}',
-                      'Rincian real-time untuk ${store.selectedMonthLabel}',
-                    ),
-                    style: GoogleFonts.instrumentSans(
-                      fontSize: 11.5,
-                      color: p.textSecondary,
-                    ),
-                  ),
-                ],
+          ),
+          child: Row(
+            children: [
+              PinotIconBadge(
+                icon: PinotVectorIcon.analyticsPie,
+                iconColor: p.accent,
+                backgroundColor: p.accentSoftBg,
+                boxSize: 38,
+                iconSize: 18,
+                radius: 11,
               ),
-            ),
-          ],
+              const SizedBox(width: 11),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      tr('Spending Analytics', 'Analisis Pengeluaran'),
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                        color: p.textPrimary,
+                        letterSpacing: -0.2,
+                      ),
+                    ),
+                    Text(
+                      tr(
+                        'Real-time breakdown for ${store.selectedMonthLabel}',
+                        'Rincian real-time untuk ${store.selectedMonthLabel}',
+                      ),
+                      style: GoogleFonts.instrumentSans(
+                        fontSize: 11.5,
+                        color: p.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              InkWell(
+                borderRadius: BorderRadius.circular(10),
+                onTap: _scrollToSmartInsightCard,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 9,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: p.accentSoftBg,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: p.accent.withValues(alpha: 0.30),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.auto_awesome_rounded,
+                        size: 12.5,
+                        color: p.accent,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        tr('Advice', 'Saran'),
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
+                          color: p.accent,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
         const SizedBox(height: 14),
         Container(
@@ -6201,6 +6812,648 @@ class _RecapRangeChip extends StatelessWidget {
               color: selected
                   ? (p.isDark ? const Color(0xFF121212) : Colors.white)
                   : p.textSecondary,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+
+class _QuickPresetEditorSheet extends StatefulWidget {
+  final CashFlowStore store;
+  final PinotQuickPreset? existing;
+  final BuildContext toastContext;
+
+  const _QuickPresetEditorSheet({
+    required this.store,
+    required this.toastContext,
+    this.existing,
+  });
+
+  @override
+  State<_QuickPresetEditorSheet> createState() =>
+      _QuickPresetEditorSheetState();
+}
+
+class _QuickPresetEditorSheetState extends State<_QuickPresetEditorSheet> {
+  static const List<String> _paymentMethods = [
+    'QRIS',
+    'Cash',
+    'Transfer',
+    'E-Wallet',
+    'Debit',
+  ];
+  static const List<int> _quickAmounts = [10000, 25000, 50000, 100000];
+
+  late final TextEditingController _titleCtrl;
+  late final TextEditingController _amountCtrl;
+  late final TextEditingController _noteCtrl;
+  late TransactionType _selectedType;
+  late String _selectedCategoryId;
+  late String _selectedMethod;
+  late String _selectedIconKey;
+  String? _errorText;
+
+  @override
+  void initState() {
+    super.initState();
+    final existing = widget.existing;
+    _titleCtrl = TextEditingController(text: existing?.title ?? '');
+    _amountCtrl = TextEditingController(
+      text: existing != null ? existing.amountRp.toString() : '',
+    );
+    _noteCtrl = TextEditingController(text: existing?.note ?? '');
+    _selectedType = existing?.type ?? TransactionType.expense;
+    final availableCats = widget.store.categoriesByType(_selectedType);
+    _selectedCategoryId =
+        existing != null &&
+            availableCats.any((c) => c.id == existing.categoryId)
+        ? existing.categoryId
+        : (availableCats.isNotEmpty ? availableCats.first.id : 'dining');
+    _selectedMethod = existing?.paymentMethod ?? 'QRIS';
+    _selectedIconKey = existing?.iconKey ?? 'coffee';
+  }
+
+  @override
+  void dispose() {
+    _titleCtrl.dispose();
+    _amountCtrl.dispose();
+    _noteCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = PinotPalette.of(context);
+    final cats = widget.store.categoriesByType(_selectedType);
+    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    final existing = widget.existing;
+
+    return Padding(
+      padding: EdgeInsets.only(bottom: bottomInset),
+      child: Container(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.of(context).size.height * 0.88,
+        ),
+        decoration: BoxDecoration(
+          color: p.cardBg,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+          border: Border(top: BorderSide(color: p.border)),
+        ),
+        child: SafeArea(
+          top: false,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Center(
+                  child: Container(
+                    width: 36,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: p.border,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        existing != null
+                            ? tr('Edit 1-Tap Preset', 'Ubah Tombol 1-Ketuk')
+                            : tr('New 1-Tap Preset', 'Tombol 1-Ketuk Baru'),
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                          color: p.textPrimary,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: () => Navigator.pop(context),
+                      tooltip: tr('Close', 'Tutup'),
+                      icon: Icon(
+                        Icons.close_rounded,
+                        size: 20,
+                        color: p.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Container(
+                  padding: const EdgeInsets.all(3),
+                  decoration: BoxDecoration(
+                    color: p.nestedBg,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: p.border),
+                  ),
+                  child: Row(
+                    children: [
+                      for (final t in [
+                        TransactionType.expense,
+                        TransactionType.income,
+                      ])
+                        Expanded(
+                          child: GestureDetector(
+                            onTap: () {
+                              setState(() {
+                                _selectedType = t;
+                                final nextCats = widget.store.categoriesByType(
+                                  t,
+                                );
+                                if (nextCats.isNotEmpty &&
+                                    !nextCats.any(
+                                      (c) => c.id == _selectedCategoryId,
+                                    )) {
+                                  _selectedCategoryId = nextCats.first.id;
+                                }
+                              });
+                            },
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 160),
+                              padding: const EdgeInsets.symmetric(vertical: 9),
+                              decoration: BoxDecoration(
+                                color: _selectedType == t
+                                    ? (t == TransactionType.income
+                                          ? p.income
+                                          : p.accent)
+                                    : Colors.transparent,
+                                borderRadius: BorderRadius.circular(9),
+                              ),
+                              alignment: Alignment.center,
+                              child: Text(
+                                t == TransactionType.expense
+                                    ? tr('Expense', 'Pengeluaran')
+                                    : tr('Income', 'Pemasukan'),
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: _selectedType == t
+                                      ? Colors.white
+                                      : p.textSecondary,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  tr('Label Name', 'Nama Tombol'),
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    color: p.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                TextField(
+                  controller: _titleCtrl,
+                  textCapitalization: TextCapitalization.words,
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
+                    color: p.textPrimary,
+                  ),
+                  decoration: InputDecoration(
+                    hintText: tr(
+                      'e.g. Iced Latte, Gas, Lunch',
+                      'mis. Kopi Susu, Bensin, Makan Siang',
+                    ),
+                    hintStyle: GoogleFonts.instrumentSans(
+                      fontSize: 13,
+                      color: p.textSecondary.withValues(alpha: 0.7),
+                    ),
+                    filled: true,
+                    fillColor: p.nestedBg,
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 13,
+                      vertical: 11,
+                    ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide(color: p.border),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide(color: p.border),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide(color: p.accent, width: 1.4),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  tr('Price / Amount (Rp)', 'Harga / Nominal (Rp)'),
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    color: p.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                TextField(
+                  controller: _amountCtrl,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  style: GoogleFonts.sourceCodePro(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w700,
+                    color: p.textPrimary,
+                  ),
+                  decoration: InputDecoration(
+                    prefixText: 'Rp ',
+                    prefixStyle: GoogleFonts.sourceCodePro(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      color: p.textSecondary,
+                    ),
+                    hintText: '25000',
+                    filled: true,
+                    fillColor: p.nestedBg,
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 13,
+                      vertical: 11,
+                    ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide(color: p.border),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide(color: p.border),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide(color: p.accent, width: 1.4),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: _quickAmounts.map((amt) {
+                    return InkWell(
+                      borderRadius: BorderRadius.circular(8),
+                      onTap: () {
+                        setState(() {
+                          _amountCtrl.text = amt.toString();
+                          _errorText = null;
+                        });
+                      },
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 9,
+                          vertical: 5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: p.nestedBg,
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: p.border),
+                        ),
+                        child: Text(
+                          formatCompactRupiah(amt),
+                          style: GoogleFonts.sourceCodePro(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w700,
+                            color: p.textSecondary,
+                          ),
+                        ),
+                      ),
+                    );
+                  }).toList(),
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  tr('Category', 'Bagian / Kategori'),
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    color: p.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 7,
+                  runSpacing: 7,
+                  children: cats.map((cat) {
+                    final isSelected = cat.id == _selectedCategoryId;
+                    final label = AppLocale.instance.categoryLabel(
+                      cat.id,
+                      cat.name,
+                    );
+                    return InkWell(
+                      borderRadius: BorderRadius.circular(10),
+                      onTap: () => setState(() => _selectedCategoryId = cat.id),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 7,
+                        ),
+                        decoration: BoxDecoration(
+                          color: isSelected ? p.accentSoftBg : p.nestedBg,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: isSelected ? p.accent : p.border,
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              cat.icon,
+                              size: 13.5,
+                              color: isSelected ? p.accent : p.textSecondary,
+                            ),
+                            const SizedBox(width: 5),
+                            Text(
+                              label,
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                                color: isSelected ? p.accent : p.textPrimary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  }).toList(),
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  tr('Payment Method', 'Metode Pembayaran'),
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    color: p.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 7,
+                  runSpacing: 7,
+                  children: _paymentMethods.map((method) {
+                    final isSelected = method == _selectedMethod;
+                    return InkWell(
+                      borderRadius: BorderRadius.circular(10),
+                      onTap: () => setState(() => _selectedMethod = method),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: isSelected ? p.accentSoftBg : p.nestedBg,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: isSelected ? p.accent : p.border,
+                          ),
+                        ),
+                        child: Text(
+                          method,
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: isSelected ? p.accent : p.textPrimary,
+                          ),
+                        ),
+                      ),
+                    );
+                  }).toList(),
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  tr('Icon', 'Ikon'),
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    color: p.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: PinotQuickPreset.iconOptions.entries.map((entry) {
+                    final isSelected = entry.key == _selectedIconKey;
+                    return InkWell(
+                      borderRadius: BorderRadius.circular(10),
+                      onTap: () => setState(() => _selectedIconKey = entry.key),
+                      child: Container(
+                        width: 38,
+                        height: 38,
+                        decoration: BoxDecoration(
+                          color: isSelected ? p.accentSoftBg : p.nestedBg,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: isSelected ? p.accent : p.border,
+                          ),
+                        ),
+                        child: Icon(
+                          entry.value,
+                          size: 18,
+                          color: isSelected ? p.accent : p.textSecondary,
+                        ),
+                      ),
+                    );
+                  }).toList(),
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  tr('Note (Optional)', 'Catatan (Opsional)'),
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    color: p.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                TextField(
+                  controller: _noteCtrl,
+                  style: GoogleFonts.instrumentSans(
+                    fontSize: 13,
+                    color: p.textPrimary,
+                  ),
+                  decoration: InputDecoration(
+                    hintText: tr('e.g. Morning routine', 'mis. Rutinitas pagi'),
+                    hintStyle: GoogleFonts.instrumentSans(
+                      fontSize: 12.5,
+                      color: p.textSecondary.withValues(alpha: 0.7),
+                    ),
+                    filled: true,
+                    fillColor: p.nestedBg,
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 13,
+                      vertical: 10,
+                    ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide(color: p.border),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide(color: p.border),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide(color: p.accent, width: 1.4),
+                    ),
+                  ),
+                ),
+                if (_errorText != null) ...[
+                  const SizedBox(height: 10),
+                  Text(
+                    _errorText!,
+                    style: GoogleFonts.instrumentSans(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      color: p.expense,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    if (existing != null) ...[
+                      OutlinedButton(
+                        onPressed: () {
+                          HapticFeedback.lightImpact();
+                          widget.store.deleteQuickPreset(existing.id);
+                          Navigator.pop(context);
+                          if (widget.toastContext.mounted) {
+                            showPinotToast(
+                              widget.toastContext,
+                              message: tr(
+                                'Removed ${existing.title}',
+                                '${existing.title} dihapus',
+                              ),
+                              tone: PinotToastTone.info,
+                            );
+                          }
+                        },
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: p.expense,
+                          side: BorderSide(
+                            color: p.expense.withValues(alpha: 0.45),
+                          ),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 13,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        child: Text(
+                          tr('Delete', 'Hapus'),
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                    ],
+                    Expanded(
+                      child: ElevatedButton(
+                        onPressed: () {
+                          final cleanTitle = _titleCtrl.text.trim();
+                          final parsedAmount =
+                              int.tryParse(_amountCtrl.text.trim()) ?? 0;
+                          if (cleanTitle.isEmpty) {
+                            setState(() {
+                              _errorText = tr(
+                                'Please enter a preset name.',
+                                'Masukkan nama tombol terlebih dahulu.',
+                              );
+                            });
+                            return;
+                          }
+                          if (parsedAmount <= 0) {
+                            setState(() {
+                              _errorText = tr(
+                                'Please enter a valid price greater than 0.',
+                                'Masukkan nominal harga lebih dari 0.',
+                              );
+                            });
+                            return;
+                          }
+
+                          final preset = PinotQuickPreset(
+                            id:
+                                existing?.id ??
+                                'qp_${DateTime.now().microsecondsSinceEpoch}',
+                            title: cleanTitle,
+                            amountRp: parsedAmount,
+                            categoryId: _selectedCategoryId,
+                            type: _selectedType,
+                            paymentMethod: _selectedMethod,
+                            iconKey: _selectedIconKey,
+                            note: _noteCtrl.text.trim(),
+                          );
+
+                          HapticFeedback.lightImpact();
+                          if (existing != null) {
+                            widget.store.updateQuickPreset(preset);
+                          } else {
+                            widget.store.addQuickPreset(preset);
+                          }
+                          Navigator.pop(context);
+                          if (widget.toastContext.mounted) {
+                            showPinotToast(
+                              widget.toastContext,
+                              message: existing != null
+                                  ? tr(
+                                      'Updated ${preset.title}',
+                                      '${preset.title} diperbarui',
+                                    )
+                                  : tr(
+                                      'Saved ${preset.title}',
+                                      '${preset.title} tersimpan',
+                                    ),
+                              subtitle: formatRupiah(
+                                preset.amountRp,
+                                type: preset.type,
+                              ),
+                              tone: PinotToastTone.success,
+                              icon: preset.icon,
+                            );
+                          }
+                        },
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: p.accent,
+                          foregroundColor: Colors.white,
+                          elevation: 0,
+                          padding: const EdgeInsets.symmetric(vertical: 13),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        child: Text(
+                          tr('Save Preset', 'Simpan Tombol'),
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ),
           ),
         ),

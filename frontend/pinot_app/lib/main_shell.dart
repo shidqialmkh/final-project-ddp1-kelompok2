@@ -11,6 +11,7 @@ import 'home_page.dart';
 import 'pinot_icons.dart';
 import 'pinot_logo.dart';
 import 'pinot_motion.dart';
+import 'pinot_toast.dart';
 import 'settings_account_tools.dart';
 import 'settings_information_page.dart';
 import 'transaction_sheets.dart';
@@ -576,10 +577,10 @@ Future<void> _showEditProfileDialog(
   );
   if (saved != true || !context.mounted) return;
 
-  ScaffoldMessenger.of(context).showSnackBar(
-    SnackBar(
-      content: Text(tr('Profile updated.', 'Profil berhasil diperbarui.')),
-    ),
+  showPinotToast(
+    context,
+    message: tr('Profile updated.', 'Profil berhasil diperbarui.'),
+    tone: PinotToastTone.success,
   );
 }
 
@@ -624,8 +625,11 @@ class _EditProfileDialogState extends State<_EditProfileDialog> {
 
     if (error != null) {
       setState(() => isSaving = false);
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(error)));
+      showPinotToast(
+        context,
+        message: error,
+        tone: PinotToastTone.danger,
+      );
       return;
     }
 

@@ -2544,20 +2544,21 @@ Future<void> showPythonReportSheet(
                                 if (!ctx.mounted) return;
                                 setSheetState(() => isExporting = false);
                                 Navigator.pop(ctx);
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    content: Text(
-                                      saved != null
-                                          ? tr(
-                                              'Excel exported: $saved',
-                                              'Excel diekspor: $saved',
-                                            )
-                                          : tr(
-                                              'Could not save Excel file on this platform.',
-                                              'Tidak dapat menyimpan file Excel di platform ini.',
-                                            ),
-                                    ),
-                                  ),
+                                showPinotToast(
+                                  context,
+                                  message: saved != null
+                                      ? tr(
+                                          'Excel exported',
+                                          'Excel berhasil diekspor',
+                                        )
+                                      : tr(
+                                          'Could not save Excel file on this platform.',
+                                          'Tidak dapat menyimpan file Excel di platform ini.',
+                                        ),
+                                  subtitle: saved,
+                                  tone: saved != null
+                                      ? PinotToastTone.success
+                                      : PinotToastTone.danger,
                                 );
                               },
                         icon: const Icon(Icons.table_view_rounded, size: 16),
@@ -2592,20 +2593,21 @@ Future<void> showPythonReportSheet(
                                 if (!ctx.mounted) return;
                                 setSheetState(() => isExporting = false);
                                 Navigator.pop(ctx);
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    content: Text(
-                                      saved != null
-                                          ? tr(
-                                              'CSV exported: $saved',
-                                              'CSV diekspor: $saved',
-                                            )
-                                          : tr(
-                                              'Could not save CSV file on this platform.',
-                                              'Tidak dapat menyimpan file CSV di platform ini.',
-                                            ),
-                                    ),
-                                  ),
+                                showPinotToast(
+                                  context,
+                                  message: saved != null
+                                      ? tr(
+                                          'CSV exported',
+                                          'CSV berhasil diekspor',
+                                        )
+                                      : tr(
+                                          'Could not save CSV file on this platform.',
+                                          'Tidak dapat menyimpan file CSV di platform ini.',
+                                        ),
+                                  subtitle: saved,
+                                  tone: saved != null
+                                      ? PinotToastTone.success
+                                      : PinotToastTone.danger,
                                 );
                               },
                         icon: const Icon(Icons.download_rounded, size: 16),
@@ -2690,15 +2692,13 @@ Future<void> showPythonReportSheet(
                           await Clipboard.setData(ClipboardData(text: csvText));
                           if (!ctx.mounted) return;
                           Navigator.pop(ctx);
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                tr(
-                                  'Copied sanitized CSV to clipboard!',
-                                  'CSV tersanitasi disalin ke papan klip!',
-                                ),
-                              ),
+                          showPinotToast(
+                            context,
+                            message: tr(
+                              'CSV copied to clipboard',
+                              'CSV disalin ke papan klip',
                             ),
+                            tone: PinotToastTone.success,
                           );
                         },
                         style: OutlinedButton.styleFrom(

@@ -90,6 +90,56 @@ class PinotPersistenceAdapter {
     } catch (_) {}
   }
 
+  File _quickPresetsFile(String accountKey) {
+    final home =
+        Platform.environment['HOME'] ?? Platform.environment['USERPROFILE'];
+    final baseDir = (home != null && home.isNotEmpty)
+        ? '$home${Platform.pathSeparator}.pinot'
+        : Directory.systemTemp.path;
+    final key = _sanitizeAccountKey(accountKey);
+    return File('$baseDir${Platform.pathSeparator}quick_presets_$key.json');
+  }
+
+  Future<List<Map<String, dynamic>>> loadQuickPresets(
+    String accountKey,
+  ) async {
+    if (_isRunningFlutterTest) return const [];
+    try {
+      final file = _quickPresetsFile(accountKey);
+      if (!await file.exists()) return const [];
+      final raw = await file.readAsString();
+      if (raw.trim().isEmpty) return const [];
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return const [];
+      return decoded
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<void> saveQuickPresets(
+    String accountKey,
+    List<Map<String, dynamic>> presets,
+  ) async {
+    if (_isRunningFlutterTest) return;
+    try {
+      final file = _quickPresetsFile(accountKey);
+      await file.parent.create(recursive: true);
+      await file.writeAsString(jsonEncode(presets), flush: true);
+    } catch (_) {}
+  }
+
+  Future<void> clearQuickPresets(String accountKey) async {
+    if (_isRunningFlutterTest) return;
+    try {
+      final file = _quickPresetsFile(accountKey);
+      if (await file.exists()) await file.delete();
+    } catch (_) {}
+  }
+
   Future<void> clearSnapshot() async {
     try {
       if (await _cacheFile.exists()) await _cacheFile.delete();

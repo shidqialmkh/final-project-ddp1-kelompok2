@@ -71,6 +71,7 @@ class PinotPersistenceAdapter {
   }
   static const String _storageKey = 'pinot_kelompok2_cashflow_v1';
   static const String _pendingSyncPrefix = 'pinot_kelompok2_pending_sync_v1_';
+  static const String _quickPresetsPrefix = 'pinot_kelompok2_quick_presets_v1_';
   String? _sessionToken;
   JSObject? _fallbackAudioCtx;
 
@@ -80,6 +81,12 @@ class PinotPersistenceAdapter {
     final normalized = accountKey.trim().toLowerCase();
     final safe = normalized.replaceAll(RegExp(r'[^a-z0-9._-]'), '_');
     return '$_pendingSyncPrefix${safe.isEmpty ? 'default' : safe}';
+  }
+
+  String _quickPresetsKey(String accountKey) {
+    final normalized = accountKey.trim().toLowerCase();
+    final safe = normalized.replaceAll(RegExp(r'[^a-z0-9._-]'), '_');
+    return '$_quickPresetsPrefix${safe.isEmpty ? 'default' : safe}';
   }
 
   Future<List<Map<String, dynamic>>> loadPendingSyncOps(
@@ -116,6 +123,38 @@ class PinotPersistenceAdapter {
   Future<void> clearPendingSyncOps(String accountKey) async {
     try {
       _jsRemoveItem(_pendingSyncKey(accountKey).toJS);
+    } catch (_) {}
+  }
+
+  Future<List<Map<String, dynamic>>> loadQuickPresets(
+    String accountKey,
+  ) async {
+    try {
+      final raw = _jsGetItem(_quickPresetsKey(accountKey).toJS)?.toDart ?? '';
+      if (raw.trim().isEmpty) return const [];
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return const [];
+      return decoded
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<void> saveQuickPresets(
+    String accountKey,
+    List<Map<String, dynamic>> presets,
+  ) async {
+    try {
+      _jsSetItem(_quickPresetsKey(accountKey).toJS, jsonEncode(presets).toJS);
+    } catch (_) {}
+  }
+
+  Future<void> clearQuickPresets(String accountKey) async {
+    try {
+      _jsRemoveItem(_quickPresetsKey(accountKey).toJS);
     } catch (_) {}
   }
 

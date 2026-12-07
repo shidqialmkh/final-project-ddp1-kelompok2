@@ -5,6 +5,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'app_locale.dart';
 import 'pinot_logo.dart';
 import 'pinot_motion.dart';
+import 'pinot_toast.dart';
 import 'forgot_password.dart';
 import 'cashflow_store.dart';
 import 'main_shell.dart';
@@ -418,18 +419,11 @@ class _LoginPageState extends State<LoginPage> {
                                         setState(() => _isSubmitting = false);
 
                                         if (errorMsg != null) {
-                                          CashFlowStore.instance.playSound(
-                                            'error',
+                                          showPinotToast(
+                                            context,
+                                            message: errorMsg,
+                                            tone: PinotToastTone.danger,
                                           );
-                                          ScaffoldMessenger.of(context)
-                                              .showSnackBar(
-                                                SnackBar(
-                                                  backgroundColor: const Color(
-                                                    0xFFEF4444,
-                                                  ),
-                                                  content: Text(errorMsg),
-                                                ),
-                                              );
                                           return;
                                         }
 
