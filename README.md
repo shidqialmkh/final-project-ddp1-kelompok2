@@ -12,7 +12,7 @@ Seluruh logika inti backend (penyimpanan SQLite per akun, hashing kata sandi `PB
 
 ### 1. Fitur Aktif (Python Standard Library + Flutter)
 - **Autentikasi, Keamanan Akun & Isolasi Data per Akun:** Registrasi, masuk, keluar, ubah kata sandi (`POST /api/auth/change-password` dengan pencabutan sesi lain otomatis), hapus akun permanen (`POST /api/auth/delete-account`), hashing kata sandi `PBKDF2-HMAC-SHA256` (120.000 iterasi), sesi *bearer token* (berlaku 30 hari, disimpan sebagai hash SHA-256), serta berkas SQLite terpisah per akun di `backend/user_data/<user_id>.sqlite3`.
-- **Pencatatan Arus Kas & Kelola Kategori Kustom:** Tambah, ubah, duplikasi, hapus, cari, urutkan, dan filter transaksi (*income/expense*) beserta *swipe actions*, kalkulator mini di input nominal, *1-Tap Quick Log*, serta tambah/ubah nama/hapus kategori kustom (dengan pemindahan transaksi aman bila kategori sedang dipakai).
+- **Pencatatan Arus Kas & Kelola Kategori Kustom:** Tambah, ubah, duplikasi, hapus, cari, urutkan, dan filter transaksi (*income/expense*) beserta *swipe actions*, kalkulator mini di input nominal, *1-Tap Quick Log* yang dapat dikustomisasi (nama, jenis, nominal, kategori, metode, ikon) dan tersimpan otomatis per akun, serta tambah/ubah nama/hapus kategori kustom (dengan pemindahan transaksi aman bila kategori sedang dipakai).
 - **Parser Teks QRIS & Struk:** Ekstraksi merchant, nominal Rupiah bulat (termasuk normalisasi typo OCR), metode pembayaran, dan klasifikasi kategori dari teks struk/notifikasi melalui `backend/qris_parser.py` (`POST /api/parse-qris`).
 - **Antrean Sinkronisasi Lokal:** Perubahan yang dibuat saat server Python tidak aktif tetap disimpan secara lokal per akun, dipertahankan urutannya (FIFO), dan dapat dikirim ulang lewat tombol **Coba Lagi** (`Retry`).
 - **Analitik, Behavioral Insights Pro & Rekap Lintas Bulan:** Grafik tren (Harian/Mingguan/Bulanan), *Donut Chart* kategori, proyeksi akhir bulan, batas belanja harian aman, skor kesehatan finansial (`0-100`), **7-Day Smart Spend Streak & No-Spend Day**, **What-If Savings Simulator**, deteksi transaksi berulang & anomali kategori, alokasi budget 50/30/20 (`backend/insights_engine.py`), dan komparator antar bulan.
@@ -304,11 +304,12 @@ PINOT/
         │   ├── sync_storage_web.dart         # Fetch HTTP, Web Audio synth, download & localStorage untuk Web
         │   ├── sync_storage_stub.dart        # Stub adapter lintas platform
         │   ├── pinot_motion.dart             # Komponen animasi & transisi GPU-friendly
-        │   ├── pinot_toast.dart              # Notifikasi toast glassmorphic dengan Undo & auto-dismiss
+        │   ├── pinot_toast.dart              # Notifikasi toast melayang minimalis dengan Undo & auto-dismiss
         │   ├── pinot_icons.dart              # Ikon vektor kustom
         │   └── pinot_logo.dart               # Komponen logo PINOT
         └── test/
             ├── home_cashflow_test.dart       # Unit test format Rupiah, store & analitik
+            ├── quick_presets_and_advice_test.dart # Test 1-Tap kustom persisten, scroll Smart Advice & sync banner
             ├── sync_queue_test.dart          # Unit test antrean sinkronisasi persisten FIFO
             ├── settings_account_tools_test.dart # Unit/widget test ubah sandi, hapus akun & kelola kategori
             ├── settings_information_test.dart# Widget test halaman informasi pengaturan

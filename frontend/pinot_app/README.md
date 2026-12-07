@@ -1,17 +1,21 @@
-# pinot_app
+# PINOT Flutter App (`pinot_app`)
 
-A new Flutter project.
+Antarmuka lintas platform (Web, macOS, Windows, Linux, Android, iOS) untuk **PINOT: Smart Personal Expense Tracker** (Proyek DDP1 Kelompok 2).
 
-## Getting Started
+Untuk dokumentasi lengkap, arsitektur sistem, daftar endpoint API Python, dan panduan pengujian, lihat [README utama repositori](../../README.md).
 
-This project is a starting point for a Flutter application.
+## Menjalankan Cepat
 
-A few resources to get you started if this is your first Flutter project:
-
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
-
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+1. Jalankan backend Python dari direktori akar proyek:
+   ```bash
+   python3 backend/cashflow_api.py
+   ```
+2. Jalankan aplikasi Flutter dari direktori ini:
+   ```bash
+   flutter pub get
+   flutter run -d chrome
+   ```
+3. Jalankan pengujian otomatis:
+   ```bash
+   flutter test
+   ```
