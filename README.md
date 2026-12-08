@@ -2,9 +2,71 @@
 
 > *Spend Smart. Stay in Control.*
 
-**PINOT** adalah aplikasi pencatat keuangan pribadi (*personal expense & cash flow tracker*), proyek DDP1 Kelompok 2, yang menggunakan **Python** sebagai mesin utama (*backend API, autentikasi, parser struk/OCR, analitik, dan SQLite*) dan **Flutter** sebagai antarmuka pengguna lintas platform.
+**PINOT** adalah aplikasi pencatat keuangan pribadi (*personal expense & cash flow tracker*) — proyek akhir **DDP1 Kelompok 2** — yang menggabungkan **Python** sebagai mesin inti (*REST API, autentikasi kriptografis, OCR struk, parser QRIS, analitik perilaku, ekspor laporan, dan SQLite per akun*) dengan **Flutter** sebagai antarmuka pengguna lintas platform.
 
-Seluruh logika inti backend (penyimpanan SQLite per akun, hashing kata sandi `PBKDF2-HMAC-SHA256`, parser teks QRIS/struk berbasis regex, perhitungan Rupiah bulat *integer*, proyeksi pengeluaran, rekap lintas bulan, skor kesehatan finansial, ekspor `.csv` & `.xlsx`, serta CLI terminal) berjalan menggunakan **Python Standard Library** tanpa dependensi `pip` wajib.
+Seluruh logika inti backend berjalan menggunakan **Python Standard Library** tanpa dependensi `pip` wajib sehingga mudah dijalankan langsung di lingkungan penilai.
+
+---
+
+## Daftar Isi
+
+1. [Latar Belakang Masalah & Keunikan Solusi](#latar-belakang-masalah--keunikan-solusi)
+2. [Teknologi di Luar Materi Kelas (Alasan & Cara Kerja)](#teknologi-di-luar-materi-kelas-alasan--cara-kerja)
+3. [Status Fitur dan Kebutuhan Sistem](#status-fitur-dan-kebutuhan-sistem)
+4. [Arsitektur Sistem](#arsitektur-sistem)
+5. [Panduan Instalasi & Menjalankan Proyek](#panduan-instalasi--menjalankan-proyek)
+6. [Skenario Demo Singkat (Data Sintetis)](#skenario-demo-singkat-data-sintetis)
+7. [Perilaku Saat Backend Tidak Aktif & Sinkronisasi Ulang](#perilaku-saat-backend-tidak-aktif--sinkronisasi-ulang)
+8. [Transparansi Rumus Analitik](#transparansi-rumus-analitik-backendanalytics_enginepy)
+9. [Ringkasan Endpoint API Python](#ringkasan-endpoint-api-python)
+10. [Menjalankan Pengujian Otomatis](#menjalankan-pengujian-otomatis)
+11. [Struktur Repositori](#struktur-repositori)
+12. [Tim Pengembang & Catatan Privasi](#tim-pengembang--catatan-privasi)
+
+---
+
+## Latar Belakang Masalah & Keunikan Solusi
+
+### Masalah yang Diangkat & Bukti Data Pendukung
+Kemudahan pembayaran non-tunai seperti **QRIS** dan dompet digital membuat transaksi bernominal kecil (kopi, makan, transportasi harian) terjadi sangat cepat dan sering tanpa terasa (*invisible spending*). Masalah ini didukung oleh dua indikator data sekunder nasional:
+
+1. **Lonjakan Masif Transaksi Non-Tunai Harian (Bank Indonesia, 2024–2025):**
+   - Pada Semester I 2025, transaksi QRIS telah mencapai sekitar **6,05 miliar transaksi** dengan nilai **Rp579 triliun** (pertumbuhan volume tahunan di atas **145% yoy**), digunakan oleh lebih dari **57 juta pengguna** di **39,3 juta+ merchant** (>93% UMKM). Tingginya frekuensi transaksi mikro membuat pengeluaran harian jauh lebih mudah tercecer dibanding transaksi tunai.
+2. **Kesenjangan Akses vs. Kemampuan Mengelola Keuangan (OJK & BPS — SNLIK 2024–2025):**
+   - Hasil **Survei Nasional Literasi dan Inklusi Keuangan (SNLIK) 2025** oleh OJK & BPS mencatat indeks **inklusi keuangan** mencapai **80,51%** (naik dari 75,02% di 2024), sedangkan indeks **literasi keuangan** berada di **66,46%** (naik dari 65,43% di 2024) — masih terdapat kesenjangan (*gap*) **14,05 poin persentase**.
+   - Fenomena *"High Access, Low Literacy"* ini sangat terasa pada kelompok **Gen Z dan pelajar/mahasiswa**: sangat aktif memakai layanan pembayaran digital, tetapi masih rentan terhadap kebocoran arus kas dan membutuhkan alat bantu pencatatan yang praktis serta terukur.
+
+Di sisi lain, banyak pengguna yang mencoba aplikasi pencatat keuangan konvensional berhenti menggunakannya dalam 1–2 minggu karena dua hambatan utama:
+1. **Friksi pencatatan tinggi:** Harus mengetik merchant, nominal, dan kategori secara manual setiap kali bertransaksi.
+2. **Minim panduan aksi harian:** Aplikasi hanya menampilkan daftar riwayat pengeluaran masa lalu, tetapi tidak memberi tahu berapa batas belanja harian yang aman atau dampak kebiasaan kecil terhadap tabungan bulanan.
+
+### Pengguna Sasaran
+- **Mahasiswa, anak kos, dan pengguna muda** dengan anggaran/uang saku bulanan tetap yang aktif bertransaksi harian menggunakan QRIS, transfer, maupun tunai.
+
+### Dampak & Nilai Tambah PINOT Dibanding Solusi Umum
+| Tantangan Pengguna | Solusi di Aplikasi Umum | Solusi PINOT |
+| :--- | :--- | :--- |
+| Malas input manual berulang | Formulir manual penuh | **1-Tap Quick Log** kustom + **Scan Struk OCR** (gambar/PDF) + **Parser Teks QRIS** otomatis |
+| Tidak tahu sisa aman hari ini | Hanya menampilkan total pengeluaran | **Safe Daily Spend**, **Proyeksi Akhir Bulan**, **Budget Alert** (`50%`/`75%`/`90%`/`100%`), dan **Financial Health Score (0–100)** |
+| Sulit membangun kebiasaan hemat | Grafik statis saja | **7-Day Smart Spend Streak**, **What-If Savings Simulator**, deteksi transaksi berulang/anomali, dan acuan **50/30/20** |
+| Khawatir data hilang/privasi | Bergantung cloud pihak ketiga | **SQLite terisolasi per akun** di mesin lokal, **Offline-First Sync Queue (FIFO)**, dan **Privacy Eye** |
+
+> **Video Presentasi & Demo:** *(Tautkan URL YouTube Public/Unlisted di sini sebelum pengumpulan)*
+
+---
+
+## Teknologi di Luar Materi Kelas (Alasan & Cara Kerja)
+
+Seluruh teknologi di luar materi dasar kelas diintegrasikan langsung ke fungsi inti aplikasi (bukan sekadar impor tambahan):
+
+| Teknologi / Konsep Baru | Modul Utama | Alasan Pemilihan | Cara Kerja Singkat |
+| :--- | :--- | :--- | :--- |
+| **Client-Server REST API (`http.server` + JSON)** | `backend/cashflow_api.py` | Memisahkan mesin logika Python dari antarmuka agar bisa diakses oleh Flutter Web/Desktop sekaligus CLI tanpa dependensi `pip` wajib. | `ThreadingHTTPServer` menerima request HTTP (`GET/POST/PUT/DELETE`), memvalidasi *Bearer Token* dan payload JSON, memproses data, lalu mengembalikan respons JSON/CSV/XLSX. |
+| **Relational Database SQLite3 per Akun (`sqlite3`)** | `backend/cashflow_api.py`, `backend/auth_engine.py` | Menyimpan data secara persisten, terstruktur, dan terisolasi antar pengguna tanpa perlu setup server database terpisah. | Setiap akun memiliki berkas `backend/user_data/<user_id>.sqlite3` berisi tabel transaksi, kategori, profil, dan target tabungan dengan *parameterized queries* untuk mencegah SQL injection. |
+| **Autentikasi Kriptografis (`PBKDF2-HMAC-SHA256` & Bearer Sessions)** | `backend/auth_engine.py` | Melindungi kredensial pengguna sesuai praktik keamanan modern (tidak menyimpan kata sandi atau token mentah). | Kata sandi di-hash dengan `PBKDF2-HMAC-SHA256` (120.000 iterasi + *random salt*). Login menghasilkan *bearer token* 30 hari yang disimpan sebagai hash `SHA-256` dan dapat dicabut saat logout/ganti sandi. |
+| **Cross-Platform OCR Bridge & Regex Parser QRIS** | `backend/ocr_engine.py`, `macos_ocr.swift`, `windows_ocr.ps1`, `qris_parser.py` | Memangkas friksi input manual struk belanja/QRIS secara lokal tanpa memerlukan API cloud berbayar. | `ocr_engine.py` menjalankan OCR native OS (Apple Vision/PDFKit di macOS, Windows WinRT di Windows 10/11, atau Tesseract di Linux), lalu `qris_parser.py` mengekstrak merchant, nominal Rupiah (termasuk koreksi typo OCR), metode bayar, dan kategori berbasis regex & kata kunci. |
+| **Flutter Cross-Platform UI & Offline FIFO Sync Queue** | `frontend/pinot_app/lib/cashflow_store.dart`, `sync_storage_*.dart` | Menghadirkan UI responsif lintas platform (Web/Desktop) yang tetap dapat mencatat transaksi meski backend lokal sedang mati. | Perubahan lokal disimpan berurutan (FIFO) di `localStorage` (Web) atau berkas JSON lokal (Desktop/Mobile), digabungkan (*coalesced*) bila menyasar entitas sama, dan dikirim ulang saat tombol **Coba Lagi** ditekan. |
+| **Pure-Python `.xlsx` Generator & Procedural Audio Synth** | `backend/cashflow_api.py`, `backend/sound_synth.py` | Menghasilkan workbook Excel multi-sheet asli dan umpan balik audio mikro-interaksi tanpa library eksternal tambahan. | Ekspor `.xlsx` menyusun arsip OOXML menggunakan `zipfile`, sedangkan `sound_synth.py` membangkitkan gelombang suara `.wav` secara matematis menggunakan `math` & `wave`. |
 
 ---
 
@@ -68,12 +130,20 @@ Seluruh logika inti backend (penyimpanan SQLite per akun, hashing kata sandi `PB
 
 ---
 
-## Panduan Menjalankan Proyek
+## Panduan Instalasi & Menjalankan Proyek
 
 ### Prasyarat
-- **Python 3.10+** (tanpa instalasi `pip` untuk backend utama)
+- **Python 3.10+** (backend utama 100% menggunakan Python Standard Library, tanpa instalasi `pip` wajib)
 - **Flutter SDK** dengan Dart SDK `^3.14.0` (sesuai `frontend/pinot_app/pubspec.yaml`)
-- **Chrome** (untuk menjalankan Flutter Web) atau target desktop seperti **macOS**
+- **Google Chrome** (untuk menjalankan Flutter Web) atau target desktop seperti **macOS**
+
+### Langkah 0: Clone Repositori
+```bash
+git clone https://github.com/shidqialmkh/pinot-ddp1-kelompok2.git
+cd pinot-ddp1-kelompok2
+```
+
+> **Catatan `requirements.txt`:** Berkas `requirements.txt` hanya berisi `Flask==3.1.3` untuk aplikasi web opsional (`app.py`). Jika Anda menjalankan alur utama (**Backend Python + Flutter** atau **Mode CLI**), Anda **tidak perlu** menjalankan `pip install`.
 
 ### Langkah 1: Jalankan Backend Python (Wajib Pertama)
 Buka terminal pertama di direktori akar repositori, lalu jalankan:
@@ -318,5 +388,12 @@ PINOT/
 
 ---
 
-## Catatan Privasi Data
+## Tim Pengembang & Catatan Privasi
+
+### Tim Pengembang — Kelompok 2 DDP1
+- **Almikha** (`@Almikha`)
+- **Natania Stevany** (`@NataniaStevany`)
+- **Edzar Farasya** (`@EdzarFarasya`)
+
+### Catatan Privasi Data
 Seluruh contoh transaksi, akun demo, dan contoh struk QRIS di dalam dokumentasi maupun pengujian repositori ini merupakan **100% data sintetis**. Tidak ada data demo yang dimasukkan otomatis ke akun pengguna nyata saat registrasi.
