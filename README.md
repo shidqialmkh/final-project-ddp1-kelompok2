@@ -1,6 +1,10 @@
-# PINOT: Smart Personal Expense Tracker
+<p align="center">
+  <img src="docs/assets/pinot-logo.svg" alt="Logo PINOT" width="84" height="84" />
+</p>
 
-> *Spend Smart. Stay in Control.*
+<h1 align="center">PINOT: Smart Personal Expense Tracker</h1>
+
+<p align="center"><em>Spend Smart. Stay in Control.</em></p>
 
 PINOT adalah aplikasi pencatat keuangan pribadi (*personal expense & cash flow tracker*) buatan Kelompok 2 DDP1. Aplikasi ini memakai Python sebagai mesin utama (REST API, autentikasi kriptografis, OCR struk, parser QRIS, analitik perilaku, ekspor laporan, dan SQLite per akun) dan Flutter sebagai antarmuka lintas platform.
 
@@ -13,20 +17,33 @@ Seluruh logika inti backend berjalan di atas Python Standard Library tanpa depen
 
 ---
 
+## Pratinjau Antarmuka
+
+Tangkapan layar di bawah diambil langsung dari aplikasi PINOT yang berjalan lokal menggunakan data demo sintetis.
+
+| Halaman Awal (Welcome) | Beranda & 1-Tap Quick Log (Home) |
+| :---: | :---: |
+| <img src="docs/assets/ui-welcome.png" alt="Halaman Awal PINOT" width="100%" /> | <img src="docs/assets/ui-home.png" alt="Beranda PINOT" width="100%" /> |
+| **Analitik Pengeluaran & Donut Chart (Analytics)** | **Buku Kas Bulanan & Filter (Cash Flow)** |
+| <img src="docs/assets/ui-analytics.png" alt="Analitik Pengeluaran PINOT" width="100%" /> | <img src="docs/assets/ui-cashflow.png" alt="Buku Kas PINOT" width="100%" /> |
+
+---
+
 ## Daftar Isi
 
-1. [Latar Belakang Masalah & Keunikan Solusi](#latar-belakang-masalah--keunikan-solusi)
-2. [Teknologi di Luar Materi Kelas (Alasan & Cara Kerja)](#teknologi-di-luar-materi-kelas-alasan--cara-kerja)
-3. [Status Fitur dan Kebutuhan Sistem](#status-fitur-dan-kebutuhan-sistem)
-4. [Arsitektur Sistem & Alur Data](#arsitektur-sistem--alur-data)
-5. [Panduan Instalasi & Menjalankan Proyek](#panduan-instalasi--menjalankan-proyek)
-6. [Skenario Demo Singkat (Data Sintetis)](#skenario-demo-singkat-data-sintetis)
-7. [Perilaku Saat Backend Tidak Aktif & Sinkronisasi Ulang](#perilaku-saat-backend-tidak-aktif--sinkronisasi-ulang)
-8. [Transparansi Rumus Analitik](#transparansi-rumus-analitik-backendanalytics_enginepy)
-9. [Ringkasan Endpoint API Python](#ringkasan-endpoint-api-python)
-10. [Menjalankan Pengujian Otomatis](#menjalankan-pengujian-otomatis)
-11. [Struktur Repositori](#struktur-repositori)
-12. [Catatan Privasi Data](#catatan-privasi-data)
+1. [Pratinjau Antarmuka](#pratinjau-antarmuka)
+2. [Latar Belakang Masalah & Keunikan Solusi](#latar-belakang-masalah--keunikan-solusi)
+3. [Teknologi di Luar Materi Kelas (Alasan & Cara Kerja)](#teknologi-di-luar-materi-kelas-alasan--cara-kerja)
+4. [Status Fitur dan Kebutuhan Sistem](#status-fitur-dan-kebutuhan-sistem)
+5. [Arsitektur Sistem & Alur Data](#arsitektur-sistem--alur-data)
+6. [Panduan Instalasi & Menjalankan Proyek](#panduan-instalasi--menjalankan-proyek)
+7. [Skenario Demo Singkat (Data Sintetis)](#skenario-demo-singkat-data-sintetis)
+8. [Perilaku Saat Backend Tidak Aktif & Sinkronisasi Ulang](#perilaku-saat-backend-tidak-aktif--sinkronisasi-ulang)
+9. [Transparansi Rumus Analitik](#transparansi-rumus-analitik-backendanalytics_enginepy)
+10. [Ringkasan Endpoint API Python](#ringkasan-endpoint-api-python)
+11. [Menjalankan Pengujian Otomatis](#menjalankan-pengujian-otomatis)
+12. [Struktur Repositori](#struktur-repositori)
+13. [Catatan Privasi Data](#catatan-privasi-data)
 
 ---
 
@@ -350,6 +367,7 @@ flutter test
 ```text
 PINOT/
 ├── README.md                                 # Dokumentasi utama proyek
+├── docs/assets/                              # Logo SVG dan tangkapan layar UI untuk README
 ├── app.py                                    # Aplikasi Flask opsional (rute web & auth blueprint)
 ├── requirements.txt                          # Dependensi Flask opsional
 ├── backend/                                  # Mesin utama Python (API, Auth, OCR, Analitik, SQLite)
