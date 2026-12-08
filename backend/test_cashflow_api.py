@@ -39,31 +39,35 @@ class PinotCashFlowBackendTest(unittest.TestCase):
 
     def test_auth_schema_migrates_legacy_reset_table(self) -> None:
         legacy_db = Path(self.tmp_dir.name) / "legacy_auth.sqlite3"
-        with sqlite3.connect(legacy_db) as connection:
-            connection.execute(
-                """CREATE TABLE password_resets (
-                    token TEXT PRIMARY KEY,
-                    email TEXT NOT NULL,
-                    expires_at TEXT NOT NULL,
-                    used INTEGER NOT NULL DEFAULT 0
-                )"""
-            )
-            connection.execute(
-                "INSERT INTO password_resets (token, email, expires_at) VALUES (?, ?, ?)",
-                ("legacy-hash", "old@example.com", "2026-12-05T12:00:00"),
-            )
-            init_auth_tables(connection)
-            columns = {
-                row[1]
-                for row in connection.execute("PRAGMA table_info(password_resets)")
-            }
-            self.assertIn("salt", columns)
-            self.assertEqual(
+        connection = sqlite3.connect(legacy_db)
+        try:
+            with connection:
                 connection.execute(
-                    "SELECT email, token FROM password_resets"
-                ).fetchone(),
-                ("old@example.com", "legacy-hash"),
-            )
+                    """CREATE TABLE password_resets (
+                        token TEXT PRIMARY KEY,
+                        email TEXT NOT NULL,
+                        expires_at TEXT NOT NULL,
+                        used INTEGER NOT NULL DEFAULT 0
+                    )"""
+                )
+                connection.execute(
+                    "INSERT INTO password_resets (token, email, expires_at) VALUES (?, ?, ?)",
+                    ("legacy-hash", "old@example.com", "2026-12-05T12:00:00"),
+                )
+                init_auth_tables(connection)
+                columns = {
+                    row[1]
+                    for row in connection.execute("PRAGMA table_info(password_resets)")
+                }
+                self.assertIn("salt", columns)
+                self.assertEqual(
+                    connection.execute(
+                        "SELECT email, token FROM password_resets"
+                    ).fetchone(),
+                    ("old@example.com", "legacy-hash"),
+                )
+        finally:
+            connection.close()
 
     def test_rupiah_formatting_helpers(self) -> None:
         self.assertEqual(format_rupiah(38_000), "Rp 38.000")
