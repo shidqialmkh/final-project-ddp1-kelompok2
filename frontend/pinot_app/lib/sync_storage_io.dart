@@ -18,8 +18,21 @@ class PythonApiException implements Exception {
 /// Desktop & Mobile adapter: communicates with the PINOT Python API and holds
 /// the active session token in memory.
 class PinotPersistenceAdapter {
+  static const String _configuredBaseUrl = String.fromEnvironment(
+    'PINOT_API_BASE_URL',
+    defaultValue: '',
+  );
+
   static String get _host => Platform.isAndroid ? '10.0.2.2' : '127.0.0.1';
-  static String get baseUrl => 'http://$_host:8050';
+  static String get baseUrl {
+    final configured = _configuredBaseUrl.trim();
+    if (configured.isNotEmpty) {
+      return configured.endsWith('/')
+          ? configured.substring(0, configured.length - 1)
+          : configured;
+    }
+    return 'http://$_host:8050';
+  }
 
   bool get _isRunningFlutterTest =>
       Platform.environment.containsKey('FLUTTER_TEST');
