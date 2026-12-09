@@ -10,10 +10,24 @@ PINOT adalah aplikasi pencatat keuangan pribadi (*personal expense & cash flow t
 
 Seluruh logika inti backend berjalan di atas Python Standard Library tanpa dependensi `pip` wajib, sehingga proyek bisa langsung dijalankan di lingkungan penilai.
 
-### Tim Pengembang (Kelompok 2 DDP1 Kelas D)
-- Muhammad Edzar Farasya (`@EdzarFarasya`)
-- Natania Stevany Kosasih (`@NataniaStevany`)
-- Shidqi Almikha Rinaldy (`@Almikha`)
+<h3 align="center">Tim Pengembang &mdash; Kelompok 2 DDP1 Kelas D</h3>
+
+<table align="center">
+  <tr>
+    <td align="center" width="230">
+      <img src="docs/assets/team/shidqi.jpg" alt="Shidqi Almikha Rinaldy" width="200" /><br />
+      <strong>Shidqi Almikha Rinaldy</strong>
+    </td>
+    <td align="center" width="230">
+      <img src="docs/assets/team/natania.jpg" alt="Natania Stevany Kosasih" width="200" /><br />
+      <strong>Natania Stevany Kosasih</strong>
+    </td>
+    <td align="center" width="230">
+      <img src="docs/assets/team/edzar.jpg" alt="Muhammad Edzar Farasya" width="200" /><br />
+      <strong>Muhammad Edzar Farasya</strong>
+    </td>
+  </tr>
+</table>
 
 ---
 
