@@ -1612,9 +1612,33 @@ def make_handler(repo: CashFlowRepository) -> type[BaseHTTPRequestHandler]:
             self.end_headers()
             self.wfile.write(raw)
 
+        def _read_chunked_body(self) -> bytes:
+            chunks: list[bytes] = []
+            while True:
+                size_line = self.rfile.readline()
+                if not size_line:
+                    break
+                size_str = size_line.split(b";", 1)[0].strip()
+                if not size_str:
+                    continue
+                chunk_size = int(size_str, 16)
+                if chunk_size == 0:
+                    while True:
+                        trailer = self.rfile.readline()
+                        if not trailer or trailer in (b"\r\n", b"\n"):
+                            break
+                    break
+                chunks.append(self.rfile.read(chunk_size))
+                self.rfile.readline()
+            return b"".join(chunks)
+
         def _read_json(self) -> dict[str, Any]:
-            length = int(self.headers.get("Content-Length", "0"))
-            raw = self.rfile.read(length).decode("utf-8") if length > 0 else "{}"
+            transfer_encoding = self.headers.get("Transfer-Encoding", "").lower()
+            if "chunked" in transfer_encoding:
+                raw = self._read_chunked_body().decode("utf-8")
+            else:
+                length = int(self.headers.get("Content-Length", "0"))
+                raw = self.rfile.read(length).decode("utf-8") if length > 0 else "{}"
             return json.loads(raw or "{}")
 
         def do_OPTIONS(self) -> None:  # noqa: N802

@@ -179,8 +179,10 @@ class PinotPersistenceAdapter {
         );
       }
       if (body != null) {
+        final encodedBody = utf8.encode(jsonEncode(body));
         req.headers.set(HttpHeaders.contentTypeHeader, 'application/json');
-        req.add(utf8.encode(jsonEncode(body)));
+        req.contentLength = encodedBody.length;
+        req.add(encodedBody);
       }
       final res = await req.close().timeout(timeout);
       final rawText = await res.transform(utf8.decoder).join();

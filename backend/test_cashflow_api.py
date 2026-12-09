@@ -960,6 +960,48 @@ class PinotCashFlowBackendTest(unittest.TestCase):
         self.assertEqual(migrated[0]["title"], "Dana Darurat")
         self.assertEqual(migrated[0]["saved_rp"], 750_000)
 
+    def test_chunked_transfer_encoding_register(self) -> None:
+        import http.client
+
+        server = PinotHTTPServer(("127.0.0.1", 0), make_handler(self.repo))
+        port = server.server_address[1]
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            payload = json.dumps(
+                {
+                    "full_name": "Chunked User",
+                    "email": "chunked@pinot.app",
+                    "password": "password123",
+                }
+            ).encode("utf-8")
+            part1, part2 = payload[:24], payload[24:]
+            chunked_body = (
+                f"{len(part1):x}\r\n".encode("ascii")
+                + part1
+                + b"\r\n"
+                + f"{len(part2):x}\r\n".encode("ascii")
+                + part2
+                + b"\r\n0\r\n\r\n"
+            )
+            conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+            conn.putrequest("POST", "/api/auth/register")
+            conn.putheader("Content-Type", "application/json")
+            conn.putheader("Transfer-Encoding", "chunked")
+            conn.endheaders()
+            conn.send(chunked_body)
+            resp = conn.getresponse()
+            data = json.loads(resp.read().decode("utf-8"))
+            conn.close()
+
+            self.assertEqual(resp.status, 201)
+            self.assertEqual(data["user"]["full_name"], "Chunked User")
+            self.assertEqual(data["user"]["email"], "chunked@pinot.app")
+            self.assertTrue(data["token"])
+        finally:
+            server.shutdown()
+            server.server_close()
+
 
 if __name__ == "__main__":
     unittest.main()
