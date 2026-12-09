@@ -1,3 +1,15 @@
+<p align="center">
+  <img src="docs/assets/pinot-logo.svg" alt="Logo PINOT" width="84" height="84" />
+</p>
+
+<h1 align="center">PINOT: Smart Personal Expense Tracker</h1>
+
+<p align="center"><em>Spend Smart. Stay in Control.</em></p>
+
+PINOT adalah aplikasi pencatat keuangan pribadi (*personal expense & cash flow tracker*) buatan Kelompok 2 DDP1 Kelas D. Aplikasi ini memakai Python sebagai mesin utama (REST API, autentikasi kriptografis, OCR struk, parser QRIS, analitik perilaku, ekspor laporan, dan SQLite per akun) dan Flutter sebagai antarmuka lintas platform.
+
+Seluruh logika inti backend berjalan di atas Python Standard Library tanpa dependensi `pip` wajib, sehingga proyek bisa langsung dijalankan di lingkungan penilai.
+
 <h3 align="center">Tim Pengembang &mdash; Kelompok 2 DDP1 Kelas D</h3>
 
 <table align="center">
@@ -16,20 +28,6 @@
     </td>
   </tr>
 </table>
-
----
-
-<p align="center">
-  <img src="docs/assets/pinot-logo.svg" alt="Logo PINOT" width="84" height="84" />
-</p>
-
-<h1 align="center">PINOT: Smart Personal Expense Tracker</h1>
-
-<p align="center"><em>Spend Smart. Stay in Control.</em></p>
-
-PINOT adalah aplikasi pencatat keuangan pribadi (*personal expense & cash flow tracker*) buatan Kelompok 2 DDP1 Kelas D. Aplikasi ini memakai Python sebagai mesin utama (REST API, autentikasi kriptografis, OCR struk, parser QRIS, analitik perilaku, ekspor laporan, dan SQLite per akun) dan Flutter sebagai antarmuka lintas platform.
-
-Seluruh logika inti backend berjalan di atas Python Standard Library tanpa dependensi `pip` wajib, sehingga proyek bisa langsung dijalankan di lingkungan penilai.
 
 ---
 
