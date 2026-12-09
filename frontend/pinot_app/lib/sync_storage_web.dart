@@ -60,7 +60,18 @@ class PythonApiException implements Exception {
 /// Browser Web adapter: communicates with the PINOT Python Engine over `fetch`
 /// and automatically adapts to LAN/Wi-Fi IP when opened from a phone browser.
 class PinotPersistenceAdapter {
+  static const String _configuredBaseUrl = String.fromEnvironment(
+    'PINOT_API_BASE_URL',
+    defaultValue: '',
+  );
+
   static String get baseUrl {
+    final configured = _configuredBaseUrl.trim();
+    if (configured.isNotEmpty) {
+      return configured.endsWith('/')
+          ? configured.substring(0, configured.length - 1)
+          : configured;
+    }
     try {
       final host = _jsHostname?.toDart.trim() ?? '';
       if (host.isNotEmpty) {

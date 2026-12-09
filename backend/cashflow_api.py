@@ -2203,6 +2203,8 @@ def run_server(host: str = "127.0.0.1", port: int = 8050) -> None:
 
 
 if __name__ == "__main__":
-    host_env = os.environ.get("PINOT_API_HOST", "127.0.0.1")
-    port_env = int(os.environ.get("PINOT_API_PORT", "8050"))
+    port_raw = os.environ.get("PORT") or os.environ.get("PINOT_API_PORT") or "8050"
+    default_host = "0.0.0.0" if os.environ.get("PORT") else "127.0.0.1"
+    host_env = os.environ.get("PINOT_API_HOST", default_host)
+    port_env = int(port_raw)
     run_server(host=host_env, port=port_env)
