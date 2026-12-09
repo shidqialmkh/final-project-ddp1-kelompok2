@@ -1,4 +1,6 @@
 {
+  "framework": null,
+  "installCommand": "echo 'Skipping default install'",
   "buildCommand": "bash scripts/vercel_build.sh",
   "outputDirectory": "frontend/pinot_app/build/web",
   "rewrites": [
