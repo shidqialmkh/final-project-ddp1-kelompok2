@@ -1,30 +1,37 @@
 <p align="center">
-  <img src="docs/assets/pinot-logo.svg" alt="Logo PINOT" width="84" height="84" />
+  <img src="docs/assets/pinot-logo.png" alt="Logo PINOT" width="84" height="84" />
 </p>
 
 <h1 align="center">PINOT: Smart Personal Expense Tracker</h1>
 
 <p align="center"><em>Spend Smart. Stay in Control.</em></p>
 
+<p align="center">
+  <a href="https://youtu.be/OUZafdtw8wo"><strong>Video Demonstrasi (YouTube)</strong></a>
+</p>
+
 PINOT adalah aplikasi pencatat keuangan pribadi (*personal expense & cash flow tracker*) buatan Kelompok 2 DDP1 Kelas D. Aplikasi ini memakai Python sebagai mesin utama (REST API, autentikasi kriptografis, OCR struk, parser QRIS, analitik perilaku, ekspor laporan, dan SQLite per akun) dan Flutter sebagai antarmuka lintas platform.
 
 Seluruh logika inti backend berjalan di atas Python Standard Library tanpa dependensi `pip` wajib, sehingga proyek bisa langsung dijalankan di lingkungan penilai.
 
-<h3 align="center">Tim Pengembang &mdash; Kelompok 2 DDP1 Kelas D</h3>
+<h3 align="center">Tim Pengembang - Kelompok 2 DDP1 Kelas D</h3>
 
 <table align="center">
   <tr>
     <td align="center" width="230">
       <img src="docs/assets/team/shidqi.jpg" alt="Shidqi Almikha Rinaldy" width="200" /><br />
-      <strong>Shidqi Almikha Rinaldy</strong>
+      <strong>Shidqi Almikha Rinaldy</strong><br />
+      <sub>NPM 2606860183</sub>
     </td>
     <td align="center" width="230">
       <img src="docs/assets/team/natania.jpg" alt="Natania Stevany Kosasih" width="200" /><br />
-      <strong>Natania Stevany Kosasih</strong>
+      <strong>Natania Stevany Kosasih</strong><br />
+      <sub>NPM 2606748780</sub>
     </td>
     <td align="center" width="230">
       <img src="docs/assets/team/edzar.jpg" alt="Muhammad Edzar Farasya" width="200" /><br />
-      <strong>Muhammad Edzar Farasya</strong>
+      <strong>Muhammad Edzar Farasya</strong><br />
+      <sub>NPM 2606748686</sub>
     </td>
   </tr>
 </table>
@@ -202,7 +209,7 @@ Respons yang diharapkan:
 {"status": "ok", "service": "pinot-python-api", "engine": "python-sqlite3"}
 ```
 
-> Catatan konfigurasi opsional: host dan port dapat diubah melalui variabel lingkungan `PINOT_API_HOST` dan `PINOT_API_PORT`.
+> Catatan konfigurasi opsional: host dan port dapat diubah melalui variabel lingkungan `PINOT_API_HOST` dan `PINOT_API_PORT`. Lokasi penyimpanan database SQLite dapat diarahkan ke volume persisten melalui `PINOT_DB_PATH`, `PINOT_DATA_DIR`, atau `RAILWAY_VOLUME_MOUNT_PATH`.
 
 ### Langkah 2: Jalankan Aplikasi Flutter
 Biarkan terminal backend Python tetap menyala. Buka terminal kedua, lalu jalankan:
@@ -214,6 +221,15 @@ flutter run -d chrome
 ```
 
 Untuk menjalankan sebagai aplikasi desktop macOS, ganti `-d chrome` menjadi `-d macos`.
+
+### Langkah 2b (Opsional): Build Android & Konfigurasi Deployment
+- **Build Android APK ke backend khusus:**
+  ```bash
+  cd frontend/pinot_app
+  flutter build apk --release --dart-define="PINOT_API_BASE_URL=https://alamat-backend-anda"
+  ```
+- **Deploy Backend (Docker / Render):** Gunakan `Dockerfile` (berbasis `python:3.12-slim` + `tesseract-ocr`) dan `render.yaml` dengan health check `/api/health`.
+- **Deploy Frontend Web (Vercel):** Menggunakan `vercel.json`, `.vercelignore`, dan `scripts/vercel_build.sh` untuk membangun Flutter Web statis dengan `PINOT_API_BASE_URL` opsional.
 
 ### Langkah 3 (Opsional): Mode CLI Python Murni
 Seluruh mesin perhitungan, buku kas, parser QRIS, dan ekspor CSV juga bisa dijalankan langsung di terminal:
@@ -381,7 +397,12 @@ flutter test
 ```text
 PINOT/
 ├── README.md                                 # Dokumentasi utama proyek
-├── docs/assets/                              # Logo SVG dan tangkapan layar UI untuk README
+├── Dockerfile                                # Container backend Python 3.12 + tesseract-ocr
+├── render.yaml                               # Konfigurasi deployment backend di Render
+├── vercel.json                               # Konfigurasi build statis Flutter Web di Vercel
+├── .vercelignore                             # Mengecualikan berkas non-web saat build Vercel
+├── scripts/vercel_build.sh                   # Script instalasi Flutter & build web untuk Vercel
+├── docs/assets/                              # Logo PINOT, foto tim, dan tangkapan layar UI untuk README
 ├── app.py                                    # Aplikasi Flask opsional (rute web & auth blueprint)
 ├── requirements.txt                          # Dependensi Flask opsional
 ├── backend/                                  # Mesin utama Python (API, Auth, OCR, Analitik, SQLite)
