@@ -1002,6 +1002,43 @@ class PinotCashFlowBackendTest(unittest.TestCase):
             server.shutdown()
             server.server_close()
 
+    def test_resolve_db_path_env_precedence(self):
+        from unittest.mock import patch
+        from backend.cashflow_api import DEFAULT_DB_PATH, resolve_db_path
+
+        with patch.dict("os.environ", {}, clear=True):
+            self.assertEqual(resolve_db_path(), DEFAULT_DB_PATH)
+
+        with patch.dict(
+            "os.environ",
+            {"RAILWAY_VOLUME_MOUNT_PATH": "/data"},
+            clear=True,
+        ):
+            self.assertEqual(resolve_db_path(), Path("/data/pinot_cashflow.sqlite3"))
+
+        with patch.dict(
+            "os.environ",
+            {
+                "RAILWAY_VOLUME_MOUNT_PATH": "/railway",
+                "PINOT_DATA_DIR": "/custom/dir",
+            },
+            clear=True,
+        ):
+            self.assertEqual(
+                resolve_db_path(), Path("/custom/dir/pinot_cashflow.sqlite3")
+            )
+
+        with patch.dict(
+            "os.environ",
+            {
+                "RAILWAY_VOLUME_MOUNT_PATH": "/railway",
+                "PINOT_DATA_DIR": "/custom/dir",
+                "PINOT_DB_PATH": "/explicit/pinot.sqlite3",
+            },
+            clear=True,
+        ):
+            self.assertEqual(resolve_db_path(), Path("/explicit/pinot.sqlite3"))
+
 
 if __name__ == "__main__":
     unittest.main()

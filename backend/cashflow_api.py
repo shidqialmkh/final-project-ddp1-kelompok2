@@ -107,6 +107,21 @@ except ImportError:
 
 DEFAULT_DB_PATH = Path(__file__).resolve().parent / "pinot_cashflow.sqlite3"
 
+
+def resolve_db_path() -> Path:
+    """Resolve the SQLite database path from environment variables or default."""
+    explicit_db = os.environ.get("PINOT_DB_PATH", "").strip()
+    if explicit_db:
+        return Path(explicit_db)
+    data_dir = (
+        os.environ.get("PINOT_DATA_DIR", "").strip()
+        or os.environ.get("RAILWAY_VOLUME_MOUNT_PATH", "").strip()
+    )
+    if data_dir:
+        return Path(data_dir) / "pinot_cashflow.sqlite3"
+    return DEFAULT_DB_PATH
+
+
 __all__ = [
     "CATEGORY_KEYWORDS",
     "CashFlowRepository",
@@ -116,6 +131,7 @@ __all__ = [
     "format_rupiah",
     "make_handler",
     "parse_qris_receipt_text",
+    "resolve_db_path",
     "run_server",
     "sanitize_csv_cell",
 ]
@@ -456,6 +472,8 @@ class CashFlowRepository:
         seed_if_empty: bool = False,
     ) -> None:
         self.db_path = str(db_path)
+        if self.db_path != ":memory:":
+            Path(self.db_path).parent.mkdir(parents=True, exist_ok=True)
         self._init_schema()
         if seed_if_empty:
             self.seed_demo_data_if_empty()
@@ -2213,11 +2231,19 @@ class PinotHTTPServer(ThreadingHTTPServer):
         self.server_port = int(port)
 
 
-def run_server(host: str = "127.0.0.1", port: int = 8050) -> None:
+def run_server(
+    host: str = "127.0.0.1",
+    port: int = 8050,
+    db_path: str | Path | None = None,
+) -> None:
     threading.Thread(target=_ensure_macos_ocr_binary, daemon=True).start()
-    repo = CashFlowRepository(DEFAULT_DB_PATH)
+    resolved_db_path = Path(db_path) if db_path is not None else resolve_db_path()
+    repo = CashFlowRepository(resolved_db_path)
     server = PinotHTTPServer((host, port), make_handler(repo))
-    print(f"PINOT Python Core Engine running on http://{host}:{port}")
+    print(
+        f"PINOT Python Core Engine running on http://{host}:{port} "
+        f"(db: {resolved_db_path})"
+    )
     try:
         server.serve_forever()
     except KeyboardInterrupt:
